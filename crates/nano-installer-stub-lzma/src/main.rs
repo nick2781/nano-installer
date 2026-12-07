@@ -16,25 +16,33 @@ fn main() {
 }
 
 fn run() -> anyhow::Result<()> {
-    let mut args = std::env::args_os().skip(1);
-    let Some(command) = args.next() else {
+    let arguments: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let Some(command) = arguments.first() else {
         return nano_installer_core::run_installer_runtime();
     };
-    // A windowless run is the runtime's own entry point, which reads the whole
-    // command line itself. Treating it as an unknown option here would report a
-    // usage error through a box nobody can click, hanging an unattended run.
-    if command == std::ffi::OsStr::new(nano_installer_core::SILENT_FLAG) {
-        return nano_installer_core::run_installer_runtime();
-    }
     if command == std::ffi::OsStr::new("--extract") {
-        let archive = args.next().map(std::path::PathBuf::from).ok_or_else(|| {
-            anyhow::anyhow!("usage: lzma-stub-native.exe --extract <archive.7z> <directory>")
-        })?;
-        let destination = args.next().map(std::path::PathBuf::from).ok_or_else(|| {
-            anyhow::anyhow!("usage: lzma-stub-native.exe --extract <archive.7z> <directory>")
-        })?;
-        anyhow::ensure!(args.next().is_none(), "unexpected --extract arguments");
+        let archive = arguments
+            .get(1)
+            .map(std::path::PathBuf::from)
+            .ok_or_else(|| {
+                anyhow::anyhow!("usage: lzma-stub-native.exe --extract <archive.7z> <directory>")
+            })?;
+        let destination = arguments
+            .get(2)
+            .map(std::path::PathBuf::from)
+            .ok_or_else(|| {
+                anyhow::anyhow!("usage: lzma-stub-native.exe --extract <archive.7z> <directory>")
+            })?;
+        anyhow::ensure!(arguments.len() == 3, "unexpected --extract arguments");
         return extract_7z(&archive, &destination);
+    }
+    // A windowless run is the runtime's own entry point, which reads the whole
+    // command line itself regardless of where `--silent` appears.
+    if arguments
+        .iter()
+        .any(|arg| arg.as_os_str() == std::ffi::OsStr::new(nano_installer_core::SILENT_FLAG))
+    {
+        return nano_installer_core::run_installer_runtime();
     }
     anyhow::bail!(
         "unsupported LZMA stub argument: {}",

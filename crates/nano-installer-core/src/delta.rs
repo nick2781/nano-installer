@@ -12,22 +12,30 @@
 //! stub that will unpack the update on the machine, so the comparison is made
 //! through the code path that has to agree with it.
 
+#[cfg(feature = "builder")]
 use std::collections::BTreeMap;
+#[cfg(feature = "builder")]
 use std::io::Write;
 use std::path::{Path, PathBuf};
+#[cfg(feature = "builder")]
 use std::process::Command;
 
 use anyhow::{bail, Context, Result};
-use serde_json::{json, Value};
+#[cfg(feature = "builder")]
+use serde_json::json;
+use serde_json::Value;
 
 use super::install::MANIFEST_NAME;
-use super::{BundleIndex, PayloadFormat};
+use super::BundleIndex;
+#[cfg(feature = "builder")]
+use super::PayloadFormat;
 
 /// The bundle entry an update package carries its plan under.
 pub(crate) const UPDATE_PLAN: &str = "update/plan.json";
 
 /// One release's files as an update compares two of them: each path with the
 /// byte count and the SHA-256 of what the release really holds there.
+#[cfg(feature = "builder")]
 type Tree = BTreeMap<String, (u64, String)>;
 
 /// One file an update expects to find on disk exactly as it was built.
@@ -51,6 +59,7 @@ pub(crate) struct UpdatePlan {
 }
 
 /// What building an update package came to, for the caller to report.
+#[cfg(feature = "builder")]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct UpdateSummary {
     /// Files the update expects to find, and so does not carry.
@@ -62,6 +71,7 @@ pub struct UpdateSummary {
 }
 
 impl UpdatePlan {
+    #[cfg(feature = "builder")]
     fn to_json(&self) -> Value {
         json!({
             "from": self.from,
@@ -81,6 +91,7 @@ impl UpdatePlan {
     }
 
     /// The plan as the bundle stores it.
+    #[cfg(feature = "builder")]
     pub(crate) fn to_json_bytes(&self) -> Result<Vec<u8>> {
         serde_json::to_vec(&self.to_json()).context("failed to encode the update plan")
     }
@@ -215,12 +226,14 @@ fn relative_path(path: &str) -> PathBuf {
 }
 
 /// Every file below `root`, by the path it would take inside an installation.
+#[cfg(feature = "builder")]
 pub(crate) fn describe_tree(root: &Path) -> Result<Tree> {
     let mut files = Tree::new();
     collect(root, root, &mut files)?;
     Ok(files)
 }
 
+#[cfg(feature = "builder")]
 fn collect(root: &Path, directory: &Path, files: &mut Tree) -> Result<()> {
     for entry in std::fs::read_dir(directory)
         .with_context(|| format!("cannot read {}", directory.display()))?
@@ -243,6 +256,7 @@ fn collect(root: &Path, directory: &Path, files: &mut Tree) -> Result<()> {
 }
 
 /// Splits a release into the files an update carries and the ones it keeps.
+#[cfg(feature = "builder")]
 fn split(old: &Tree, new: &Tree) -> (Vec<KeptFile>, Vec<String>) {
     let mut keep = Vec::new();
     let mut changed = Vec::new();
@@ -266,6 +280,7 @@ fn split(old: &Tree, new: &Tree) -> (Vec<KeptFile>, Vec<String>) {
 /// Builds the archive and the plan of an update package.
 ///
 /// `target` is where the update archive is written; the caller owns that file.
+#[cfg(feature = "builder")]
 pub(crate) fn build_update(
     from_archive: &Path,
     new_archive: &Path,
@@ -278,14 +293,14 @@ pub(crate) fn build_update(
     let new_tree = scratch.join("to");
     expand(
         from_archive,
-        super::payload_format(from_archive)?,
+        super::builder::payload_format(from_archive)?,
         &old_tree,
         stub_directory,
     )
     .with_context(|| format!("cannot read the release at {}", from_archive.display()))?;
     expand(
         new_archive,
-        super::payload_format(new_archive)?,
+        super::builder::payload_format(new_archive)?,
         &new_tree,
         stub_directory,
     )?;
@@ -317,13 +332,14 @@ pub(crate) fn build_update(
 }
 
 /// Expands an archive with the runtime stub that matches its format.
+#[cfg(feature = "builder")]
 fn expand(
     archive: &Path,
     format: PayloadFormat,
     destination: &Path,
     stub_directory: Option<&Path>,
 ) -> Result<()> {
-    let stub = super::find_native_stub(format.stub_name(), stub_directory)?;
+    let stub = super::builder::find_native_stub(format.stub_name(), stub_directory)?;
     std::fs::create_dir_all(destination)?;
     let output = Command::new(&stub)
         .arg("--extract")
@@ -347,6 +363,7 @@ fn expand(
 /// uses: the setup that carries it embeds the runtime matching this archive,
 /// and a project that keeps its full release in 7z gets a ZIP update package
 /// rather than no update package at all.
+#[cfg(feature = "builder")]
 fn write_archive(root: &Path, files: &[String], target: &Path) -> Result<()> {
     let file = std::fs::File::create(target)
         .with_context(|| format!("failed to create {}", target.display()))?;
@@ -368,7 +385,7 @@ fn write_archive(root: &Path, files: &[String], target: &Path) -> Result<()> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "builder"))]
 mod tests {
     use super::*;
 

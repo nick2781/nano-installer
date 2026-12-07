@@ -59,15 +59,23 @@ try {
     $previousRustFlags = $env:RUSTFLAGS
     try {
         $env:RUSTFLAGS = "-C target-feature=+crt-static -C link-arg=/OPT:ICF=3 -Zunstable-options -Cpanic=immediate-abort"
+        # Build the CLI builder separately from the three runtime stubs so
+        # Cargo does not unify `nano-installer-core`'s `builder` feature (and
+        # its `zip`/MSI dependencies) into the LZMA stub or uninstaller.
         Invoke-Checked {
             & rustup run $Toolchain cargo build --locked --release `
                 -Z build-std=std,panic_abort `
                 --target $targetTriple `
-                -p nano-installer-native-cli `
+                -p nano-installer-native-cli
+        } "Win7+ native builder build"
+        Invoke-Checked {
+            & rustup run $Toolchain cargo build --locked --release `
+                -Z build-std=std,panic_abort `
+                --target $targetTriple `
                 -p nano-installer-stub-lzma `
                 -p nano-installer-stub-zlib `
                 -p nano-installer-uninstaller
-        } "Win7+ native toolchain build"
+        } "Win7+ native stubs build"
     } finally {
         $env:RUSTFLAGS = $previousRustFlags
     }
