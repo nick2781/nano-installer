@@ -106,11 +106,12 @@ impl UpdatePlan {
             .with_context(|| format!("{UPDATE_PLAN} is not a JSON document"))?;
         let mut keep = Vec::new();
         for entry in value["keep"].as_array().into_iter().flatten() {
+            let path = entry["path"]
+                .as_str()
+                .context("an update plan entry names no path")?;
+            validate_plan_path(path)?;
             keep.push(KeptFile {
-                path: entry["path"]
-                    .as_str()
-                    .context("an update plan entry names no path")?
-                    .to_string(),
+                path: path.to_string(),
                 size: entry["size"]
                     .as_u64()
                     .context("an update plan entry states no size")?,
@@ -215,6 +216,26 @@ impl UpdatePlan {
             version = self.version
         )
     }
+}
+
+/// Validates that an update plan entry stays strictly relative to the
+/// installation directory (no traversal segments, backslashes, or drive roots).
+fn validate_plan_path(path: &str) -> Result<()> {
+    if path.is_empty()
+        || path.starts_with('/')
+        || path.ends_with('/')
+        || path.contains('\\')
+        || path.contains(':')
+        || path.contains('\0')
+    {
+        bail!("update plan path must stay inside the installation directory: {path}");
+    }
+    for segment in path.split('/') {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            bail!("update plan path must stay inside the installation directory: {path}");
+        }
+    }
+    Ok(())
 }
 
 /// The path an update plan's entry names, in this platform's separators.
@@ -480,8 +501,16 @@ mod tests {
         assert_eq!(kept[0]["path"], "data/kept.bin");
         assert_eq!(kept[0]["size"], 4);
         assert_eq!(kept[0]["sha256"].as_str().unwrap().len(), 64);
-        // A relative path keeps its shape on the way back out.
+        // A relative path keeps its shape on the way back out, and paths that
+        // try to escape the installation directory are refused.
         assert_eq!(relative_path("data/kept.bin"), Path::new("data/kept.bin"));
+        assert!(super::validate_plan_path("data/kept.bin").is_ok());
+        for bad in ["", "/abs.bin", "../escape.bin", "a/../b", "a\\b", "C:a.bin"] {
+            assert!(
+                super::validate_plan_path(bad).is_err(),
+                "expected invalid update plan path to be rejected: {bad}"
+            );
+        }
         Ok(())
     }
 }

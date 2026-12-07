@@ -57,13 +57,15 @@ pub fn replace_exe_icon(exe_path: &Path, icon_path: &Path) -> Result<()> {
                 )
                 .context("failed to write icon image resource")?;
             }
+            let group_len =
+                u32::try_from(group_data.len()).context("icon group resource is too large")?;
             UpdateResourceW(
                 handle,
                 RT_GROUP_ICON,
                 resource_id(1),
                 0x0409,
                 Some(group_data.as_ptr().cast()),
-                group_data.len() as u32,
+                group_len,
             )
             .context("failed to write icon group resource")?;
             Ok(())
@@ -93,6 +95,9 @@ fn parse_ico(data: &[u8]) -> Result<IconDirectory> {
     let count = read_u16(data, 4) as usize;
     if count == 0 {
         bail!("ICO contains no images");
+    }
+    if count >= u16::MAX as usize {
+        bail!("ICO contains too many images for 1-based Win32 resource IDs");
     }
     let table_size = count
         .checked_mul(ICO_ENTRY_SIZE)

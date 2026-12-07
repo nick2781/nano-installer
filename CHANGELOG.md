@@ -20,6 +20,7 @@
 
 ### 修复
 
+- 增量更新包读取 `update/plan.json` 时校验保留文件路径，拒绝绝对路径、反斜杠、盘符前缀及 `..` 目录穿越路径。
 - 命令行构建器新增 `inspect --project <目录>` 子命令、`--help`/`-h` 与 `--version`/`-V`，并拒绝缺少路径值或把下一个开关当成路径的参数写法；安装包和卸载程序现在支持将 `--silent` 放在命令行任意位置（不再强制作为第一个参数）；ZIP 解压后端显式拒绝符号链接条目。
 - 依赖与脚本文件下载收紧了传输安全与边界处理：禁止 HTTPS 重定向降级到明文 HTTP，优先协商 TLS 1.2/1.3（Windows 7 上自动回退到 TLS 1.2，不再启用已废弃的 TLS 1.0/1.1），设置连接与读取超时，`Content-Length` 改为按 64 位整数解析以支持超过 4 GiB 的文件，URL 解析补充支持 IPv6 地址与不带斜杠的查询串并拒绝带 `#` 片段的地址。
 - 卸载收尾的自删脚本增加了重试次数上限（最多 60 次）并对路径中的 `%` 做转义，避免文件被长期占用时后台 `cmd.exe` 进程无限空转。
@@ -90,6 +91,7 @@
   `docs/zh-CN/AGENTS.md`，含「啰嗦 / 电报体 / 目标」三版本对照——上一版标准只强调别啰嗦，有人据此把
   文档改成了电报体，这次把「句子要完整」写成了第一条。
 
+- 合并已通过 CI 验证的依赖升级：`eframe` 0.36.2 → 0.38.0、`rfd` 0.17.2 → 0.18.0、文档站 `astro` 7.3.1 → 7.4.7 / `zod` 4.6.5 → 4.6.7 / `fast-uri` 3.1.8 → 3.1.9、`sigstore/cosign-installer` 4.1.2 → 4.1.4，并在 `.github/dependabot.yml` 将 `windows` 与 `windows-core` 划入同一分组避免再次单升导致主版本不匹配；同步修复 `manifest.rs` 测试加载数据文件后的 `FreeLibrary` 释放、`icon.rs` 1-based 资源 ID 上限校验，以及 `examples/plugin-c/sample.c` 的 `struct_size` 先行校验与数值解析边界防护。
 - 完成 `crates/nano-installer-core/src/lib.rs` 剩余运行时模块拆解：将 XML 页面与流式布局引擎拆至 `layout.rs`、将 Win32 窗口宿主/`WndProc`/DPI 与高对比度刷新/交互与对话框处理拆至 `window.rs`（`lib.rs` 进一步收敛至约 1,430 行，累计缩减超 90%），并将 `run_window` 的 COM 生命周期统一纳入 `ComGuard`。
 - 继续拆解 `crates/nano-installer-core/src/lib.rs`：将 GDI/WIC 渲染与文本测量排版拆至 `render.rs`、将就地文本编辑/选区/IME/剪贴板逻辑拆至 `text_edit.rs`、并将单元测试拆至 `tests.rs`（`lib.rs` 从约 15,400 行降至约 6,300 行）；同时为 `draw_layer` 补齐 DIB 指针与像素缓冲长度守卫，为剪贴板读取补齐 `GlobalSize` 上界防护并完善关键 `unsafe` 边界注释。
 - 将整个工作区升级至 Rust Edition 2024，配置 `[workspace.lints.rust]`（`unsafe_op_in_unsafe_fn = "deny"`）并在所有 7 个成员 crate 中继承，同时将二进制 bundle 读取与页脚回扫逻辑从 `lib.rs` 拆至独立模块 `bundle.rs`；同步修正 `docs/zh-CN/AGENTS.md` 失效相对链接、`AGENTS.md`/`README`/`examples/TapTap/README.md` 及中英参考文档中的过期表述。
