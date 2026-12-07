@@ -22,15 +22,15 @@
 //! not know either. That is the whole compatibility story, and it is why the
 //! plugin function's own three parameters can never change.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::collections::HashMap;
-use std::ffi::{c_void, CString};
+use std::ffi::{CString, c_void};
 use std::path::{Path, PathBuf};
-use windows::core::PCSTR;
 use windows::Win32::Foundation::{FreeLibrary, HANDLE, HMODULE};
 use windows::Win32::System::LibraryLoader::{
-    GetProcAddress, LoadLibraryExW, LOAD_WITH_ALTERED_SEARCH_PATH,
+    GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW,
 };
+use windows::core::PCSTR;
 
 /// The ABI this host speaks, matching `NANO_PLUGIN_ABI_VERSION`.
 pub const ABI_VERSION: u32 = 1;
@@ -321,7 +321,9 @@ pub fn split_call(spec: &str) -> Result<(String, String)> {
         bail!("`{spec}` names no function: write it as dll::function");
     }
     if library.contains(['/', '\\', ':']) || library.contains("..") {
-        bail!("`{spec}` names a plugin by path: a plugin is named by the DLL the project ships, as dll::function");
+        bail!(
+            "`{spec}` names a plugin by path: a plugin is named by the DLL the project ships, as dll::function"
+        );
     }
     Ok((library.to_string(), function.to_string()))
 }
@@ -480,7 +482,7 @@ pub fn check_x64_dll(name: &str, bytes: &[u8]) -> Result<()> {
         0x014c => {
             return Err(short(
                 "it is a 32-bit image, and this runtime is 64-bit only",
-            ))
+            ));
         }
         0xaa64 => return Err(short("it is an ARM64 image, and this runtime is x64")),
         other => return Err(short(&format!("it is built for machine type {other:#06x}"))),

@@ -29,7 +29,7 @@ fn take_path(
 }
 
 fn run() -> anyhow::Result<()> {
-    use anyhow::{bail, Context};
+    use anyhow::{Context, bail};
 
     let mut args = std::env::args_os().skip(1);
     let Some(command) = args.next() else {

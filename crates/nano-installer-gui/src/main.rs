@@ -174,7 +174,9 @@ fn tr(language: UiLanguage, key: &str) -> &str {
             "package_empty" => "Installer package path is empty",
             "package_extension" => "Installer package path must use the .msi extension",
             "package_size" => "package",
-            "tip_package" => "Wrap the finished setup in the .msi an estate deploys through Windows Installer; the project has to support a windowless run",
+            "tip_package" => {
+                "Wrap the finished setup in the .msi an estate deploys through Windows Installer; the project has to support a windowless run"
+            }
             "stub_missing" => "Stub directory does not exist",
             "tip_open_project" => "Choose a directory containing installer_config.json",
             "tip_refresh" => "Re-read project configuration, layouts, assets, and payload metadata",
@@ -285,7 +287,9 @@ fn tr(language: UiLanguage, key: &str) -> &str {
             "package_empty" => "MSI 安装包路径不能为空",
             "package_extension" => "MSI 安装包路径必须使用 .msi 扩展名",
             "package_size" => "MSI 包",
-            "tip_package" => "把做完的安装包封成企业按 Windows Installer 分发的 .msi；工程需要支持无窗口运行",
+            "tip_package" => {
+                "把做完的安装包封成企业按 Windows Installer 分发的 .msi；工程需要支持无窗口运行"
+            }
             "stub_missing" => "Stub 目录不存在",
             "tip_open_project" => "选择包含 installer_config.json 的目录",
             "tip_refresh" => "重新读取项目配置、布局、资源和 payload 信息",
@@ -693,10 +697,10 @@ impl BuilderApp {
             .set_title(self.text("dialog_log"))
             .add_filter(self.text("text_file"), &["txt"])
             .set_file_name("nano-installer-build.log");
-        if let Some(summary) = &self.summary {
-            if let Some(parent) = summary.output_path.parent() {
-                dialog = dialog.set_directory(parent);
-            }
+        if let Some(summary) = &self.summary
+            && let Some(parent) = summary.output_path.parent()
+        {
+            dialog = dialog.set_directory(parent);
         }
         if let Some(path) = dialog.save_file() {
             match std::fs::write(&path, self.logs.join("\r\n")) {
@@ -1366,13 +1370,15 @@ impl BuilderApp {
                 .add_enabled(!self.building, egui::Button::new(self.text("reset_output")))
                 .on_hover_text(self.text("tip_reset_output"))
                 .clicked()
+                && let Some(output_path) = self
+                    .summary
+                    .as_ref()
+                    .map(|summary| summary.output_path.display().to_string())
             {
-                if let Some(summary) = &self.summary {
-                    self.output_path = summary.output_path.display().to_string();
-                    self.output_custom = false;
-                    self.follow_package_path();
-                    self.result = None;
-                }
+                self.output_path = output_path;
+                self.output_custom = false;
+                self.follow_package_path();
+                self.result = None;
             }
             if ui
                 .add_enabled(
@@ -1777,10 +1783,10 @@ fn tool_icon() -> egui::IconData {
 #[cfg(test)]
 mod tests {
     use super::{
-        compact_path, configure_menu, format_bytes, format_inspection_time, format_log_timestamp,
-        highlight_log, log_text, parameter_field_width, quote_arg, should_replace_output,
-        stage_progress, tool_icon, tr, BuilderApp, StatusTone, UiLanguage, WorkerMessage,
-        WorkspaceTab,
+        BuilderApp, StatusTone, UiLanguage, WorkerMessage, WorkspaceTab, compact_path,
+        configure_menu, format_bytes, format_inspection_time, format_log_timestamp, highlight_log,
+        log_text, parameter_field_width, quote_arg, should_replace_output, stage_progress,
+        tool_icon, tr,
     };
     use eframe::egui;
     use nano_installer_core::{BuildEvent, BuildRequest, BuildResult, BuildStage};
@@ -1805,9 +1811,11 @@ mod tests {
             BuildStage::Packaging,
             BuildStage::Complete,
         ];
-        assert!(stages
-            .windows(2)
-            .all(|pair| stage_progress(pair[0]) < stage_progress(pair[1])));
+        assert!(
+            stages
+                .windows(2)
+                .all(|pair| stage_progress(pair[0]) < stage_progress(pair[1]))
+        );
     }
 
     #[test]
@@ -2056,9 +2064,9 @@ mod tests {
         assert!(app.last_inspected.is_some());
         assert!(!app.project_dirty);
         assert_eq!(app.status_tone, StatusTone::Success);
-        assert!(app.logs.iter().any(
-            |line| line.ends_with(&format!("Project inspection passed: {}", project.display()))
-        ));
+        assert!(app.logs.iter().any(|line| {
+            line.ends_with(&format!("Project inspection passed: {}", project.display()))
+        }));
     }
 
     /// A folder that holds no project file is refused by name.
@@ -2375,10 +2383,11 @@ mod tests {
                 .map(|request| request.project_dir.clone()),
             Some(missing.clone())
         );
-        assert!(app
-            .logs
-            .iter()
-            .any(|line| line.ends_with("Retrying last build")));
+        assert!(
+            app.logs
+                .iter()
+                .any(|line| line.ends_with("Retrying last build"))
+        );
         let failure = app
             .logs
             .iter()
@@ -2416,10 +2425,11 @@ mod tests {
         assert!(app.summary.is_none());
         let error = app.validation_error.as_ref().expect("validation error");
         assert!(error.contains("invalid project config"), "{error}");
-        assert!(app
-            .logs
-            .iter()
-            .any(|line| line.contains("Validation failed")));
+        assert!(
+            app.logs
+                .iter()
+                .any(|line| line.contains("Validation failed"))
+        );
     }
 
     /// A build reads the project from disk in its worker thread.
@@ -2479,16 +2489,18 @@ mod tests {
             assert_eq!(timestamp.len(), timestamp_width, "{line}");
             assert_eq!(message, format!("step {index} 中文 C:\\builds\\输出.exe"));
         }
-        assert!(app
-            .logs
-            .first()
-            .expect("first line")
-            .ends_with("step 0 中文 C:\\builds\\输出.exe"));
-        assert!(app
-            .logs
-            .last()
-            .expect("last line")
-            .ends_with("step 399 中文 C:\\builds\\输出.exe"));
+        assert!(
+            app.logs
+                .first()
+                .expect("first line")
+                .ends_with("step 0 中文 C:\\builds\\输出.exe")
+        );
+        assert!(
+            app.logs
+                .last()
+                .expect("last line")
+                .ends_with("step 399 中文 C:\\builds\\输出.exe")
+        );
     }
 
     /// Build messages reach the log in the order the worker sent them.
@@ -2698,12 +2710,16 @@ mod tests {
             .clone();
         assert_eq!(warnings.len(), 3, "{warnings:?}");
         assert!(warnings.contains(&"missing DPI pair for assets/logo.png".to_string()));
-        assert!(warnings
-            .iter()
-            .any(|warning| warning.contains("locales/ja-JP.json is missing 1 page text(s)")));
-        assert!(warnings
-            .iter()
-            .any(|warning| warning.contains("localization.supported_locales lists ru-RU")));
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("locales/ja-JP.json is missing 1 page text(s)"))
+        );
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("localization.supported_locales lists ru-RU"))
+        );
         for warning in &warnings {
             assert!(
                 app.logs

@@ -140,11 +140,9 @@ version back.
   targets: a rewrite changes wording only. In the frontmatter only `description` may change -- it is the
   line a search result shows -- while `title` and `sidebar` stay, and a page's path is decided by where
   its file sits. Check with
-  `scripts/audit_docs_languages.ps1` for the pairs, with the site's own build (`pnpm build` in `site/`)
-  for the frontmatter -- that build does validate it -- and with `scripts/audit_docs_links.ps1` for the
-  links, which reads the built site: `astro build` evaluates no authoring rule, so the integration's own
-  link rule runs under `nimbus-docs lint`, and the anchor a link names exists only once its heading has
-  been rendered.
+  `scripts/audit_docs_languages.ps1` for the pairs, with `pnpm build`, `pnpm typecheck`, and
+  `pnpm lint:docs` in `site/` for frontmatter, types, and Nimbus authoring rules, and with
+  `scripts/audit_docs_links.ps1` for the rendered links and heading anchors in `site/dist/`.
 - **The Chinese pages consult [Tech-Doc-Style-Chinese](https://github.com/fenng/Tech-Doc-Style-Chinese) as
   an external reference, not as a second standard.** Where the two disagree, this section wins: pronouns
   (it, this, these) and the hard-wrapped source lines are the two places it does.

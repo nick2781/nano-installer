@@ -5,11 +5,9 @@
 **每一页都有对照的另一语言版本。** 发布的页面都成对：`site/src/content/docs/X.mdx` 与
 `site/src/content/zh-CN/X.mdx` 是同一份文档，分别发布在 `/X/` 和 `/zh-CN/X/`。这里没有哪一页只写
 一种语言，`scripts/audit_docs_languages.ps1` 守着这条规矩：一棵树里的页面在另一棵树里没有对应页，
-它就失败；它同样把本页与 `zh-CN/AGENTS.md` 配成一对。
+它就失败；它同样把本页与 `docs/AGENTS.md` 配成一对。
 
-仓库约定要求这张地图放在 `docs/` 根目录下，而不是放进某棵内容树里，所以 `docs/` 下只有这一个英文
-文件。中文版是 [`zh-CN/AGENTS.md`](zh-CN/AGENTS.md)，同一张地图也作为页面发布，就是 `/project/agents/` 与
-`/zh-CN/project/agents/`。
+仓库约定要求英文地图放在 `docs/` 根目录下（[`docs/AGENTS.md`](../AGENTS.md)），中文版放在本文件 `docs/zh-CN/AGENTS.md`。同一张地图也作为页面发布，就是 `/project/agents/` 与 `/zh-CN/project/agents/`。
 
 ## 先拿这几份
 
@@ -123,10 +121,9 @@
 - **事实、数字、命令、路径、字段名不许动。** 标题、锚点、链接目标也要原样，改写只动措辞。frontmatter
   里只有 `description` 可以改，它就是搜索结果里显示的那句话；`title` 与 `sidebar` 不动，页面路径由文件
   所在的位置决定，frontmatter 里没有这个字段。改完用
-  `scripts/audit_docs_languages.ps1` 核对两棵树是否成对，用站点自己的构建（在 `site/` 里跑
-  `pnpm build`）核对 frontmatter——那份校验会拦下不合格的 frontmatter；站内链接交给
-  `scripts/audit_docs_links.ps1`，它读的是构建产物，因为 `astro build` 不跑任何 authoring 规则，
-  链接指向的锚点只有标题渲染出来之后才存在。
+  `scripts/audit_docs_languages.ps1` 核对两棵树是否成对，在 `site/` 里跑 `pnpm build`、`pnpm typecheck`
+  与 `pnpm lint:docs` 核对 frontmatter、类型和 Nimbus 写作规则，最后用
+  `scripts/audit_docs_links.ps1` 核对 `site/dist/` 渲染产物中的站内链接与标题锚点。
 - **中文页参考 [Tech-Doc-Style-Chinese](https://github.com/fenng/Tech-Doc-Style-Chinese) 这份外部规范，
   但它只是参考，不是第二套标准**：两者冲突时以本节为准，用指代（它、这、这些）承接、源文件保持硬
   换行，这两处就是例子。

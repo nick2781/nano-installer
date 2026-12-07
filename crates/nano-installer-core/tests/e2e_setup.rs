@@ -19,44 +19,44 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context;
 use nano_installer_core::{
-    build_project, build_project_with_progress, BuildRequest, BuildResult, PayloadFormat,
+    BuildRequest, BuildResult, PayloadFormat, build_project, build_project_with_progress,
 };
-use windows::core::{Interface, BSTR, GUID, PCWSTR, VARIANT};
 use windows::Win32::Foundation::{BOOL, HANDLE, HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC,
-    GetDIBits, GetSysColor, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-    COLOR_BTNFACE, COLOR_HIGHLIGHT, COLOR_WINDOW, COLOR_WINDOWFRAME, COLOR_WINDOWTEXT,
-    DIB_RGB_COLORS, HDC, HGDIOBJ, SYS_COLOR_INDEX,
+    BI_RGB, BITMAPINFO, BITMAPINFOHEADER, COLOR_BTNFACE, COLOR_HIGHLIGHT, COLOR_WINDOW,
+    COLOR_WINDOWFRAME, COLOR_WINDOWTEXT, ClientToScreen, CreateCompatibleBitmap,
+    CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, GetSysColor, HDC,
+    HGDIOBJ, ReleaseDC, SYS_COLOR_INDEX, SelectObject,
 };
-use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS};
+use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
 use windows::Win32::System::Com::{
-    CoInitializeEx, CoTaskMemFree, IDispatch, COINIT_APARTMENTTHREADED, DISPATCH_PROPERTYGET,
-    DISPPARAMS,
+    COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, DISPATCH_PROPERTYGET, DISPPARAMS,
+    IDispatch,
 };
 use windows::Win32::UI::Accessibility::{
-    AccessibleObjectFromWindow, IAccessible, SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK,
-    ROLE_SYSTEM_CHECKBUTTON, ROLE_SYSTEM_COMBOBOX, ROLE_SYSTEM_DIALOG, ROLE_SYSTEM_PROGRESSBAR,
-    ROLE_SYSTEM_PUSHBUTTON, ROLE_SYSTEM_RADIOBUTTON, ROLE_SYSTEM_STATICTEXT, ROLE_SYSTEM_TEXT,
-    ROLE_SYSTEM_WINDOW, SELFLAG_TAKEFOCUS,
+    AccessibleObjectFromWindow, HWINEVENTHOOK, IAccessible, ROLE_SYSTEM_CHECKBUTTON,
+    ROLE_SYSTEM_COMBOBOX, ROLE_SYSTEM_DIALOG, ROLE_SYSTEM_PROGRESSBAR, ROLE_SYSTEM_PUSHBUTTON,
+    ROLE_SYSTEM_RADIOBUTTON, ROLE_SYSTEM_STATICTEXT, ROLE_SYSTEM_TEXT, ROLE_SYSTEM_WINDOW,
+    SELFLAG_TAKEFOCUS, SetWinEventHook, UnhookWinEvent,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY, VK_BACK, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_SPACE, VK_TAB,
 };
 use windows::Win32::UI::Shell::{
-    FOLDERID_Desktop, FOLDERID_Programs, SHGetKnownFolderPath, KF_FLAG_DEFAULT,
+    FOLDERID_Desktop, FOLDERID_Programs, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    DispatchMessageW, EnumWindows, GetClassNameW, GetClientRect, GetCursorInfo, GetCursorPos,
-    GetForegroundWindow, GetSystemMetrics, GetWindowRect, GetWindowThreadProcessId, IsWindow,
-    IsWindowVisible, LoadCursorW, PeekMessageW, PostMessageW, SetCursorPos, SetForegroundWindow,
-    SetProcessDPIAware, SetWindowPos, TranslateMessage, CURSORINFO, EVENT_OBJECT_FOCUS,
-    EVENT_OBJECT_LIVEREGIONCHANGED, EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_VALUECHANGE, HCURSOR,
-    HTCLIENT, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, IDC_HAND, IDC_IBEAM, MSG, OBJID_CLIENT,
-    PM_REMOVE, SM_CYSCREEN, SPI_SETHIGHCONTRAST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    CURSORINFO, DispatchMessageW, EVENT_OBJECT_FOCUS, EVENT_OBJECT_LIVEREGIONCHANGED,
+    EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_VALUECHANGE, EnumWindows, GetClassNameW, GetClientRect,
+    GetCursorInfo, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowRect,
+    GetWindowThreadProcessId, HCURSOR, HTCLIENT, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, IDC_HAND,
+    IDC_IBEAM, IsWindow, IsWindowVisible, LoadCursorW, MSG, OBJID_CLIENT, PM_REMOVE, PeekMessageW,
+    PostMessageW, SM_CYSCREEN, SPI_SETHIGHCONTRAST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SetCursorPos, SetForegroundWindow, SetProcessDPIAware, SetWindowPos, TranslateMessage,
     WINEVENT_OUTOFCONTEXT, WM_CHAR, WM_CLOSE, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
     WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETCURSOR, WM_SETTINGCHANGE,
 };
+use windows::core::{BSTR, GUID, Interface, PCWSTR, VARIANT};
 
 /// Accessibility states, spelled here the way `oleacc.h` declares them: a state
 /// is a field of bits, and a case looks at one at a time.
@@ -7698,8 +7698,10 @@ impl Frame {
     fn differing_points<'a>(&'a self, other: &'a Frame) -> impl Iterator<Item = (i32, i32)> + 'a {
         let width = self.width;
         self.pixels
-            .chunks_exact(4)
-            .zip(other.pixels.chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(other.pixels.as_chunks::<4>().0.iter())
             .enumerate()
             .filter(|(_, (left, right))| left != right)
             .map(move |(index, _)| {
@@ -7785,10 +7787,10 @@ fn wait_for_frame(
     ready: impl Fn(&Frame) -> bool,
 ) -> Option<Frame> {
     while Instant::now() < deadline {
-        if let Ok(frame) = capture_frame(window) {
-            if ready(&frame) {
-                return Some(frame);
-            }
+        if let Ok(frame) = capture_frame(window)
+            && ready(&frame)
+        {
+            return Some(frame);
         }
         std::thread::sleep(Duration::from_millis(25));
     }
@@ -8040,10 +8042,10 @@ struct ProcessWindowList {
 /// The callback the walk runs per top-level window, for every window of the
 /// process rather than for the runtime's alone.
 unsafe extern "system" fn visit_every_window(window: HWND, parameter: LPARAM) -> BOOL {
-    let lookup = &mut *(parameter.0 as *mut ProcessWindowList);
+    let lookup = unsafe { &mut *(parameter.0 as *mut ProcessWindowList) };
     let mut owner = 0u32;
-    GetWindowThreadProcessId(window, Some(&mut owner));
-    if owner == lookup.process_id && IsWindowVisible(window).as_bool() {
+    unsafe { GetWindowThreadProcessId(window, Some(&mut owner)) };
+    if owner == lookup.process_id && unsafe { IsWindowVisible(window) }.as_bool() {
         lookup.found.push((window, window_class(window)));
     }
     BOOL(1)
@@ -8348,10 +8350,10 @@ fn wait_for_client_size(
 /// Waits for a file to hold exactly the text the script was told to write.
 fn wait_for_text(path: &Path, expected: &str, deadline: Instant) -> Option<String> {
     while Instant::now() < deadline {
-        if let Ok(text) = std::fs::read_to_string(path) {
-            if text == expected {
-                return Some(text);
-            }
+        if let Ok(text) = std::fs::read_to_string(path)
+            && text == expected
+        {
+            return Some(text);
         }
         std::thread::sleep(Duration::from_millis(20));
     }
@@ -8376,10 +8378,10 @@ fn click_until_text(
 ) -> Option<String> {
     while Instant::now() < deadline {
         click_client_point(window, x, y);
-        if let Ok(text) = std::fs::read_to_string(path) {
-            if text == expected {
-                return Some(text);
-            }
+        if let Ok(text) = std::fs::read_to_string(path)
+            && text == expected
+        {
+            return Some(text);
         }
         std::thread::sleep(Duration::from_millis(50));
     }
@@ -8462,9 +8464,9 @@ fn runtime_window(process_id: u32) -> Option<HWND> {
 /// The callback the walk runs per top-level window. Windows written in C pass a
 /// context pointer along, and returning zero stops the walk.
 unsafe extern "system" fn visit_window(window: HWND, parameter: LPARAM) -> BOOL {
-    let lookup = &mut *(parameter.0 as *mut WindowLookup);
+    let lookup = unsafe { &mut *(parameter.0 as *mut WindowLookup) };
     let mut owner = 0u32;
-    GetWindowThreadProcessId(window, Some(&mut owner));
+    unsafe { GetWindowThreadProcessId(window, Some(&mut owner)) };
     if owner == lookup.process_id && window_class(window) == RUNTIME_WINDOW_CLASS {
         lookup.found = Some(window);
         return BOOL(0);

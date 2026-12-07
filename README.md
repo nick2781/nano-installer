@@ -48,7 +48,7 @@ full walkthrough.
 | Upgrade, rollback, update packages | Re-run to upgrade in place, and a failed step rolls back; `--delta-from` ships only what changed |
 | Uninstall | Takes back what it wrote, and keeps user data by default |
 | Administrator rights | Asked of Windows only when the project says so |
-| Scripts and plugins | Install and uninstall steps in Rhai, and DLLs built against [`include/nano_plugin.h`](site/src/content/docs/guides/plugins.mdx) |
+| Scripts and plugins | Install and uninstall steps in Rhai, and DLLs built against [`include/nano_plugin.h`](include/nano_plugin.h) ([plugin guide](site/src/content/docs/guides/plugins.mdx)) |
 | Screen readers | The page, the focus, typed text and live progress are announced, over MSAA as well as `IDispatch` |
 | GUI or command line | The Windows 10+ visual builder, or the same engine driven from CI |
 | Also a package | `--msi` wraps the setup for an estate that deploys through Windows Installer |

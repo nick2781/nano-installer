@@ -22,7 +22,7 @@ sidebar:
 [Documentation map for agents](/project/agents/)。
 
 <Aside type="note" title="四份副本，两个落脚点">
-这张地图一共有四份，容易混。两份是这个站点上的页面：本页和它的中文版。另两份是仓库里的文件：
+这张地图一共有四份，容易混。两份是这个站点上的页面：本页和它的英文版。另两份是仓库里的文件：
 `docs/AGENTS.md` 与 `docs/zh-CN/AGENTS.md`。在检出目录里，认的是 `docs/` 下那一对：仓库约定要求它放在
 那里，agent 也是先读它；站上这两页是同一张地图，发布给手上没有检出副本的读者。
 </Aside>
@@ -80,7 +80,7 @@ sidebar:
   会签哪些文件、维护者是谁。
 - [变更日志](https://github.com/nick2781/nano-installer/blob/main/CHANGELOG.md)：每个版本改了什么。
 - [文档地图](https://github.com/nick2781/nano-installer/blob/main/docs/zh-CN/AGENTS.md)：本页作为文件放在
-  `docs/` 根目录下的那一份，给仓库里的读者看。
+  `docs/zh-CN/` 下的那一份，给仓库里的读者看。
 
 ## 页面和索引是怎么来的
 
@@ -133,10 +133,9 @@ GitHub Pages 发布的正是这个目录，挂在 `/nano-installer/` 下。
 - **事实、数字、命令、路径、字段名不许动。** 标题、锚点、链接目标也要原样，改写只动措辞。frontmatter
   里只有 `description` 可以改，它就是搜索结果里显示的那句话；`title` 与 `sidebar` 不动，页面路径由文件
   所在的位置决定，frontmatter 里没有这个字段。改完用
-  `scripts/audit_docs_languages.ps1` 核对两棵树是否成对，用站点自己的构建（在 `site/` 里跑
-  `pnpm build`）核对 frontmatter——那份校验会拦下不合格的 frontmatter；站内链接交给
-  `scripts/audit_docs_links.ps1`，它读的是构建产物，因为 `astro build` 不跑任何 authoring 规则，
-  链接指向的锚点只有标题渲染出来之后才存在。
+  `scripts/audit_docs_languages.ps1` 核对两棵树是否成对，在 `site/` 里跑 `pnpm build`、`pnpm typecheck`
+  与 `pnpm lint:docs` 核对 frontmatter、类型和 Nimbus 写作规则，最后用
+  `scripts/audit_docs_links.ps1` 核对 `site/dist/` 渲染产物中的站内链接与标题锚点。
 - **中文页参考 [Tech-Doc-Style-Chinese](https://github.com/fenng/Tech-Doc-Style-Chinese) 这份外部规范，
   但它只是参考，不是第二套标准**：两者冲突时以本节为准，用指代（它、这、这些）承接、源文件保持硬
   换行，这两处就是例子。

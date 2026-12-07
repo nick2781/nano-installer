@@ -7,7 +7,7 @@
 
 use rhai::Engine;
 
-use super::context::{log, ScriptContext};
+use super::context::{ScriptContext, log};
 use crate::install::{delete_registry_key, registry_path, write_registry_string};
 
 /// Where Windows keeps the file associations a user has of their own.

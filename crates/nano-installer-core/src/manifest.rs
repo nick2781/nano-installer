@@ -102,10 +102,10 @@ impl ManifestSettings {
 /// looks for the manifest of an image no matter which locale the machine runs.
 pub fn replace_exe_manifest(exe_path: &Path, settings: &ManifestSettings) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
-    use windows::core::PCWSTR;
     use windows::Win32::System::LibraryLoader::{
         BeginUpdateResourceW, EndUpdateResourceW, UpdateResourceW,
     };
+    use windows::core::PCWSTR;
 
     let data = settings.xml().into_bytes();
     let exe_path_wide: Vec<u16> = exe_path
@@ -148,11 +148,11 @@ mod tests {
     /// when it starts the process, so a test proves the bytes really landed.
     fn manifest_in_image(path: &Path) -> Option<String> {
         use std::os::windows::ffi::OsStrExt;
-        use windows::core::PCWSTR;
         use windows::Win32::System::LibraryLoader::{
-            FindResourceW, LoadLibraryExW, LoadResource, LockResource, SizeofResource,
-            LOAD_LIBRARY_AS_DATAFILE,
+            FindResourceW, LOAD_LIBRARY_AS_DATAFILE, LoadLibraryExW, LoadResource, LockResource,
+            SizeofResource,
         };
+        use windows::core::PCWSTR;
 
         let wide: Vec<u16> = path
             .as_os_str()

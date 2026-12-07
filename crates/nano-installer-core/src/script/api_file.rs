@@ -8,7 +8,7 @@
 use rhai::Engine;
 use std::path::{Path, PathBuf};
 
-use super::context::{checked_delete_target, log, ScriptContext};
+use super::context::{ScriptContext, checked_delete_target, log};
 use crate::install;
 
 /// Registers the primitives that only look at the machine.

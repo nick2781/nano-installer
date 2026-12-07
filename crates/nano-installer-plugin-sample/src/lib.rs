@@ -190,7 +190,7 @@ fn refused(host: *mut Host) -> bool {
 
 /// `sample::Add` -- sums what it was given, which is the simplest proof that
 /// arguments arrive in order and that an answer gets back to the script.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn Add(host: *mut Host, argc: i32, argv: *const *const u16) -> i32 {
     if refused(host) {
         return 4;
@@ -206,7 +206,7 @@ pub unsafe extern "system" fn Add(host: *mut Host, argc: i32, argv: *const *cons
 }
 
 /// `sample::Echo` -- pushes back everything it was given, in order.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn Echo(host: *mut Host, argc: i32, argv: *const *const u16) -> i32 {
     if refused(host) {
         return 4;
@@ -219,7 +219,7 @@ pub unsafe extern "system" fn Echo(host: *mut Host, argc: i32, argv: *const *con
 }
 
 /// `sample::About` -- one value, which is what most calls answer with.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn About(host: *mut Host, _argc: i32, _argv: *const *const u16) -> i32 {
     if refused(host) {
         return 4;
@@ -229,7 +229,7 @@ pub unsafe extern "system" fn About(host: *mut Host, _argc: i32, _argv: *const *
 }
 
 /// `sample::Where` -- the installation directory the host offers.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn Where(host: *mut Host, _argc: i32, _argv: *const *const u16) -> i32 {
     if refused(host) {
         return 4;
@@ -241,7 +241,7 @@ pub unsafe extern "system" fn Where(host: *mut Host, _argc: i32, _argv: *const *
 }
 
 /// `sample::Note` -- writes to the run's log and answers normally.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn Note(host: *mut Host, argc: i32, argv: *const *const u16) -> i32 {
     if refused(host) {
         return 4;
@@ -265,7 +265,7 @@ pub unsafe extern "system" fn Note(host: *mut Host, argc: i32, argv: *const *con
 ///
 /// Arguments: the key to write into, the name of the value, and the text to
 /// store. The file goes to `plugin-sample.txt` in the installation.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn Install(host: *mut Host, argc: i32, argv: *const *const u16) -> i32 {
     if refused(host) {
         return 4;
@@ -313,7 +313,7 @@ pub unsafe extern "system" fn Install(host: *mut Host, argc: i32, argv: *const *
 
 /// `sample::WriteOutside` -- asks the host for something it must refuse, and
 /// answers with the reason so a case can read it.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn WriteOutside(
     host: *mut Host,
     argc: i32,
@@ -336,7 +336,7 @@ pub unsafe extern "system" fn WriteOutside(
 
 /// `sample::RequiresAbi` -- refuses a host older than the ABI it asks for, which
 /// is what the header tells every plugin to do with a version it does not know.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn RequiresAbi(
     host: *mut Host,
     argc: i32,
@@ -367,7 +367,7 @@ pub unsafe extern "system" fn RequiresAbi(
 
 /// `sample::Fail` -- explains itself and fails, which is what a plugin does when
 /// the machine cannot give it what it needs.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn Fail(host: *mut Host, _argc: i32, _argv: *const *const u16) -> i32 {
     if refused(host) {
         return 4;

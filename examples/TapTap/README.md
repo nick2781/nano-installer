@@ -33,7 +33,7 @@ From the repository root:
 .\scripts\build.ps1 -Project examples\TapTap
 ```
 
-The toolbar tools land in `target/release/`. The sample setup lands in
+The builder and runtime tools land in `target/release/`. The sample setup lands in
 `examples/TapTap/dist/TapTap_Setup.exe`, and it is for local validation only, never a release
 artifact.
 

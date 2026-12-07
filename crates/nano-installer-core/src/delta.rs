@@ -20,15 +20,15 @@ use std::path::{Path, PathBuf};
 #[cfg(feature = "builder")]
 use std::process::Command;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
+use serde_json::Value;
 #[cfg(feature = "builder")]
 use serde_json::json;
-use serde_json::Value;
 
-use super::install::MANIFEST_NAME;
 use super::BundleIndex;
 #[cfg(feature = "builder")]
 use super::PayloadFormat;
+use super::install::MANIFEST_NAME;
 
 /// The bundle entry an update package carries its plan under.
 pub(crate) const UPDATE_PLAN: &str = "update/plan.json";
