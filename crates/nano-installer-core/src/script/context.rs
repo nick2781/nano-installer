@@ -5,7 +5,7 @@
 //! creates is recorded here while it runs; the driver turns that record into
 //! the manifest the uninstaller replays, or into a rollback when it fails.
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, VecDeque};
@@ -13,8 +13,8 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use super::Mode;
-use crate::install::{parse_registry_key, Cancellation, PreviousInstall, RollbackJournal};
 use crate::BundleIndex;
+use crate::install::{Cancellation, PreviousInstall, RollbackJournal, parse_registry_key};
 
 /// The paths below one root, kept relative so an installation stays relocatable.
 #[derive(Default)]
@@ -395,15 +395,14 @@ impl ScriptContext {
     /// populated directory, and only the recording can tell them apart.
     pub(super) fn record_write(&self, target: &Path) -> Result<()> {
         let mut state = self.state();
-        if let Ok(relative) = target.strip_prefix(self.inner.install_path.as_path()) {
-            if !relative.as_os_str().is_empty()
-                && !relative
-                    .components()
-                    .any(|component| matches!(component, Component::ParentDir))
-                && !state.owned.iter().any(|recorded| recorded == relative)
-            {
-                state.owned.push(relative.to_path_buf());
-            }
+        if let Ok(relative) = target.strip_prefix(self.inner.install_path.as_path())
+            && !relative.as_os_str().is_empty()
+            && !relative
+                .components()
+                .any(|component| matches!(component, Component::ParentDir))
+            && !state.owned.iter().any(|recorded| recorded == relative)
+        {
+            state.owned.push(relative.to_path_buf());
         }
         state.journal.track(target)
     }

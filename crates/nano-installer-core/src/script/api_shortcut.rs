@@ -7,7 +7,7 @@
 use rhai::Engine;
 use std::path::{Path, PathBuf};
 
-use super::context::{log, ScriptContext};
+use super::context::{ScriptContext, log};
 use crate::shell;
 
 pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
@@ -104,14 +104,12 @@ fn create(
         );
         return false;
     }
-    if track_directory {
-        if let Err(error) = std::fs::create_dir_all(directory) {
-            log(
-                "error",
-                &format!("cannot create {}: {error}", directory.display()),
-            );
-            return false;
-        }
+    if track_directory && let Err(error) = std::fs::create_dir_all(directory) {
+        log(
+            "error",
+            &format!("cannot create {}: {error}", directory.display()),
+        );
+        return false;
     }
     match shell::create_shortcut(&link, &target, working_dir) {
         Ok(()) => {

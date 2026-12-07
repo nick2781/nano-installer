@@ -2,7 +2,7 @@
 
 use rhai::Engine;
 
-use super::context::{log, ScriptContext};
+use super::context::{ScriptContext, log};
 
 /// Registers the primitives that only read what the wizard holds.
 ///

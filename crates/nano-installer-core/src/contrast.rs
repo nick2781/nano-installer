@@ -8,12 +8,12 @@
 //! scheme keeps for a surface, a line, or text.
 
 use windows::Win32::Graphics::Gdi::{
-    GetSysColor, COLOR_BTNFACE, COLOR_BTNTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT,
-    COLOR_SCROLLBAR, COLOR_WINDOW, COLOR_WINDOWFRAME, COLOR_WINDOWTEXT,
+    COLOR_BTNFACE, COLOR_BTNTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_SCROLLBAR,
+    COLOR_WINDOW, COLOR_WINDOWFRAME, COLOR_WINDOWTEXT, GetSysColor,
 };
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::WindowsAndMessaging::{
-    SystemParametersInfoW, SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
 };
 
 /// What a colour a layout declares is used for.
@@ -181,7 +181,7 @@ fn argb(colour: u32) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{argb, Palette, Role};
+    use super::{Palette, Role, argb};
 
     /// Every role is answered with the colour the scheme keeps for it, and no
     /// two roles read the same slot: a machine is free to give two roles one

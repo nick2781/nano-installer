@@ -35,17 +35,17 @@
 //! extracted for the image's own sake, and the actions that install and remove
 //! the product run only in a real install or uninstall.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::ApplicationInstallationAndServicing::{
-    MsiCloseHandle, MsiCreateRecord, MsiDatabaseCommit, MsiDatabaseOpenViewW,
-    MsiGetSummaryInformationW, MsiOpenDatabaseW, MsiRecordSetInteger, MsiRecordSetStreamW,
-    MsiRecordSetStringW, MsiSummaryInfoPersist, MsiSummaryInfoSetPropertyW, MsiViewClose,
-    MsiViewExecute, MsiViewModify, MSIHANDLE, MSIMODIFY_INSERT,
+    MSIHANDLE, MSIMODIFY_INSERT, MsiCloseHandle, MsiCreateRecord, MsiDatabaseCommit,
+    MsiDatabaseOpenViewW, MsiGetSummaryInformationW, MsiOpenDatabaseW, MsiRecordSetInteger,
+    MsiRecordSetStreamW, MsiRecordSetStringW, MsiSummaryInfoPersist, MsiSummaryInfoSetPropertyW,
+    MsiViewClose, MsiViewExecute, MsiViewModify,
 };
+use windows::core::PCWSTR;
 
 use crate::version;
 
@@ -1824,9 +1824,11 @@ mod tests {
             let (short, long) = written.split_once('|').expect("a short and a long name");
             assert_eq!(long, name);
             assert!(!short.is_empty() && short.len() <= 12);
-            assert!(short
-                .chars()
-                .all(|character| character.is_ascii_uppercase() || character.is_ascii_digit()));
+            assert!(
+                short
+                    .chars()
+                    .all(|character| character.is_ascii_uppercase() || character.is_ascii_digit())
+            );
         }
         // A name Windows keeps for a device is not one a directory can take.
         assert!(directory_name("CON")?.contains('|'));

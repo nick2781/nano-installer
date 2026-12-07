@@ -13,16 +13,22 @@ sidebar:
 
 ```text
 nano-installer-native-x64.exe build --project <directory> [--output <exe>] [--stubs <directory>] [--delta-from <archive>] [--msi <package>]
+nano-installer-native-x64.exe inspect --project <directory>
+nano-installer-native-x64.exe --version
+nano-installer-native-x64.exe --help
 ```
 
 | 参数 | 是否必需 | 作用 |
 | --- | --- | --- |
-| `build` | 是 | 当前支持的命令 |
+| `build` | 构建时必需 | 根据项目生成安装包（以及可选的 MSI 包） |
+| `inspect` | 检查时必需 | 校验 `installer_config.json`、输出项目摘要和素材/多语言告警，不执行打包 |
 | `--project <directory>` | 是 | 包含 `installer_config.json` 的项目目录 |
 | `--output <exe>` | 否 | 安装包输出路径，默认是项目的 `dist/<output.installer_name>` |
 | `--stubs <directory>` | 否 | 包含三个运行时可执行文件的目录 |
 | `--delta-from <archive>` | 否 | 与当前应用归档比较的上一版 ZIP 或 7z 归档 |
 | `--msi <package>` | 否 | 将完成的安装包再包装为 Windows Installer 包 |
+| `--version`、`-V` | 否 | 输出构建器版本号并退出 |
+| `--help`、`-h` | 否 | 输出命令行用法说明并退出 |
 
 配置中的资源路径相对于项目目录；命令行传入的相对输出路径相对于当前工作目录。
 CI 中建议使用绝对路径。构建器将进度写入标准错误，将完成的输出路径写入标准输出；
@@ -78,7 +84,7 @@ MSI 包装已有安装包，不会将产品逻辑转换为原生 MSI 组件。
 
 项目需要打开 `advanced.silent_mode_support` 才能静默安装，打开
 `advanced.uninstall_mode_support` 才能静默卸载；两项开关互相独立。
-静默卸载保留用户数据。其他参数会被拒绝；失败返回非零退出码。
+`--silent` 可以放在命令行任意位置；静默卸载保留用户数据。其他参数会被拒绝；失败返回非零退出码。
 未指定 `--log` 时，日志写入 `%TEMP%\nano-installer\`。
 
 ```powershell

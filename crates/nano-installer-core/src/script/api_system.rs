@@ -4,7 +4,7 @@
 use rhai::{Dynamic, Engine};
 use std::path::PathBuf;
 
-use super::context::{json_to_dynamic, log, ScriptContext};
+use super::context::{ScriptContext, json_to_dynamic, log};
 use crate::install;
 
 /// Registers the primitives that only ask the machine a question.
@@ -233,11 +233,11 @@ fn tracked_uninstall(context: &ScriptContext, start: f64, end: f64) -> bool {
     context.progress(start);
     install::remove_recorded_artifacts(&manifest);
     context.progress(start + span * 0.34);
-    if !context.keep_data() {
-        if let Err(error) = install::remove_user_data(&config) {
-            log("error", &format!("cannot remove user data: {error:#}"));
-            return false;
-        }
+    if !context.keep_data()
+        && let Err(error) = install::remove_user_data(&config)
+    {
+        log("error", &format!("cannot remove user data: {error:#}"));
+        return false;
     }
     context.progress(start + span * 0.67);
     if let Err(error) = install::remove_installed_files(&destination, &manifest) {

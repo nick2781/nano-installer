@@ -20,3 +20,6 @@ nano-installer-core = { path = "../nano-installer-core" }
 [build-dependencies]
 winres.workspace = true
 image.workspace = true
+
+[lints]
+workspace = true

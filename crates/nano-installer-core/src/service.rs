@@ -7,26 +7,26 @@
 //! changing, starting and deleting one need an elevated process -- a plain call
 //! is refused by Windows, and that refusal is reported as it comes.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use windows::core::{Error as WindowsError, PCWSTR};
 use windows::Win32::Foundation::{
     BOOL, ERROR_SERVICE_ALREADY_RUNNING, ERROR_SERVICE_CANNOT_ACCEPT_CTRL,
     ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_EXISTS, ERROR_SERVICE_NOT_ACTIVE, WIN32_ERROR,
 };
 use windows::Win32::System::Services::{
     ChangeServiceConfig2W, ChangeServiceConfigW, CloseServiceHandle, ControlService,
-    CreateServiceW, DeleteService, OpenSCManagerW, OpenServiceW, QueryServiceConfigW,
-    QueryServiceStatus, StartServiceW, ENUM_SERVICE_TYPE, QUERY_SERVICE_CONFIGW, SC_HANDLE,
-    SC_MANAGER_CONNECT, SC_MANAGER_CREATE_SERVICE, SERVICE_ALL_ACCESS, SERVICE_AUTO_START,
-    SERVICE_CHANGE_CONFIG, SERVICE_CONFIG_DELAYED_AUTO_START_INFO, SERVICE_CONTROL_STOP,
-    SERVICE_DELAYED_AUTO_START_INFO, SERVICE_DEMAND_START, SERVICE_DISABLED, SERVICE_ERROR,
-    SERVICE_ERROR_NORMAL, SERVICE_NO_CHANGE, SERVICE_QUERY_CONFIG, SERVICE_QUERY_STATUS,
-    SERVICE_RUNNING, SERVICE_START, SERVICE_START_TYPE, SERVICE_STATUS,
-    SERVICE_STATUS_CURRENT_STATE, SERVICE_STOP, SERVICE_STOPPED, SERVICE_WIN32_OWN_PROCESS,
+    CreateServiceW, DeleteService, ENUM_SERVICE_TYPE, OpenSCManagerW, OpenServiceW,
+    QUERY_SERVICE_CONFIGW, QueryServiceConfigW, QueryServiceStatus, SC_HANDLE, SC_MANAGER_CONNECT,
+    SC_MANAGER_CREATE_SERVICE, SERVICE_ALL_ACCESS, SERVICE_AUTO_START, SERVICE_CHANGE_CONFIG,
+    SERVICE_CONFIG_DELAYED_AUTO_START_INFO, SERVICE_CONTROL_STOP, SERVICE_DELAYED_AUTO_START_INFO,
+    SERVICE_DEMAND_START, SERVICE_DISABLED, SERVICE_ERROR, SERVICE_ERROR_NORMAL, SERVICE_NO_CHANGE,
+    SERVICE_QUERY_CONFIG, SERVICE_QUERY_STATUS, SERVICE_RUNNING, SERVICE_START, SERVICE_START_TYPE,
+    SERVICE_STATUS, SERVICE_STATUS_CURRENT_STATE, SERVICE_STOP, SERVICE_STOPPED,
+    SERVICE_WIN32_OWN_PROCESS, StartServiceW,
 };
+use windows::core::{Error as WindowsError, PCWSTR};
 
 use crate::install::wide;
 
@@ -284,10 +284,8 @@ fn stop_handle(service: &ScHandle, name: &str) -> Result<()> {
             Some(ERROR_SERVICE_NOT_ACTIVE) => return Ok(()),
             // A service can refuse the request while it is still starting or
             // stopping; the state is what decides whether that is a problem.
-            Some(ERROR_SERVICE_CANNOT_ACCEPT_CTRL) => {
-                if state(service)? == SERVICE_STOPPED {
-                    return Ok(());
-                }
+            Some(ERROR_SERVICE_CANNOT_ACCEPT_CTRL) if state(service)? == SERVICE_STOPPED => {
+                return Ok(());
             }
             _ => {}
         }
@@ -369,7 +367,7 @@ fn code(error: &WindowsError) -> Option<WIN32_ERROR> {
 
 #[cfg(test)]
 mod tests {
-    use super::{command_line, delete, exists, install, running, start, stop, StartType};
+    use super::{StartType, command_line, delete, exists, install, running, start, stop};
     use anyhow::Result;
     use std::path::{Path, PathBuf};
 

@@ -23,19 +23,19 @@ mod api_ui;
 mod context;
 pub(crate) mod page;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use rhai::{Engine, Scope};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::install::{self, InstallPrep, InstallSelection};
 use crate::BundleIndex;
+use crate::install::{self, InstallPrep, InstallSelection};
+/// The values a page hook is given, which the wizard gathers and the hook reads.
+pub(crate) use context::PageEnvironment;
 /// The log the run keeps, which the built-in flow writes into as well: a dependency it
 /// had to install belongs in the report of a failure that follows.
 pub(crate) use context::log;
-/// The values a page hook is given, which the wizard gathers and the hook reads.
-pub(crate) use context::PageEnvironment;
-use context::{log_tail, read_script, reset_log, undo, ScriptContext, ScriptEnvironment, Snapshot};
+use context::{ScriptContext, ScriptEnvironment, Snapshot, log_tail, read_script, reset_log, undo};
 
 /// Script entry points inside a project's `scripts/` directory.
 pub(super) const INSTALL_SCRIPT: &str = "scripts/install.rhai";
@@ -386,15 +386,15 @@ fn run(context: &ScriptContext, source: &str) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::install::{self, InstallPrep};
     use crate::BundleIndex;
+    use crate::install::{self, InstallPrep};
     use std::io::Write;
     use std::sync::atomic::{AtomicUsize, Ordering};
-    use windows::core::PCWSTR;
     use windows::Win32::System::Registry::{
-        RegDeleteTreeW, HKEY_CURRENT_USER, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_MULTI_SZ,
-        REG_QWORD, REG_SZ,
+        HKEY_CURRENT_USER, REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_MULTI_SZ, REG_QWORD, REG_SZ,
+        RegDeleteTreeW,
     };
+    use windows::core::PCWSTR;
 
     /// The examples are what a project copies from, and nothing here ever runs
     /// their scripts: a syntax error in one would first be met by whoever
@@ -826,12 +826,14 @@ mod tests {
         assert!(!fixture.destination.join("App.exe").exists());
         assert!(!fixture.destination.join("assets/config.ini").exists());
         assert!(!fixture.destination.join(install::MANIFEST_NAME).exists());
-        assert!(install::read_registry_string(
-            HKEY_CURRENT_USER,
-            &subkey(&fixture.registry_key),
-            "InstallPath"
-        )?
-        .is_none());
+        assert!(
+            install::read_registry_string(
+                HKEY_CURRENT_USER,
+                &subkey(&fixture.registry_key),
+                "InstallPath"
+            )?
+            .is_none()
+        );
         Ok(())
     }
 
@@ -1056,8 +1058,8 @@ mod tests {
     /// registry API itself to be checked.
     fn read_dword(key: &str, name: &str) -> Result<u32> {
         use windows::Win32::System::Registry::{
-            RegCloseKey, RegOpenKeyExW, RegQueryValueExW, KEY_QUERY_VALUE, REG_DWORD,
-            REG_VALUE_TYPE,
+            KEY_QUERY_VALUE, REG_DWORD, REG_VALUE_TYPE, RegCloseKey, RegOpenKeyExW,
+            RegQueryValueExW,
         };
 
         let (root, path) = install::registry_path(key)?;

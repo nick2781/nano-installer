@@ -16,3 +16,6 @@ description = "Reference plugin for the nano-installer plugin ABI"
 name = "sample"
 crate-type = ["cdylib", "rlib"]
 path = "src/lib.rs"
+
+[lints]
+workspace = true

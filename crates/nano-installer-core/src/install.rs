@@ -1,23 +1,23 @@
-use anyhow::{bail, ensure, Context, Result};
-use serde_json::{json, Value};
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::{Value, json};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND};
-use windows::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_DELAY_UNTIL_REBOOT};
+use windows::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegDeleteTreeW, RegDeleteValueW, RegOpenKeyExW,
-    RegQueryValueExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE,
-    KEY_READ, KEY_SET_VALUE, KEY_WOW64_32KEY, KEY_WOW64_64KEY, KEY_WRITE, REG_CREATED_NEW_KEY,
-    REG_CREATE_KEY_DISPOSITION, REG_DWORD, REG_EXPAND_SZ, REG_OPTION_NON_VOLATILE, REG_QWORD,
-    REG_SAM_FLAGS, REG_SZ, REG_VALUE_TYPE,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_READ, KEY_SET_VALUE,
+    KEY_WOW64_32KEY, KEY_WOW64_64KEY, KEY_WRITE, REG_CREATE_KEY_DISPOSITION, REG_CREATED_NEW_KEY,
+    REG_DWORD, REG_EXPAND_SZ, REG_OPTION_NON_VOLATILE, REG_QWORD, REG_SAM_FLAGS, REG_SZ,
+    REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegDeleteTreeW, RegDeleteValueW,
+    RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
 };
+use windows::core::PCWSTR;
 
 use super::delta::UpdatePlan;
-use super::{dependency, install_log, script, shell, BundleIndex, RuntimeMode, UI};
+use super::{BundleIndex, RuntimeMode, UI, dependency, install_log, script, shell};
 
 /// What the installer UI held when the user started the task.
 ///
@@ -101,10 +101,10 @@ impl Cancellation {
 /// `is_cancelled` -- so whatever it has written can be undone before it gives
 /// up.
 pub(super) fn request_cancel() {
-    if let Ok(slot) = TASK.lock() {
-        if let Some(task) = slot.as_ref() {
-            task.request();
-        }
+    if let Ok(slot) = TASK.lock()
+        && let Some(task) = slot.as_ref()
+    {
+        task.request();
     }
 }
 
@@ -2093,7 +2093,9 @@ pub(super) fn read_registry_string(root: HKEY, path: &str, name: &str) -> Result
 /// Decodes a `REG_SZ` payload, which runs to the first NUL.
 pub(super) fn utf16_text(buffer: &[u8]) -> String {
     let units = buffer
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .take_while(|unit| *unit != 0)
         .collect::<Vec<_>>();
@@ -2675,18 +2677,18 @@ fn schedule_removal_at_reboot(path: &Path) {
 #[cfg(test)]
 mod tests {
     use super::{
+        Cancellation, Cancelled, Deployment, InstallArtifacts, MANIFEST_NAME, ManifestArtifacts,
+        PayloadFiles, PreviousInstall, RegistryKey, RegistryView, RollbackJournal, SilentOptions,
         begin_deployment, check_cancelled, deploy_files, installed_size_kib, parse_registry_key,
         parse_silent_arguments, preserved_data_paths, previous_install, register_uninstaller,
         registry_path, remove_installed_files, require_free_space, require_silent_support,
         resolve_install_destination, result_notice, same_contents, selected_components,
-        validate_destination, wide, write_manifest, Cancellation, Cancelled, Deployment,
-        InstallArtifacts, ManifestArtifacts, PayloadFiles, PreviousInstall, RegistryKey,
-        RegistryView, RollbackJournal, SilentOptions, MANIFEST_NAME,
+        validate_destination, wide, write_manifest,
     };
     use anyhow::Result;
     use std::path::{Path, PathBuf};
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RegDeleteKeyW};
     use windows::core::PCWSTR;
-    use windows::Win32::System::Registry::{RegDeleteKeyW, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
 
     struct TestRegistryKey(String);
 
@@ -3096,15 +3098,17 @@ mod tests {
         assert!(previous_install(&destination, &test_config()).is_err());
         let extracted = temp.path().join("extracted");
         let files = write_payload(&extracted, &[("TapTap.exe", b"app")])?;
-        assert!(deploy(
-            &extracted,
-            &destination,
-            &files,
-            None,
-            &temp.path().join("rollback"),
-            || Ok(()),
-        )
-        .is_err());
+        assert!(
+            deploy(
+                &extracted,
+                &destination,
+                &files,
+                None,
+                &temp.path().join("rollback"),
+                || Ok(()),
+            )
+            .is_err()
+        );
         assert_eq!(
             std::fs::read(destination.join("user-data.txt"))?,
             b"keep me"
@@ -3173,15 +3177,17 @@ mod tests {
 
         let second = temp.path().join("second");
         let files = write_payload(&second, &[("TapTap.exe", b"v2"), ("new.txt", b"new")])?;
-        assert!(deploy(
-            &second,
-            &destination,
-            &files,
-            Some(&previous),
-            &rollback,
-            || anyhow::bail!("registry unavailable"),
-        )
-        .is_err());
+        assert!(
+            deploy(
+                &second,
+                &destination,
+                &files,
+                Some(&previous),
+                &rollback,
+                || anyhow::bail!("registry unavailable"),
+            )
+            .is_err()
+        );
         assert_eq!(std::fs::read(destination.join("TapTap.exe"))?, b"v1");
         assert_eq!(std::fs::read(destination.join("old.txt"))?, b"old");
         assert!(!destination.join("new.txt").exists());
@@ -3198,15 +3204,17 @@ mod tests {
         let extracted = temp.path().join("extracted");
         let files = write_payload(&extracted, &[("TapTap.exe", b"app")])?;
         let destination = temp.path().join("installed");
-        assert!(deploy(
-            &extracted,
-            &destination,
-            &files,
-            None,
-            &temp.path().join("rollback"),
-            || anyhow::bail!("registry unavailable"),
-        )
-        .is_err());
+        assert!(
+            deploy(
+                &extracted,
+                &destination,
+                &files,
+                None,
+                &temp.path().join("rollback"),
+                || anyhow::bail!("registry unavailable"),
+            )
+            .is_err()
+        );
         assert!(!destination.exists());
         Ok(())
     }
@@ -3350,16 +3358,18 @@ mod tests {
             &[],
         )?;
         assert!(RegistryKey::new(HKEY_CURRENT_USER, &key.0).exists()?);
-        assert!(register_uninstaller(
-            HKEY_CURRENT_USER,
-            &key.0,
-            temp.path(),
-            "uninst.exe",
-            &config,
-            false,
-            &[],
-        )
-        .is_err());
+        assert!(
+            register_uninstaller(
+                HKEY_CURRENT_USER,
+                &key.0,
+                temp.path(),
+                "uninst.exe",
+                &config,
+                false,
+                &[],
+            )
+            .is_err()
+        );
         register_uninstaller(
             HKEY_CURRENT_USER,
             &key.0,

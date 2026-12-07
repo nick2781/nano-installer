@@ -2,12 +2,13 @@
 
 ## Project Layout
 
-- `crates/nano-installer-core`: shared bundle, builder, XML layout, and Win32 runtime code.
+- `crates/nano-installer-core`: shared bundle, XML layout, and Win32 runtime code; builder-only modules (`builder`, `config`, `icon`, `manifest`, `msi`, `version`, and `zip`) are gated behind the default `builder` feature.
 - `crates/nano-installer-cli`: `nano-installer-native-x64.exe` project builder.
 - `crates/nano-installer-gui`: Windows 10+ visual project builder; the only crate allowed to use eframe/egui.
-- `crates/nano-installer-stub-lzma`: 7z/LZMA installer runtime only.
-- `crates/nano-installer-stub-zlib`: ZIP/Deflate installer runtime only.
-- `crates/nano-installer-uninstaller`: uninstaller runtime without archive backends.
+- `crates/nano-installer-plugin-sample`: reference Rust DLL plugin validating `include/nano_plugin.h`.
+- `crates/nano-installer-stub-lzma`: 7z/LZMA installer runtime only (`nano-installer-core` with `default-features = false`).
+- `crates/nano-installer-stub-zlib`: ZIP/Deflate installer runtime only (`nano-installer-core` with `default-features = false`).
+- `crates/nano-installer-uninstaller`: uninstaller runtime without archive backends (`nano-installer-core` with `default-features = false`).
 - `examples/TapTap`: validation project; its branded resources belong to 易玩（上海）网络科技有限公司 and are not MIT-licensed.
 - `docs`: the documentation map, one file per language (`AGENTS.md`, `zh-CN/AGENTS.md`).
 - `scripts`: the release build, the audits a change passes, and the PE compatibility checks.
@@ -54,7 +55,7 @@ None of this is bypassable; the rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md
 - Keep no index data by hand: the build writes `llms.txt`, `llms-full.txt`, `robots.txt`, `sitemap-index.xml` and a Markdown copy of every page from the content tree. The generator and its data file went with the docsify site.
 - Write every page in both languages, and keep the map at the top of `docs/` (`docs/AGENTS.md`, `docs/zh-CN/AGENTS.md`). `scripts/audit_docs_languages.ps1` fails on a page whose twin is missing, or on a missing side of the map.
 - A new page is its file under `site/src/content/`, its twin in the other tree, and a line in the sidebar list in `site/astro.config.ts`; the frontmatter `title` is what the sidebar and the index call it, so do not write the page's own heading again.
-- `scripts/audit_docs_sidebar.ps1` holds the sidebar and the two content trees to each other. `scripts/audit_docs_links.ps1` reads the built site for a dead link or anchor, so it runs after the build.
+- `scripts/audit_docs_sidebar.ps1` holds the sidebar and the two content trees to each other. In `site/`, `pnpm build`, `pnpm typecheck` (`astro check`), `pnpm lint:docs` (`nimbus-docs lint`), and `scripts/audit_docs_links.ps1` validate frontmatter, types, Nimbus authoring rules, and rendered links/anchors.
 
 ## Verification
 

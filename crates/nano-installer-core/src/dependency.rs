@@ -13,13 +13,13 @@
 //! script reaches the same code through `dependency_installed` and
 //! `install_dependency`.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use serde_json::Value;
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
-use crate::install::{parse_registry_key, Cancellation, Cancelled};
-use crate::{net, shell, BundleIndex};
+use crate::install::{Cancellation, Cancelled, parse_registry_key};
+use crate::{BundleIndex, net, shell};
 
 /// Exit codes an installer uses to say it worked.
 ///
@@ -170,7 +170,9 @@ pub(super) fn install_missing(
             Err(error) if required => return Err(error),
             Err(error) => note(
                 "warn",
-                &format!("dependency {id} could not be installed ({error:#}); the run continues without it"),
+                &format!(
+                    "dependency {id} could not be installed ({error:#}); the run continues without it"
+                ),
             ),
         }
     }

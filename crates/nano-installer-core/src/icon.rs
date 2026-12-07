@@ -1,4 +1,4 @@
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::Path;
 
 const ICO_HEADER_SIZE: usize = 6;
@@ -23,11 +23,11 @@ struct IconEntry {
 
 pub fn replace_exe_icon(exe_path: &Path, icon_path: &Path) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
-    use windows::core::PCWSTR;
     use windows::Win32::System::LibraryLoader::{
         BeginUpdateResourceW, EndUpdateResourceW, UpdateResourceW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{RT_GROUP_ICON, RT_ICON};
+    use windows::core::PCWSTR;
 
     let icon_data = std::fs::read(icon_path)
         .with_context(|| format!("failed to read installer icon: {}", icon_path.display()))?;

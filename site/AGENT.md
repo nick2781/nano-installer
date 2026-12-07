@@ -130,14 +130,15 @@ The repository's own gate, in the order the docs workflow runs it:
 
 - `.\scripts\audit_docs_languages.ps1` — every page in one tree has its twin, and the documentation map is a pair.
 - `.\scripts\audit_docs_sidebar.ps1` — every page is listed once in its own language's groups, every row answers to a page, and no page is listed twice.
-- `pnpm build` in `site/` — the build and the frontmatter check, because `nimbus/frontmatter-shape` and `nimbus/internal-link` are configured as errors. The same run writes `llms.txt`, `llms-full.txt`, `robots.txt`, the sitemap, and a Markdown version and an OG card for every page.
-- `.\scripts\audit_docs_links.ps1` — reads `site/dist/` after the build. `astro build` evaluates no authoring rule, so the integration's own link rule runs under `nimbus-docs lint` instead; an anchor is checked here, because it exists only once its heading has been rendered.
-- `pnpm typecheck` (`astro check`) and `pnpm lint:docs` (`nimbus-docs lint`) when a change touches types or the authored rules.
+- `pnpm build` in `site/` — validates frontmatter and writes `llms.txt`, `llms-full.txt`, `robots.txt`, the sitemap, Pagefind search index, and a Markdown version and an OG card for every page.
+- `pnpm typecheck` (`astro check`) — validates Astro templates and TypeScript diagnostics across `src/`.
+- `pnpm lint:docs` (`nimbus-docs lint`) — enforces the Nimbus authoring rules configured in `astro.config.ts`.
+- `.\scripts\audit_docs_links.ps1` — reads `site/dist/` after the build to verify rendered internal links and heading anchors.
 
-`.github/workflows/docs.yml` runs the two audits first, builds, audits the links, and publishes
-`site/dist` to GitHub Pages on a push to `main` that touches `site/**`. `site` and `base` in
-`astro.config.ts` are already the production pair, origin and repository path, so every published page
-lives under `/nano-installer/`.
+`.github/workflows/docs.yml` runs the two repository audits first, builds, runs `pnpm typecheck` and
+`pnpm lint:docs`, audits the rendered links, and publishes `site/dist` to GitHub Pages on a push to
+`main` that touches `site/**`. `site` and `base` in `astro.config.ts` are already the production pair,
+origin and repository path, so every published page lives under `/nano-installer/`.
 
 Then run `npx @cloudflare/nimbus-docs check --json`. It runs the environment, structural, authoring, and type checks build-free — config validity, `site` placeholder, route collisions, MDX component resolution, the lint rules, and a `tsc` type-check — and returns three top-level signals plus per-scope detail:
 

@@ -49,12 +49,11 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 ```
 
 The docs workflow runs the same two documentation audits before its build, so a bad page fails there
-too. `pnpm build` in `site/` is a check of its own: it fails on a page whose frontmatter does not
-validate, and it is the same run that writes `llms.txt`, `llms-full.txt`, `robots.txt`, the sitemap
-and a Markdown version of every page from the content tree. Links are not the build's business:
-`astro build` evaluates no authoring rule, so `.\scripts\audit_docs_links.ps1` reads the built site
-instead, and the workflow runs it after the build, because an anchor exists only once its heading has
-been rendered.
+too. In `site/`, `pnpm build` fails on a page whose frontmatter does not validate and writes
+`llms.txt`, `llms-full.txt`, `robots.txt`, the sitemap, and a Markdown version of every page from the
+content tree. The workflow also runs `pnpm typecheck` (`astro check`) for Astro/TypeScript diagnostics,
+`pnpm lint:docs` (`nimbus-docs lint`) for Nimbus authoring rules, and `.\scripts\audit_docs_links.ps1`
+against the built site to verify rendered links and heading anchors.
 
 A change to what a setup *does* also updates the documents that promise it: `CHANGELOG.md`,
 `site/src/content/{docs,zh-CN}/project/coverage.mdx` and `site/src/content/{docs,zh-CN}/project/cases.mdx`. In
@@ -112,8 +111,9 @@ small fix.
   and a Markdown version of every page from the content tree. A new page is its file under
   `site/src/content/`, its twin in the other tree, and a line in the sidebar list in
   `site/astro.config.ts`; the `title` in its frontmatter is what the sidebar and the index both call
-  it. `pnpm build` in `site/` fails on a page that does not validate, and
-  `scripts/audit_docs_links.ps1` fails on a link that goes nowhere.
+  it. In `site/`, `pnpm build`, `pnpm typecheck`, and `pnpm lint:docs` validate frontmatter, types, and
+  Nimbus authoring rules, and `scripts/audit_docs_links.ps1` fails on a rendered link or anchor that
+  goes nowhere.
 
 ## Reporting
 

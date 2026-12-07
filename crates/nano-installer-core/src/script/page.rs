@@ -23,14 +23,14 @@
 //! registered against it. Where the wizard goes is the whole of what a page
 //! hook decides.
 
-use anyhow::{anyhow, bail, Result};
+use anyhow::{Result, anyhow, bail};
 use rhai::{Dynamic, Engine, ImmutableString, Scope};
 
 use super::api_file;
 use super::api_registry;
 use super::api_system;
 use super::api_ui;
-use super::context::{log_tail, reset_log, PageEnvironment, ScriptContext};
+use super::context::{PageEnvironment, ScriptContext, log_tail, reset_log};
 
 /// The entry point a project ships when it wants to decide the page order.
 pub(crate) const PAGE_SCRIPT: &str = "scripts/pages.rhai";

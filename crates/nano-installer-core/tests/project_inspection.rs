@@ -7,7 +7,7 @@
 
 use std::path::PathBuf;
 
-use nano_installer_core::{inspect_project, PayloadFormat};
+use nano_installer_core::{PayloadFormat, inspect_project};
 
 /// A project with one page, one language and a payload, so a case changes only
 /// the thing it is about.

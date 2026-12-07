@@ -9,7 +9,7 @@
 use rhai::Engine;
 use std::path::PathBuf;
 
-use super::context::{log, ScriptContext};
+use super::context::{ScriptContext, log};
 use crate::service::{self, StartType};
 
 pub(super) fn register(engine: &mut Engine, context: ScriptContext) {

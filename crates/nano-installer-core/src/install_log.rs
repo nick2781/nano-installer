@@ -265,11 +265,7 @@ fn image() -> PathBuf {
 }
 
 fn yes_no(flag: bool) -> &'static str {
-    if flag {
-        "yes"
-    } else {
-        "no"
-    }
+    if flag { "yes" } else { "no" }
 }
 
 /// The version of Windows as the machine itself reports it.

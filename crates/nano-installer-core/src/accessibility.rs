@@ -17,29 +17,29 @@
 //! `NotifyWinEvent` calls a control with a window class makes: a reader is
 //! expected to know that the keyboard landed somewhere new without asking.
 
-use windows::core::{implement, Error, IUnknown, Interface, BSTR, GUID, PCWSTR, VARIANT};
 use windows::Win32::Foundation::{
     BOOL, DISP_E_MEMBERNOTFOUND, DISP_E_UNKNOWNNAME, E_FAIL, E_INVALIDARG, E_NOTIMPL, E_POINTER,
     HWND, LPARAM, LRESULT, POINT, WPARAM,
 };
 use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::Com::{
-    IDispatch, IDispatch_Impl, ITypeInfo, DISPATCH_FLAGS, DISPATCH_PROPERTYPUT,
-    DISPATCH_PROPERTYPUTREF, DISPPARAMS, EXCEPINFO,
+    DISPATCH_FLAGS, DISPATCH_PROPERTYPUT, DISPATCH_PROPERTYPUTREF, DISPPARAMS, EXCEPINFO,
+    IDispatch, IDispatch_Impl, ITypeInfo,
 };
 use windows::Win32::System::Ole::{IOleWindow, IOleWindow_Impl};
 use windows::Win32::UI::Accessibility::{
-    AccessibleObjectFromWindow, IAccessible, IAccessible_Impl, LresultFromObject, NotifyWinEvent,
-    NAVDIR_FIRSTCHILD, NAVDIR_LASTCHILD, NAVDIR_NEXT, NAVDIR_PREVIOUS, ROLE_SYSTEM_CHECKBUTTON,
-    ROLE_SYSTEM_COMBOBOX, ROLE_SYSTEM_DIALOG, ROLE_SYSTEM_LINK, ROLE_SYSTEM_PROGRESSBAR,
-    ROLE_SYSTEM_PUSHBUTTON, ROLE_SYSTEM_RADIOBUTTON, ROLE_SYSTEM_STATICTEXT, ROLE_SYSTEM_TEXT,
-    ROLE_SYSTEM_WINDOW, SELFLAG_TAKEFOCUS,
+    AccessibleObjectFromWindow, IAccessible, IAccessible_Impl, LresultFromObject,
+    NAVDIR_FIRSTCHILD, NAVDIR_LASTCHILD, NAVDIR_NEXT, NAVDIR_PREVIOUS, NotifyWinEvent,
+    ROLE_SYSTEM_CHECKBUTTON, ROLE_SYSTEM_COMBOBOX, ROLE_SYSTEM_DIALOG, ROLE_SYSTEM_LINK,
+    ROLE_SYSTEM_PROGRESSBAR, ROLE_SYSTEM_PUSHBUTTON, ROLE_SYSTEM_RADIOBUTTON,
+    ROLE_SYSTEM_STATICTEXT, ROLE_SYSTEM_TEXT, ROLE_SYSTEM_WINDOW, SELFLAG_TAKEFOCUS,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetClientRect, CHILDID_SELF, EVENT_OBJECT_FOCUS, EVENT_OBJECT_LIVEREGIONCHANGED,
-    EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_REORDER, EVENT_OBJECT_STATECHANGE,
-    EVENT_OBJECT_VALUECHANGE, OBJID_CLIENT, OBJID_WINDOW,
+    CHILDID_SELF, EVENT_OBJECT_FOCUS, EVENT_OBJECT_LIVEREGIONCHANGED, EVENT_OBJECT_NAMECHANGE,
+    EVENT_OBJECT_REORDER, EVENT_OBJECT_STATECHANGE, EVENT_OBJECT_VALUECHANGE, GetClientRect,
+    OBJID_CLIENT, OBJID_WINDOW,
 };
+use windows::core::{BSTR, Error, GUID, IUnknown, Interface, PCWSTR, VARIANT, implement};
 
 /// The type of a `long` a client passes by reference: `VT_BYREF | VT_I4`.
 ///
@@ -50,7 +50,7 @@ const BY_REFERENCE_LONG: u16 = 0x4000 | 3;
 
 use crate::{
     AnnouncedLive, ControlKind, InteractionState, LayerRect, LiveRegionKind, RuntimeState,
-    RuntimeUi, WindowAction, UI,
+    RuntimeUi, UI, WindowAction,
 };
 
 /// Accessibility states, spelled here so the module imports what it actually
@@ -378,7 +378,7 @@ fn words_inside(ui: &RuntimeUi, area: LayerRect) -> Option<String> {
 /// The client area of the window, which is the wizard as a whole.
 unsafe fn client_area(window: HWND) -> LayerRect {
     let mut rect = Default::default();
-    let _ = GetClientRect(window, &mut rect);
+    let _ = unsafe { GetClientRect(window, &mut rect) };
     LayerRect {
         left: rect.left,
         top: rect.top,
@@ -391,13 +391,15 @@ unsafe fn client_area(window: HWND) -> LayerRect {
 /// from the wizard: a top-level window sits on the desktop.
 unsafe fn standard_window_object(window: HWND) -> windows::core::Result<IDispatch> {
     let mut raw: *mut core::ffi::c_void = std::ptr::null_mut();
-    AccessibleObjectFromWindow(
-        window,
-        OBJID_WINDOW.0 as u32,
-        &IDispatch::IID,
-        &mut raw as *mut *mut core::ffi::c_void,
-    )?;
-    Ok(IDispatch::from_raw(raw))
+    unsafe {
+        AccessibleObjectFromWindow(
+            window,
+            OBJID_WINDOW.0 as u32,
+            &IDispatch::IID,
+            &mut raw as *mut *mut core::ffi::c_void,
+        )?;
+        Ok(IDispatch::from_raw(raw))
+    }
 }
 
 /// The object the window hands Windows when a client asks what it is showing.
@@ -424,7 +426,7 @@ pub(crate) enum ControlEvent {
 /// what makes Tab work for a user who cannot see the ring move.
 pub(crate) unsafe fn announce_focus(window: HWND) {
     let focused = focused_child();
-    NotifyWinEvent(EVENT_OBJECT_FOCUS, window, OBJID_CLIENT.0, focused);
+    unsafe { NotifyWinEvent(EVENT_OBJECT_FOCUS, window, OBJID_CLIENT.0, focused) };
 }
 
 /// Tells a client that a control changed what it holds.
@@ -439,7 +441,7 @@ pub(crate) unsafe fn announce_control(window: HWND, event: ControlEvent, id: &st
     };
     for control in current_controls() {
         if answers_to(&control, id) {
-            NotifyWinEvent(event, window, OBJID_CLIENT.0, control.id);
+            unsafe { NotifyWinEvent(event, window, OBJID_CLIENT.0, control.id) };
         }
     }
 }
@@ -447,15 +449,17 @@ pub(crate) unsafe fn announce_control(window: HWND, event: ControlEvent, id: &st
 /// Tells a client that the page itself changed: what was on it is gone, and the
 /// numbers it handed out describe the page that replaced it.
 pub(crate) unsafe fn announce_page(window: HWND) {
-    NotifyWinEvent(
-        EVENT_OBJECT_REORDER,
-        window,
-        OBJID_CLIENT.0,
-        CHILDID_SELF as i32,
-    );
+    unsafe {
+        NotifyWinEvent(
+            EVENT_OBJECT_REORDER,
+            window,
+            OBJID_CLIENT.0,
+            CHILDID_SELF as i32,
+        );
+    }
     let focused = focused_child();
     if focused != CHILDID_SELF as i32 {
-        NotifyWinEvent(EVENT_OBJECT_FOCUS, window, OBJID_CLIENT.0, focused);
+        unsafe { NotifyWinEvent(EVENT_OBJECT_FOCUS, window, OBJID_CLIENT.0, focused) };
     }
 }
 
@@ -486,8 +490,10 @@ pub(crate) unsafe fn announce_live(window: HWND) {
     // line changes as a live region: a client announces it without being asked,
     // which is what a user listening for it needs. Its name is what it says, so
     // the change is a name change as well.
-    if previous.status != live.status {
-        if let Some(child) = live_child(&state, LiveRegionKind::Status) {
+    if previous.status != live.status
+        && let Some(child) = live_child(&state, LiveRegionKind::Status)
+    {
+        unsafe {
             NotifyWinEvent(EVENT_OBJECT_NAMECHANGE, window, OBJID_CLIENT.0, child);
             NotifyWinEvent(
                 EVENT_OBJECT_LIVEREGIONCHANGED,
@@ -499,17 +505,20 @@ pub(crate) unsafe fn announce_live(window: HWND) {
     }
     // The bar is not read out on its own -- a reader asked to announce every
     // percentage would never stop -- so what changes about it is its value.
-    if previous.progress != live.progress {
-        if let Some(child) = live_child(&state, LiveRegionKind::Progress) {
-            NotifyWinEvent(EVENT_OBJECT_VALUECHANGE, window, OBJID_CLIENT.0, child);
-        }
+    if previous.progress != live.progress
+        && let Some(child) = live_child(&state, LiveRegionKind::Progress)
+    {
+        unsafe { NotifyWinEvent(EVENT_OBJECT_VALUECHANGE, window, OBJID_CLIENT.0, child) };
     }
     // A field's value breaking a rule is what makes the button beside it inert,
     // so the words that say which rule are announced the moment they appear: a
     // user typing into a field cannot see the hint arrive. A hint that goes away
     // is recorded without being announced, because there is nothing left to read.
-    if previous.hint != live.hint && live.hint.is_some() {
-        if let Some(child) = live_child(&state, LiveRegionKind::Hint) {
+    if previous.hint != live.hint
+        && live.hint.is_some()
+        && let Some(child) = live_child(&state, LiveRegionKind::Hint)
+    {
+        unsafe {
             NotifyWinEvent(EVENT_OBJECT_NAMECHANGE, window, OBJID_CLIENT.0, child);
             NotifyWinEvent(
                 EVENT_OBJECT_LIVEREGIONCHANGED,
@@ -817,7 +826,7 @@ impl IAccessible_Impl for WizardAccessible_Impl {
             // does by focusing it, and a link or a button is pressed. What a
             // running task publishes answers nothing at all.
             ROLE_SYSTEM_TEXT | ROLE_SYSTEM_STATICTEXT | ROLE_SYSTEM_PROGRESSBAR => {
-                return Ok(BSTR::new())
+                return Ok(BSTR::new());
             }
             _ => "Press",
         };
@@ -1024,10 +1033,10 @@ unsafe fn wide_string(pointer: PCWSTR) -> String {
         return String::new();
     }
     let mut length = 0usize;
-    while *pointer.0.add(length) != 0 {
+    while unsafe { *pointer.0.add(length) } != 0 {
         length += 1;
     }
-    String::from_utf16_lossy(std::slice::from_raw_parts(pointer.0, length))
+    String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(pointer.0, length) })
 }
 
 /// A number a client passed in a `VARIANT`.
@@ -1237,7 +1246,7 @@ pub(crate) unsafe fn answer_get_object(
     }
     let accessible = client_object(window);
     let unknown: IUnknown = accessible.cast().ok()?;
-    let reference = LresultFromObject(&IAccessible::IID, wparam, &unknown);
+    let reference = unsafe { LresultFromObject(&IAccessible::IID, wparam, &unknown) };
     // A reference to an object is a positive value; anything else is one of the
     // COM error codes, which the caller has to answer as an unknown message.
     (reference.0 > 0).then_some(reference)

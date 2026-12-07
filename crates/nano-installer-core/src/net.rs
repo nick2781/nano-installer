@@ -11,28 +11,29 @@
 //! it expects, the bytes are hashed while they are streamed, and a file that
 //! does not match never stays on the disk.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::io::Write;
 use std::path::Path;
 
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::GetLastError;
 use windows::Win32::Networking::WinHttp::{
-    WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable,
-    WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
-    WinHttpSetOption, WinHttpSetTimeouts, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_FLAG_REFRESH,
-    WINHTTP_FLAG_SECURE, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3,
+    WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_FLAG_REFRESH, WINHTTP_FLAG_SECURE,
+    WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3,
     WINHTTP_OPEN_REQUEST_FLAGS, WINHTTP_OPTION_REDIRECT_POLICY,
     WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP, WINHTTP_OPTION_SECURE_PROTOCOLS,
     WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+    WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable,
+    WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
+    WinHttpSetOption, WinHttpSetTimeouts,
 };
 use windows::Win32::Security::Cryptography::{
-    CryptAcquireContextW, CryptCreateHash, CryptDestroyHash, CryptGetHashParam, CryptHashData,
-    CryptReleaseContext, CALG_SHA_256, CRYPT_VERIFYCONTEXT, HP_HASHVAL, MS_ENH_RSA_AES_PROV,
+    CALG_SHA_256, CRYPT_VERIFYCONTEXT, CryptAcquireContextW, CryptCreateHash, CryptDestroyHash,
+    CryptGetHashParam, CryptHashData, CryptReleaseContext, HP_HASHVAL, MS_ENH_RSA_AES_PROV,
     PROV_RSA_AES,
 };
+use windows::core::PCWSTR;
 
-use crate::install::{check_cancelled, wide, Cancellation};
+use crate::install::{Cancellation, check_cancelled, wide};
 
 /// What every request says it comes from, so a server's logs name the product
 /// rather than an anonymous client.
@@ -238,16 +239,16 @@ fn fetch(
     }
     file.flush()?;
     drop(file);
-    if let Some(announced) = announced {
-        if read_total != announced {
-            bail!("{url} stopped after {read_total} of {announced} bytes");
-        }
+    if let Some(announced) = announced
+        && read_total != announced
+    {
+        bail!("{url} stopped after {read_total} of {announced} bytes");
     }
     let digest = hex_digest(&hasher.finish()?);
-    if let Some(expected) = expected_sha256 {
-        if !expected.trim().eq_ignore_ascii_case(&digest) {
-            bail!("{url} arrived as sha256 {digest}, but the project expects {expected}");
-        }
+    if let Some(expected) = expected_sha256
+        && !expected.trim().eq_ignore_ascii_case(&digest)
+    {
+        bail!("{url} arrived as sha256 {digest}, but the project expects {expected}");
     }
     Ok(())
 }

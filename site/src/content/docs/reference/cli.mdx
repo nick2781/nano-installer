@@ -13,16 +13,22 @@ stubs from the same release. The [quick start](/quick-start/) provides a complet
 
 ```text
 nano-installer-native-x64.exe build --project <directory> [--output <exe>] [--stubs <directory>] [--delta-from <archive>] [--msi <package>]
+nano-installer-native-x64.exe inspect --project <directory>
+nano-installer-native-x64.exe --version
+nano-installer-native-x64.exe --help
 ```
 
 | Argument | Required | Meaning |
 | --- | --- | --- |
-| `build` | Yes | The supported command |
+| `build` | Yes (for building) | Build a setup executable (and optional MSI package) from the project |
+| `inspect` | Yes (for inspection) | Validate `installer_config.json`, print the resolved summary, and list asset/locale warnings without building |
 | `--project <directory>` | Yes | Directory containing `installer_config.json` |
 | `--output <exe>` | No | Output setup path; defaults to the project's `dist/<output.installer_name>` |
 | `--stubs <directory>` | No | Directory containing the three runtime executables |
 | `--delta-from <archive>` | No | Previous release's ZIP or 7z payload to compare with the current payload |
 | `--msi <package>` | No | Also wrap the finished setup in a Windows Installer package |
+| `--version`, `-V` | No | Print the builder version and exit |
+| `--help`, `-h` | No | Print usage instructions and exit |
 
 Configuration resource paths are relative to the project. Relative command-line output paths
 are relative to the working directory; use absolute paths in CI to avoid ambiguity.
@@ -80,8 +86,8 @@ Deployment and signing requirements are in [distribution](/guides/distribution/)
 
 The project must enable `advanced.silent_mode_support` for silent installation and
 `advanced.uninstall_mode_support` for silent uninstall. These flags are independent.
-Silent uninstall preserves user data. Other arguments are rejected; failure returns a nonzero
-exit code. Without `--log`, logs are written under `%TEMP%\nano-installer\`.
+`--silent` may appear in any argument position. Silent uninstall preserves user data. Other
+arguments are rejected; failure returns a nonzero exit code. Without `--log`, logs are written under `%TEMP%\nano-installer\`.
 
 ```powershell
 $setup = Start-Process .\MyApp_Setup.exe `

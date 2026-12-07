@@ -1,4 +1,4 @@
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::path::Path;
 
 const UNICODE_CODE_PAGE: u16 = 1200;
@@ -17,10 +17,10 @@ pub struct VersionInfo {
 
 pub fn replace_exe_version_info(exe_path: &Path, info: &VersionInfo) -> Result<()> {
     use std::os::windows::ffi::OsStrExt;
-    use windows::core::PCWSTR;
     use windows::Win32::System::LibraryLoader::{
         BeginUpdateResourceW, EndUpdateResourceW, UpdateResourceW,
     };
+    use windows::core::PCWSTR;
 
     let version_data = build_version_info(info)?;
     let exe_path_wide: Vec<u16> = exe_path
@@ -251,7 +251,7 @@ fn pad_to_dword(buffer: &mut Vec<u8>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{build_version_info, language_id, parse_version, VersionInfo};
+    use super::{VersionInfo, build_version_info, language_id, parse_version};
 
     #[test]
     fn parses_numeric_windows_versions() -> anyhow::Result<()> {
@@ -283,9 +283,10 @@ mod tests {
             .encode_utf16()
             .flat_map(u16::to_le_bytes)
             .collect::<Vec<_>>();
-        assert!(data
-            .windows(company_utf16.len())
-            .any(|window| window == company_utf16));
+        assert!(
+            data.windows(company_utf16.len())
+                .any(|window| window == company_utf16)
+        );
         assert!(data.len() > 52);
         Ok(())
     }

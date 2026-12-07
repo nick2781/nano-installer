@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use super::api_file::write as write_into_installation;
 use super::api_registry::write_value;
-use super::context::{log, ScriptContext};
+use super::context::{ScriptContext, log};
 use crate::plugin::{self, Services};
 
 pub(super) fn register(engine: &mut Engine, context: ScriptContext) {

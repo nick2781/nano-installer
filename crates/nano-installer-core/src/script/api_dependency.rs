@@ -7,8 +7,8 @@
 
 use rhai::Engine;
 
-use super::context::{log, ScriptContext};
 use super::Mode;
+use super::context::{ScriptContext, log};
 use crate::dependency;
 
 pub(super) fn register(engine: &mut Engine, context: ScriptContext) {

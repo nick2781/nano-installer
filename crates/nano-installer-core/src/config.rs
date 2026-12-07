@@ -6,7 +6,7 @@
 //! key is therefore either read or refused. A section this build does not know is left alone: a
 //! script reads it back through get_config_value, so a project keeps its own settings there.
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use serde_json::Value;
 
 /// The keys each section accepts today.
@@ -276,12 +276,12 @@ fn audit_pages(path: &str, value: &Value, problems: &mut Vec<String>) {
                 ));
             }
         }
-        if let Some(role) = fields.get("role").and_then(Value::as_str) {
-            if !PAGE_ROLES.contains(&role) {
-                problems.push(format!(
-                    "{path}[{index}].role: {role} is not a page role; use \"progress\" or \"finish\""
-                ));
-            }
+        if let Some(role) = fields.get("role").and_then(Value::as_str)
+            && !PAGE_ROLES.contains(&role)
+        {
+            problems.push(format!(
+                "{path}[{index}].role: {role} is not a page role; use \"progress\" or \"finish\""
+            ));
         }
     }
     // The runtime runs one progress page and ends on one finish page, so a
@@ -442,12 +442,12 @@ fn audit_dependencies(path: &str, value: &Value, problems: &mut Vec<String>) {
                 )),
             }
         }
-        if let Some(required) = fields.get("required") {
-            if !required.is_boolean() {
-                problems.push(format!(
+        if let Some(required) = fields.get("required")
+            && !required.is_boolean()
+        {
+            problems.push(format!(
                     "{at}.required: must be true or false; a dependency that is required stops the install when it cannot be installed"
                 ));
-            }
         }
     }
 }
@@ -517,12 +517,12 @@ fn audit_registry_rule(path: &str, value: &Value, problems: &mut Vec<String>) {
         ));
     }
     for key in ["equals", "at_least"] {
-        if let Some(value) = fields.get(key) {
-            if value.as_str().map(str::trim).is_none_or(str::is_empty) {
-                problems.push(format!(
-                    "{path}.{key}: must be the value to compare against, as text"
-                ));
-            }
+        if let Some(value) = fields.get(key)
+            && value.as_str().map(str::trim).is_none_or(str::is_empty)
+        {
+            problems.push(format!(
+                "{path}.{key}: must be the value to compare against, as text"
+            ));
         }
     }
 }

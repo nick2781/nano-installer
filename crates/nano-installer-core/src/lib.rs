@@ -4,6 +4,7 @@ compile_error!("nano-installer-native-x64 must be built for x86_64");
 mod accessibility;
 #[cfg(feature = "builder")]
 mod builder;
+mod bundle;
 #[cfg(feature = "builder")]
 mod config;
 mod contrast;
@@ -27,33 +28,37 @@ mod version;
 
 #[cfg(feature = "builder")]
 pub use builder::{
-    build_project, build_project_with_progress, inspect_project, BuildEvent, BuildRequest,
-    BuildResult, BuildStage, MsiSummary, PayloadFormat, ProjectSummary,
+    BuildEvent, BuildRequest, BuildResult, BuildStage, MsiSummary, PayloadFormat, ProjectSummary,
+    build_project, build_project_with_progress, inspect_project,
 };
 #[cfg(feature = "builder")]
 pub use delta::UpdateSummary;
 
-use anyhow::{bail, Context, Result};
+pub(crate) use bundle::BundleIndex;
+#[cfg(test)]
+use bundle::parse_bundle;
+#[cfg(any(feature = "builder", test))]
+pub(crate) use bundle::{BUNDLE_MAGIC, BUNDLE_VERSION, FOOTER_MAGIC};
+
+use anyhow::{Context, Result, bail};
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
-use windows::core::{w, HSTRING, PCWSTR, PWSTR};
 use windows::Win32::Foundation::GlobalFree;
 use windows::Win32::Foundation::{
     COLORREF, HANDLE, HGLOBAL, HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM,
 };
 use windows::Win32::Graphics::Gdi::{
-    BeginPaint, BitBlt, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC,
-    CreateDIBSection, CreateFontW, CreateRectRgn, CreateRoundRectRgn, DeleteDC, DeleteObject,
-    DrawTextW, EndPaint, GdiAlphaBlend, GetDC, GetDeviceCaps, GetMonitorInfoW,
-    GetTextExtentPoint32W, IntersectClipRect, InvalidateRect, MonitorFromWindow, ReleaseDC,
-    RestoreDC, SaveDC, ScreenToClient, SelectObject, SetBkMode, SetTextColor, SetWindowRgn,
-    UpdateWindow, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION,
-    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH, DIB_RGB_COLORS,
-    DT_LEFT, DT_NOPREFIX, DT_SINGLELINE, DT_VCENTER, FW_BOLD, FW_NORMAL, HDC, HFONT, LOGPIXELSX,
-    MONITORINFO, MONITOR_DEFAULTTONEAREST, OUT_DEFAULT_PRECIS, PAINTSTRUCT, SRCCOPY, TRANSPARENT,
+    AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION, BeginPaint,
+    BitBlt, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, ClientToScreen, CreateCompatibleBitmap,
+    CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateRectRgn, CreateRoundRectRgn,
+    DEFAULT_CHARSET, DEFAULT_PITCH, DIB_RGB_COLORS, DT_LEFT, DT_NOPREFIX, DT_SINGLELINE,
+    DT_VCENTER, DeleteDC, DeleteObject, DrawTextW, EndPaint, FW_BOLD, FW_NORMAL, GdiAlphaBlend,
+    GetDC, GetDeviceCaps, GetMonitorInfoW, GetTextExtentPoint32W, HDC, HFONT, IntersectClipRect,
+    InvalidateRect, LOGPIXELSX, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    OUT_DEFAULT_PRECIS, PAINTSTRUCT, ReleaseDC, RestoreDC, SRCCOPY, SaveDC, ScreenToClient,
+    SelectObject, SetBkMode, SetTextColor, SetWindowRgn, TRANSPARENT, UpdateWindow,
 };
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA, IWICImagingFactory, IWICPalette,
@@ -61,47 +66,40 @@ use windows::Win32::Graphics::Imaging::{
 };
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
+    CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
 };
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalUnlock, GMEM_MOVEABLE};
+use windows::Win32::System::Memory::{GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock};
 use windows::Win32::System::Ole::CF_UNICODETEXT;
 use windows::Win32::UI::Input::Ime::{
-    ImmGetContext, ImmReleaseContext, ImmSetCandidateWindow, ImmSetCompositionWindow,
-    CANDIDATEFORM, CFS_CANDIDATEPOS, CFS_POINT, COMPOSITIONFORM,
+    CANDIDATEFORM, CFS_CANDIDATEPOS, CFS_POINT, COMPOSITIONFORM, ImmGetContext, ImmReleaseContext,
+    ImmSetCandidateWindow, ImmSetCompositionWindow,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetDoubleClickTime, GetKeyState, ReleaseCapture, SetCapture, TrackMouseEvent, TME_LEAVE,
-    TRACKMOUSEEVENT, VIRTUAL_KEY, VK_A, VK_BACK, VK_C, VK_CONTROL, VK_DELETE, VK_END, VK_ESCAPE,
+    GetDoubleClickTime, GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TRACKMOUSEEVENT,
+    TrackMouseEvent, VIRTUAL_KEY, VK_A, VK_BACK, VK_C, VK_CONTROL, VK_DELETE, VK_END, VK_ESCAPE,
     VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_V, VK_X, VK_Y, VK_Z,
 };
 use windows::Win32::UI::Shell::{
-    FileOpenDialog, IFileOpenDialog, IShellItem, ShellExecuteW, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+    FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, SIGDN_FILESYSPATH, ShellExecuteW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect, GetCursorPos,
-    GetMessageW, KillTimer, LoadCursorW, LoadIconW, MessageBoxW, PostMessageW, PostQuitMessage,
-    RegisterClassExW, SendMessageW, SetProcessDPIAware, SetTimer, SetWindowPos, ShowWindow,
-    TranslateMessage, CS_HREDRAW, CS_VREDRAW, HTCAPTION, HTCLIENT, HWND_TOP, ICON_BIG, ICON_SMALL,
-    IDC_ARROW, IDC_HAND, MB_ICONERROR, MB_OK, MSG, SWP_NOACTIVATE, SWP_NOZORDER, SW_MINIMIZE,
-    SW_SHOW, SW_SHOWNORMAL, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND,
+    CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
+    GetClientRect, GetCursorPos, GetMessageW, HTCAPTION, HTCLIENT, HWND_TOP, ICON_BIG, ICON_SMALL,
+    IDC_ARROW, IDC_HAND, KillTimer, LoadCursorW, LoadIconW, MB_ICONERROR, MB_OK, MSG, MessageBoxW,
+    PostMessageW, PostQuitMessage, RegisterClassExW, SW_MINIMIZE, SW_SHOW, SW_SHOWNORMAL,
+    SWP_NOACTIVATE, SWP_NOZORDER, SendMessageW, SetProcessDPIAware, SetTimer, SetWindowPos,
+    ShowWindow, TranslateMessage, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DPICHANGED, WM_ERASEBKGND,
     WM_GETOBJECT, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
     WM_NCLBUTTONDOWN, WM_PAINT, WM_SETCURSOR, WM_SETICON, WM_SETTINGCHANGE, WM_SYSCOLORCHANGE,
     WM_THEMECHANGED, WM_TIMER, WNDCLASSEXW, WS_EX_APPWINDOW, WS_POPUP,
 };
-use windows::Win32::UI::WindowsAndMessaging::{SetCursor, IDC_IBEAM};
+use windows::Win32::UI::WindowsAndMessaging::{IDC_IBEAM, SetCursor};
+use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
-const BUNDLE_MAGIC: &[u8; 8] = b"NATVRS01";
-const FOOTER_MAGIC: &[u8; 8] = b"NATVEND1";
-/// Version 2 carries a SHA-256 beside every entry, so a setup whose bundle was
-/// damaged after the build refuses the damaged entry instead of deploying it.
-/// Version 1 entries have no digest and are refused as unsupported.
-const BUNDLE_VERSION: u16 = 2;
-/// Length of the digest an index entry records for its bytes.
-const BUNDLE_DIGEST: usize = 32;
 const BASE_DPI: u32 = 96;
 const DEFAULT_DPI_THRESHOLD: u32 = 144;
 const WM_MOUSELEAVE: u32 = 0x02A3;
@@ -502,11 +500,11 @@ impl InteractionState {
         let Some((start, end)) = self.selection_range() else {
             return false;
         };
-        if let Some(id) = self.focused_text_input.clone() {
-            if let Some(text) = self.text_input_values.get_mut(&id) {
-                let (start_byte, end_byte) = (byte_index(text, start), byte_index(text, end));
-                text.replace_range(start_byte..end_byte, "");
-            }
+        if let Some(id) = self.focused_text_input.clone()
+            && let Some(text) = self.text_input_values.get_mut(&id)
+        {
+            let (start_byte, end_byte) = (byte_index(text, start), byte_index(text, end));
+            text.replace_range(start_byte..end_byte, "");
         }
         self.caret_index = start;
         self.clear_selection();
@@ -1016,10 +1014,11 @@ pub(crate) fn show_notice(message: &str) {
     if silent_mode() {
         return;
     }
-    if let Ok(window) = runtime_window() {
-        if !window.0.is_null() && open_notice_dialog(message.to_string()).is_ok() {
-            return;
-        }
+    if let Ok(window) = runtime_window()
+        && !window.0.is_null()
+        && open_notice_dialog(message.to_string()).is_ok()
+    {
+        return;
     }
     let message = HSTRING::from(message.to_string());
     let title = UI
@@ -1225,339 +1224,6 @@ pub(crate) fn validate_output_filename(value: &str, key: &str) -> Result<()> {
     Ok(())
 }
 
-/// A file stored in the bundle appended to a setup or uninstaller executable.
-///
-/// Only the offset, length, and digest are kept; contents are read from the
-/// executable on demand so a large payload never lands in the process address
-/// space, and every read is checked against the digest the build recorded.
-struct BundleEntry {
-    offset: u64,
-    size: u64,
-    digest: [u8; BUNDLE_DIGEST],
-}
-
-/// Index of the bundle appended to an executable.
-struct BundleIndex {
-    exe: PathBuf,
-    files: HashMap<String, BundleEntry>,
-}
-
-impl BundleIndex {
-    /// Reads the bundle index from `exe`. Returns `None` when the executable
-    /// carries no bundle footer.
-    fn read(exe: &Path) -> Result<Option<Self>> {
-        let mut file = std::fs::File::open(exe)
-            .with_context(|| format!("failed to open {}", exe.display()))?;
-        let length = file.metadata()?.len();
-        let Some((start, size)) = read_bundle_footer(&mut file, length)? else {
-            return Ok(None);
-        };
-        let files = parse_bundle_index(&mut file, start, size)?;
-        Ok(Some(Self {
-            exe: exe.to_path_buf(),
-            files,
-        }))
-    }
-
-    fn contains(&self, name: &str) -> bool {
-        self.files.contains_key(name)
-    }
-
-    /// A bundle with nothing in it, for a caller that never reads a file from
-    /// it: the page hook decides where the wizard goes, and the primitives that
-    /// would read the bundle are not registered against it.
-    fn empty() -> Self {
-        Self {
-            exe: PathBuf::new(),
-            files: HashMap::new(),
-        }
-    }
-
-    fn read_file(&self, name: &str) -> Result<Vec<u8>> {
-        let entry = self.entry(name)?;
-        let mut file = std::fs::File::open(&self.exe)?;
-        file.seek(SeekFrom::Start(entry.offset))?;
-        let mut contents = vec![0u8; entry.size as usize];
-        file.read_exact(&mut contents)?;
-        check_entry_digest(name, &entry.digest, &net::sha256_bytes(&contents)?)?;
-        Ok(contents)
-    }
-
-    /// The index entry for `name`.
-    fn entry(&self, name: &str) -> Result<&BundleEntry> {
-        self.files
-            .get(name)
-            .with_context(|| format!("missing from native bundle: {name}"))
-    }
-
-    /// Every entry stored under `directory`, in path order.
-    ///
-    /// A project ships its tools as a tree rather than a list, so a script gets
-    /// them the same way: it names the directory once instead of every file
-    /// inside it, which would break the moment the tools change.
-    fn read_directory(&self, directory: &str) -> Result<Vec<(String, Vec<u8>)>> {
-        let prefix = format!("{}/", directory.trim_end_matches(['/', '\\']));
-        let mut names: Vec<&String> = self
-            .files
-            .keys()
-            .filter(|name| name.starts_with(&prefix))
-            .collect();
-        names.sort();
-        names
-            .into_iter()
-            .map(|name| Ok((name.clone(), self.read_file(name)?)))
-            .collect()
-    }
-
-    /// Streams one bundle entry to `destination`, checking its digest.
-    ///
-    /// A payload is far larger than the address space this runs in, so the
-    /// digest is taken while the bytes go past rather than over a buffer that
-    /// holds them all. A copy that does not check out is removed: the step that
-    /// would have unpacked it must not be able to run against damaged bytes.
-    fn copy_file_to(&self, name: &str, destination: &Path) -> Result<u64> {
-        let outcome = self.stream_file_to(name, destination);
-        if outcome.is_err() {
-            let _ = std::fs::remove_file(destination);
-        }
-        outcome
-    }
-
-    fn stream_file_to(&self, name: &str, destination: &Path) -> Result<u64> {
-        let entry = self.entry(name)?;
-        let mut source = std::fs::File::open(&self.exe)?;
-        source.seek(SeekFrom::Start(entry.offset))?;
-        let mut target = std::fs::File::create(destination)
-            .with_context(|| format!("failed to create {}", destination.display()))?;
-        let mut hasher = net::Sha256::new()?;
-        let mut buffer = vec![0u8; 1024 * 1024];
-        let mut remaining = entry.size;
-        while remaining > 0 {
-            let chunk = remaining.min(buffer.len() as u64) as usize;
-            source.read_exact(&mut buffer[..chunk])?;
-            hasher.update(&buffer[..chunk])?;
-            target.write_all(&buffer[..chunk])?;
-            remaining -= chunk as u64;
-        }
-        target.flush()?;
-        drop(target);
-        check_entry_digest(name, &entry.digest, &hasher.finish()?)?;
-        Ok(entry.size)
-    }
-
-    /// Parses `installer_config.json` from the bundle.
-    fn read_config(&self) -> Result<serde_json::Value> {
-        serde_json::from_slice(&self.read_file("installer_config.json")?)
-            .context("invalid installer configuration")
-    }
-    /// Reads only the configuration, layout, asset, and locale entries that the
-    /// runtime UI needs, leaving the payload on disk.
-    fn read_ui_files(&self) -> Result<HashMap<String, Vec<u8>>> {
-        let config: serde_json::Value =
-            serde_json::from_slice(&self.read_file("installer_config.json")?)
-                .context("invalid installer configuration")?;
-        let prefixes = [
-            config["resources"]["layouts_dir"]
-                .as_str()
-                .unwrap_or("layouts"),
-            config["resources"]["assets_dir"]
-                .as_str()
-                .unwrap_or("assets"),
-            config["resources"]["locales_dir"]
-                .as_str()
-                .unwrap_or("locales"),
-        ]
-        .map(|directory| format!("{}/", directory.trim_end_matches(['/', '\\'])));
-        let mut files = HashMap::new();
-        files.insert(
-            "installer_config.json".to_string(),
-            self.read_file("installer_config.json")?,
-        );
-        for name in self.files.keys() {
-            if name == "installer_config.json" {
-                continue;
-            }
-            if prefixes.iter().any(|prefix| name.starts_with(prefix)) {
-                files.insert(name.clone(), self.read_file(name)?);
-            }
-        }
-        Ok(files)
-    }
-}
-
-/// How far back from the end of the file the bundle footer is looked for.
-///
-/// The build writes the footer last, but it is not the last thing in a setup
-/// that has been signed: Authenticode appends its certificate table behind the
-/// whole file, a few kilobytes of signature and timestamp. Nothing else follows
-/// a build, so this window covers a signature with room to spare.
-const FOOTER_SEARCH_WINDOW: u64 = 1 << 20;
-
-/// The offset and length of the appended bundle, read from the footer that ends
-/// it. Returns `None` when the file carries no footer.
-fn read_bundle_footer(file: &mut std::fs::File, length: u64) -> Result<Option<(u64, u64)>> {
-    let window = length.min(FOOTER_SEARCH_WINDOW);
-    if window < 16 {
-        return Ok(None);
-    }
-    let window_start = length - window;
-    let mut tail = vec![0u8; window as usize];
-    file.seek(SeekFrom::Start(window_start))?;
-    file.read_exact(&mut tail)?;
-    // Backwards, because the footer that describes this bundle is the last one
-    // in the file, whatever an integrator has appended behind it. If trailing
-    // bytes happen to contain `NATVEND1` without pointing to a valid
-    // `BUNDLE_MAGIC` header, keep scanning backwards before reporting failure.
-    let mut saw_invalid_footer = false;
-    let mut magic = [0u8; 8];
-    for magic_at in (8..=tail.len() - 8).rev() {
-        if &tail[magic_at..magic_at + 8] != FOOTER_MAGIC {
-            continue;
-        }
-        let size = u64::from_le_bytes(tail[magic_at - 8..magic_at].try_into()?);
-        // checked arithmetic: a corrupt footer can carry a size that runs past
-        // the start of the file.
-        let Some(start) = (window_start + magic_at as u64 - 8).checked_sub(size) else {
-            saw_invalid_footer = true;
-            continue;
-        };
-        if size >= BUNDLE_MAGIC.len() as u64
-            && file.seek(SeekFrom::Start(start)).is_ok()
-            && file.read_exact(&mut magic).is_ok()
-            && &magic == BUNDLE_MAGIC
-        {
-            return Ok(Some((start, size)));
-        }
-        saw_invalid_footer = true;
-    }
-    if saw_invalid_footer {
-        bail!("invalid native bundle size");
-    }
-    Ok(None)
-}
-
-/// Reads the bundle directory without loading any file contents.
-fn parse_bundle_index(
-    file: &mut std::fs::File,
-    start: u64,
-    size: u64,
-) -> Result<HashMap<String, BundleEntry>> {
-    let end = start
-        .checked_add(size)
-        .context("invalid native bundle size")?;
-    let mut header = [0u8; 14];
-    file.seek(SeekFrom::Start(start))?;
-    file.read_exact(&mut header)?;
-    if &header[..8] != BUNDLE_MAGIC {
-        bail!("invalid native bundle magic");
-    }
-    let version = u16::from_le_bytes(header[8..10].try_into()?);
-    if version != BUNDLE_VERSION {
-        bail!(
-            "this setup carries native bundle version {version}, and this runtime understands \
-             version {BUNDLE_VERSION}; setup and runtime must come from the same build"
-        );
-    }
-    let count = u32::from_le_bytes(header[10..14].try_into()?);
-    let mut cursor = start + 14;
-    let mut files = HashMap::with_capacity(count as usize);
-    for _ in 0..count {
-        let mut length = [0u8; 2];
-        file.seek(SeekFrom::Start(cursor))?;
-        file.read_exact(&mut length)?;
-        let name_length = u16::from_le_bytes(length) as u64;
-        cursor += 2;
-        let mut name = vec![0u8; name_length as usize];
-        file.seek(SeekFrom::Start(cursor))?;
-        file.read_exact(&mut name)?;
-        cursor += name_length;
-        let mut length = [0u8; 8];
-        file.seek(SeekFrom::Start(cursor))?;
-        file.read_exact(&mut length)?;
-        let entry_size = u64::from_le_bytes(length);
-        cursor += 8;
-        let mut digest = [0u8; BUNDLE_DIGEST];
-        file.seek(SeekFrom::Start(cursor))?;
-        file.read_exact(&mut digest)?;
-        cursor += BUNDLE_DIGEST as u64;
-        let offset = cursor;
-        cursor = cursor
-            .checked_add(entry_size)
-            .context("native bundle entry size overflow")?;
-        if cursor > end {
-            bail!("native bundle entry exceeds the bundle boundary");
-        }
-        files.insert(
-            String::from_utf8(name)?,
-            BundleEntry {
-                offset,
-                size: entry_size,
-                digest,
-            },
-        );
-    }
-    Ok(files)
-}
-
-/// Refuses bytes that are not the ones the build recorded for `name`.
-///
-/// A bundle travels inside the setup, so damage to it is damage to the product:
-/// naming the entry and both digests says which file arrived wrong, which a
-/// failed extraction of anonymous bytes does not.
-fn check_entry_digest(
-    name: &str,
-    expected: &[u8; BUNDLE_DIGEST],
-    actual: &[u8; BUNDLE_DIGEST],
-) -> Result<()> {
-    if expected == actual {
-        return Ok(());
-    }
-    bail!(
-        "{name} is damaged: this setup records {}, the bytes inside it hash to {}; \
-         copy the setup again or download it once more",
-        net::hex_digest(expected),
-        net::hex_digest(actual)
-    );
-}
-
-/// In-memory bundle parser used by tests to inspect a freshly packed bundle.
-#[cfg(test)]
-fn parse_bundle(data: &[u8]) -> Result<HashMap<String, Vec<u8>>> {
-    let mut cursor = std::io::Cursor::new(data);
-    let mut magic = [0u8; 8];
-    cursor.read_exact(&mut magic)?;
-    if &magic != BUNDLE_MAGIC {
-        bail!("invalid native bundle magic");
-    }
-    let mut version = [0u8; 2];
-    cursor.read_exact(&mut version)?;
-    if u16::from_le_bytes(version) != BUNDLE_VERSION {
-        bail!("unsupported native bundle version");
-    }
-    let mut count = [0u8; 4];
-    cursor.read_exact(&mut count)?;
-    let count = u32::from_le_bytes(count);
-    let mut files = HashMap::with_capacity(count as usize);
-    for _ in 0..count {
-        let mut length = [0u8; 2];
-        cursor.read_exact(&mut length)?;
-        let mut name = vec![0u8; u16::from_le_bytes(length) as usize];
-        cursor.read_exact(&mut name)?;
-        let mut length = [0u8; 8];
-        cursor.read_exact(&mut length)?;
-        let mut digest = [0u8; BUNDLE_DIGEST];
-        cursor.read_exact(&mut digest)?;
-        let mut contents = vec![0u8; u64::from_le_bytes(length) as usize];
-        cursor.read_exact(&mut contents)?;
-        let name = String::from_utf8(name)?;
-        // The same check the runtime makes, so a test that reads a packed
-        // bundle back also says the digests in it are the right ones.
-        check_entry_digest(&name, &digest, &net::sha256_bytes(&contents)?)?;
-        files.insert(name, contents);
-    }
-    Ok(files)
-}
-
 fn run_embedded(bundle: BundleIndex, mode: RuntimeMode) -> Result<()> {
     // Only the configuration, layout, asset, and locale entries are read; the
     // payload stays on disk and is streamed when the install action runs.
@@ -1603,10 +1269,10 @@ fn run_embedded(bundle: BundleIndex, mode: RuntimeMode) -> Result<()> {
 }
 
 fn initial_locale(files: &HashMap<String, Vec<u8>>) -> Result<String> {
-    if let Ok(locale) = std::env::var("NANO_INSTALLER_TEST_LOCALE") {
-        if !locale.is_empty() {
-            return Ok(locale);
-        }
+    if let Ok(locale) = std::env::var("NANO_INSTALLER_TEST_LOCALE")
+        && !locale.is_empty()
+    {
+        return Ok(locale);
     }
     let config: serde_json::Value = serde_json::from_slice(
         files
@@ -1751,12 +1417,11 @@ fn test_dpi_change_rect() -> Option<*const RECT> {
 }
 
 fn system_dpi() -> u32 {
-    if let Ok(value) = std::env::var("NANO_INSTALLER_TEST_DPI") {
-        if let Ok(dpi) = value.parse::<u32>() {
-            if dpi > 0 {
-                return dpi;
-            }
-        }
+    if let Ok(value) = std::env::var("NANO_INSTALLER_TEST_DPI")
+        && let Ok(dpi) = value.parse::<u32>()
+        && dpi > 0
+    {
+        return dpi;
     }
     unsafe {
         let dc = GetDC(None);
@@ -5249,7 +4914,7 @@ fn selection_layers(field: &TextInputRegion, start: usize, end: usize) -> Vec<Im
     let (alpha, red, green, blue) = (96u8, 120u8, 190u8, 255u8);
     let premultiply = |component: u8| ((component as u16 * alpha as u16) / 255) as u8;
     let mut pixels = vec![0u8; width as usize * height as usize * 4];
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel[0] = premultiply(blue);
         pixel[1] = premultiply(green);
         pixel[2] = premultiply(red);
@@ -5290,7 +4955,7 @@ fn caret_layer(field: &TextInputRegion, caret_index: usize) -> ImageLayer {
     );
     let pixel_count = caret_width as usize * caret_height as usize;
     let mut pixels = vec![0u8; pixel_count * 4];
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel[0] = blue;
         pixel[1] = green;
         pixel[2] = red;
@@ -5920,10 +5585,10 @@ fn run_window(client_width: i32, client_height: i32) -> Result<()> {
             LPARAM(project_icon.0 as isize),
         );
         // Worker threads post progress updates back to this window.
-        if let Some(state) = UI.get() {
-            if let Ok(mut state) = state.lock() {
-                state.window = window.0 as isize;
-            }
+        if let Some(state) = UI.get()
+            && let Ok(mut state) = state.lock()
+        {
+            state.window = window.0 as isize;
         }
         let _ = ShowWindow(window, SW_SHOW);
         let _ = UpdateWindow(window);
@@ -5959,27 +5624,29 @@ fn run_window(client_width: i32, client_height: i32) -> Result<()> {
 /// Nothing here reports a failure. A window that cannot be moved keeps the
 /// position Windows gave it, which is what the installer did before.
 unsafe fn center_window(window: HWND) {
-    let (width, height) = {
-        let Some(runtime) = UI.get() else {
+    unsafe {
+        let (width, height) = {
+            let Some(runtime) = UI.get() else {
+                return;
+            };
+            let Ok(mut state) = runtime.lock() else {
+                return;
+            };
+            let size = (state.ui.width, state.ui.height);
+            if size == state.window_size && size.0 > 0 {
+                // The page still has the size the window already has, so a window the
+                // user moved stays where they put it.
+                return;
+            }
+            state.window_size = size;
+            size
+        };
+        let Some(work) = monitor_work_area(window) else {
             return;
         };
-        let Ok(mut state) = runtime.lock() else {
-            return;
-        };
-        let size = (state.ui.width, state.ui.height);
-        if size == state.window_size && size.0 > 0 {
-            // The page still has the size the window already has, so a window the
-            // user moved stays where they put it.
-            return;
-        }
-        state.window_size = size;
-        size
-    };
-    let Some(work) = monitor_work_area(window) else {
-        return;
-    };
-    let (left, top, width, height) = centered_bounds(work, width, height);
-    place_window(window, left, top, width, height);
+        let (left, top, width, height) = centered_bounds(work, width, height);
+        place_window(window, left, top, width, height);
+    }
 }
 
 /// Moves and resizes the window without touching z-order or focus.
@@ -5987,34 +5654,38 @@ unsafe fn center_window(window: HWND) {
 /// The rounded region has to be rebuilt with the window: a region outlives the
 /// size it was cut for, so a page that grows would keep its old corners.
 unsafe fn place_window(window: HWND, left: i32, top: i32, width: i32, height: i32) {
-    let _ = SetWindowPos(
-        window,
-        HWND_TOP,
-        left,
-        top,
-        width,
-        height,
-        SWP_NOZORDER | SWP_NOACTIVATE,
-    );
-    let radius = UI
-        .get()
-        .and_then(|state| state.lock().ok())
-        .map(|state| state.ui.corner_radius)
-        .unwrap_or(0);
-    apply_window_shape(window, width, height, radius);
+    unsafe {
+        let _ = SetWindowPos(
+            window,
+            HWND_TOP,
+            left,
+            top,
+            width,
+            height,
+            SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+        let radius = UI
+            .get()
+            .and_then(|state| state.lock().ok())
+            .map(|state| state.ui.corner_radius)
+            .unwrap_or(0);
+        apply_window_shape(window, width, height, radius);
+    }
 }
 
 /// Cuts the window into its rounded rectangle, or clears the region when the
 /// layout asks for square corners.
 unsafe fn apply_window_shape(window: HWND, width: i32, height: i32, radius: i32) {
-    let region = if radius > 0 {
-        CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2)
-    } else {
-        CreateRectRgn(0, 0, width + 1, height + 1)
-    };
-    if !region.is_invalid() {
-        // The window owns the region from here, so it must not be deleted.
-        let _ = SetWindowRgn(window, region, true);
+    unsafe {
+        let region = if radius > 0 {
+            CreateRoundRectRgn(0, 0, width + 1, height + 1, radius * 2, radius * 2)
+        } else {
+            CreateRectRgn(0, 0, width + 1, height + 1)
+        };
+        if !region.is_invalid() {
+            // The window owns the region from here, so it must not be deleted.
+            let _ = SetWindowRgn(window, region, true);
+        }
     }
 }
 
@@ -6025,43 +5696,45 @@ unsafe fn apply_window_shape(window: HWND, width: i32, height: i32, radius: i32)
 /// displays does not jump, but the size comes from the re-measured layout: the
 /// layout engine knows how much room the page needs at the new scale.
 unsafe fn handle_dpi_changed(window: HWND, dpi: u32, suggested: *const RECT) {
-    let Some(runtime) = UI.get() else {
-        return;
-    };
-    let Ok(mut state) = runtime.lock() else {
-        return;
-    };
-    let context = DpiContext::for_dpi(dpi, state.dpi_settings);
-    if context.scale == state.dpi.scale {
-        // Windows reports the DPI again for events that do not change the
-        // scale, and re-measuring the page for those would be wasted work.
-        return;
-    }
-    state.dpi = context;
-    if rebuild_runtime_ui(&mut state).is_err() {
-        return;
-    }
-    let (width, height) = (state.ui.width, state.ui.height);
-    state.window_size = (width, height);
-    drop(state);
+    unsafe {
+        let Some(runtime) = UI.get() else {
+            return;
+        };
+        let Ok(mut state) = runtime.lock() else {
+            return;
+        };
+        let context = DpiContext::for_dpi(dpi, state.dpi_settings);
+        if context.scale == state.dpi.scale {
+            // Windows reports the DPI again for events that do not change the
+            // scale, and re-measuring the page for those would be wasted work.
+            return;
+        }
+        state.dpi = context;
+        if rebuild_runtime_ui(&mut state).is_err() {
+            return;
+        }
+        let (width, height) = (state.ui.width, state.ui.height);
+        state.window_size = (width, height);
+        drop(state);
 
-    let (left, top) = if suggested.is_null() {
-        (i32::MIN, i32::MIN)
-    } else {
-        let suggestion = &*suggested;
-        (suggestion.left, suggestion.top)
-    };
-    let Some(work) = monitor_work_area(window) else {
-        return;
-    };
-    let (left, top, width, height) = if left == i32::MIN {
-        centered_bounds(work, width, height)
-    } else {
-        clamped_bounds(work, left, top, width, height)
-    };
-    place_window(window, left, top, width, height);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
+        let (left, top) = if suggested.is_null() {
+            (i32::MIN, i32::MIN)
+        } else {
+            let suggestion = &*suggested;
+            (suggestion.left, suggestion.top)
+        };
+        let Some(work) = monitor_work_area(window) else {
+            return;
+        };
+        let (left, top, width, height) = if left == i32::MIN {
+            centered_bounds(work, width, height)
+        } else {
+            clamped_bounds(work, left, top, width, height)
+        };
+        place_window(window, left, top, width, height);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+    }
 }
 
 /// Lays the page out again when the machine asks for different colours.
@@ -6072,45 +5745,49 @@ unsafe fn handle_dpi_changed(window: HWND, dpi: u32, suggested: *const RECT) {
 /// the current frame was already painted with, which is what makes it cheap to
 /// answer the messages that are not about colours at all.
 unsafe fn refresh_contrast(window: HWND) {
-    let Some(runtime) = UI.get() else {
-        return;
-    };
-    let Ok(mut state) = runtime.lock() else {
-        return;
-    };
-    let palette = contrast::palette();
-    if palette == state.contrast {
-        return;
+    unsafe {
+        let Some(runtime) = UI.get() else {
+            return;
+        };
+        let Ok(mut state) = runtime.lock() else {
+            return;
+        };
+        let palette = contrast::palette();
+        if palette == state.contrast {
+            return;
+        }
+        state.contrast = palette;
+        if rebuild_runtime_ui(&mut state).is_err() {
+            return;
+        }
+        drop(state);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
     }
-    state.contrast = palette;
-    if rebuild_runtime_ui(&mut state).is_err() {
-        return;
-    }
-    drop(state);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
 }
 
 /// The `(left, top, right, bottom)` of the work area of the monitor a window is
 /// on. A window that does not exist yet falls back to the primary monitor.
 unsafe fn monitor_work_area(window: HWND) -> Option<(i32, i32, i32, i32)> {
-    let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
-    if monitor.is_invalid() {
-        return None;
+    unsafe {
+        let monitor = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+        if monitor.is_invalid() {
+            return None;
+        }
+        let mut info = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if !GetMonitorInfoW(monitor, &mut info).as_bool() {
+            return None;
+        }
+        Some((
+            info.rcWork.left,
+            info.rcWork.top,
+            info.rcWork.right,
+            info.rcWork.bottom,
+        ))
     }
-    let mut info = MONITORINFO {
-        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
-        ..Default::default()
-    };
-    if !GetMonitorInfoW(monitor, &mut info).as_bool() {
-        return None;
-    }
-    Some((
-        info.rcWork.left,
-        info.rcWork.top,
-        info.rcWork.right,
-        info.rcWork.bottom,
-    ))
 }
 
 /// Centres a `width` by `height` window inside a work area, clamped to it.
@@ -6167,268 +5844,274 @@ unsafe extern "system" fn window_proc(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
-    match message {
-        WM_ERASEBKGND => LRESULT(1),
-        // A screen reader asks what the wizard is showing, and the answer is a
-        // reference Windows marshals into the client's own process.
-        WM_GETOBJECT => match accessibility::answer_get_object(window, wparam, lparam) {
-            Some(reference) => reference,
-            None => DefWindowProcW(window, message, wparam, lparam),
-        },
-        WM_PAINT => {
-            let mut paint = PAINTSTRUCT::default();
-            let dc = BeginPaint(window, &mut paint);
-            if let Some(state) = UI.get().and_then(|state| state.lock().ok()) {
-                let mut client = RECT::default();
-                let _ = GetClientRect(window, &mut client);
-                paint_ui_frame(dc, &client, &state.ui);
+    unsafe {
+        match message {
+            WM_ERASEBKGND => LRESULT(1),
+            // A screen reader asks what the wizard is showing, and the answer is a
+            // reference Windows marshals into the client's own process.
+            WM_GETOBJECT => match accessibility::answer_get_object(window, wparam, lparam) {
+                Some(reference) => reference,
+                None => DefWindowProcW(window, message, wparam, lparam),
+            },
+            WM_PAINT => {
+                let mut paint = PAINTSTRUCT::default();
+                let dc = BeginPaint(window, &mut paint);
+                if let Some(state) = UI.get().and_then(|state| state.lock().ok()) {
+                    let mut client = RECT::default();
+                    let _ = GetClientRect(window, &mut client);
+                    paint_ui_frame(dc, &client, &state.ui);
+                }
+                let _ = EndPaint(window, &paint);
+                LRESULT(0)
             }
-            let _ = EndPaint(window, &paint);
-            LRESULT(0)
-        }
-        WM_LBUTTONUP => {
-            let (x, y) = client_point(lparam);
-            let _ = set_pressed_control(window, None);
-            if end_text_selection_drag(window) {
-                // A drag inside a field only ends the selection gesture.
-            } else if text_input_at(x, y).is_some() {
-                // The press already moved the caret into this field.
-            } else if let Some(action) = window_action_at(x, y) {
-                handle_window_action(window, action);
-            } else {
-                let _ = set_open_select(window, None);
-                // A click outside every field takes the keyboard focus away,
-                // which is what hides the caret again.
-                let _ = focus_text_input(window, None, 0);
-            }
-            LRESULT(0)
-        }
-        WM_LBUTTONDOWN => {
-            let (x, y) = client_point(lparam);
-            if let Some((id, index)) = text_input_at(x, y) {
-                let extend = key_down(VK_SHIFT);
-                // A click on a field puts the ring on it as well as the caret in
-                // it, so the keyboard carries on from where the click left off.
-                let _ = set_focused_control(window, Some(id.clone()));
-                let _ = begin_text_selection_drag(window, id, index, extend);
-                let _ = SetCapture(window);
-                return LRESULT(0);
-            }
-            if let Some(id) = hover_control_at(x, y) {
-                let _ = set_pressed_control(window, Some(id.clone()));
-                if text_input_is_focused() {
-                    // Clicking away from a field takes the caret out of it.
+            WM_LBUTTONUP => {
+                let (x, y) = client_point(lparam);
+                let _ = set_pressed_control(window, None);
+                if end_text_selection_drag(window) {
+                    // A drag inside a field only ends the selection gesture.
+                } else if text_input_at(x, y).is_some() {
+                    // The press already moved the caret into this field.
+                } else if let Some(action) = window_action_at(x, y) {
+                    handle_window_action(window, action);
+                } else {
+                    let _ = set_open_select(window, None);
+                    // A click outside every field takes the keyboard focus away,
+                    // which is what hides the caret again.
                     let _ = focus_text_input(window, None, 0);
                 }
-                let _ = set_focused_control(window, Some(id));
-                return LRESULT(0);
+                LRESULT(0)
             }
-            let over_action = window_action_at(x, y).is_some();
-            let over_caption = UI
-                .get()
-                .and_then(|state| state.lock().ok())
-                .is_some_and(|state| y < state.ui.caption_height && state.ui.dialog.is_none());
-            if over_caption && !over_action {
-                // `WM_LBUTTONDOWN` carries client coordinates, but this message
-                // defers to the same fields as a real caption press, where they
-                // are screen coordinates. Passing the client point through
-                // unconverted made the window jump to a position derived from
-                // where the pointer sat inside it.
-                let mut point = POINT { x, y };
-                if ClientToScreen(window, &mut point).as_bool() {
-                    let _ = ReleaseCapture();
-                    let _ = SendMessageW(
-                        window,
-                        WM_NCLBUTTONDOWN,
-                        WPARAM(HTCAPTION as usize),
-                        LPARAM(((point.y << 16) | (point.x & 0xFFFF)) as isize),
-                    );
+            WM_LBUTTONDOWN => {
+                let (x, y) = client_point(lparam);
+                if let Some((id, index)) = text_input_at(x, y) {
+                    let extend = key_down(VK_SHIFT);
+                    // A click on a field puts the ring on it as well as the caret in
+                    // it, so the keyboard carries on from where the click left off.
+                    let _ = set_focused_control(window, Some(id.clone()));
+                    let _ = begin_text_selection_drag(window, id, index, extend);
+                    let _ = SetCapture(window);
+                    return LRESULT(0);
                 }
+                if let Some(id) = hover_control_at(x, y) {
+                    let _ = set_pressed_control(window, Some(id.clone()));
+                    if text_input_is_focused() {
+                        // Clicking away from a field takes the caret out of it.
+                        let _ = focus_text_input(window, None, 0);
+                    }
+                    let _ = set_focused_control(window, Some(id));
+                    return LRESULT(0);
+                }
+                let over_action = window_action_at(x, y).is_some();
+                let over_caption = UI
+                    .get()
+                    .and_then(|state| state.lock().ok())
+                    .is_some_and(|state| y < state.ui.caption_height && state.ui.dialog.is_none());
+                if over_caption && !over_action {
+                    // `WM_LBUTTONDOWN` carries client coordinates, but this message
+                    // defers to the same fields as a real caption press, where they
+                    // are screen coordinates. Passing the client point through
+                    // unconverted made the window jump to a position derived from
+                    // where the pointer sat inside it.
+                    let mut point = POINT { x, y };
+                    if ClientToScreen(window, &mut point).as_bool() {
+                        let _ = ReleaseCapture();
+                        let _ = SendMessageW(
+                            window,
+                            WM_NCLBUTTONDOWN,
+                            WPARAM(HTCAPTION as usize),
+                            LPARAM(((point.y << 16) | (point.x & 0xFFFF)) as isize),
+                        );
+                    }
+                }
+                LRESULT(0)
             }
-            LRESULT(0)
-        }
-        WM_MOUSEWHEEL => {
-            // A wheel message carries screen coordinates even though the mouse
-            // messages beside it carry client ones, so the container the pointer
-            // is over is the one its point lands in once it is converted.
-            let (x, y) = client_point(lparam);
-            let mut point = POINT { x, y };
-            if ScreenToClient(window, &mut point).as_bool() {
-                let delta = (wparam.0 >> 16) as u16 as i16;
-                if let Err(error) = scroll_container_at(window, point.x, point.y, delta) {
+            WM_MOUSEWHEEL => {
+                // A wheel message carries screen coordinates even though the mouse
+                // messages beside it carry client ones, so the container the pointer
+                // is over is the one its point lands in once it is converted.
+                let (x, y) = client_point(lparam);
+                let mut point = POINT { x, y };
+                if ScreenToClient(window, &mut point).as_bool() {
+                    let delta = (wparam.0 >> 16) as u16 as i16;
+                    if let Err(error) = scroll_container_at(window, point.x, point.y, delta) {
+                        show_runtime_error(&error);
+                    }
+                }
+                LRESULT(0)
+            }
+            WM_MOUSEMOVE => {
+                let (x, y) = client_point(lparam);
+                if extend_text_selection_drag(x) {
+                    // Dragging a selection owns the pointer until it is released.
+                    return LRESULT(0);
+                }
+                let _ = set_hovered_control(window, hover_control_at(x, y));
+                let mut tracking = TRACKMOUSEEVENT {
+                    cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: window,
+                    dwHoverTime: 0,
+                };
+                let _ = TrackMouseEvent(&mut tracking);
+                LRESULT(0)
+            }
+            WM_MOUSELEAVE => {
+                let _ = set_hovered_control(window, None);
+                let _ = set_pressed_control(window, None);
+                LRESULT(0)
+            }
+            // Layouts mark interactive controls with `cursor="hand"`; showing the
+            // hand only over things that actually respond to a click matches that.
+            WM_SETCURSOR if lparam.0 as u16 as u32 == HTCLIENT => {
+                let mut point = POINT::default();
+                if GetCursorPos(&mut point).is_ok() && ScreenToClient(window, &mut point).as_bool()
+                {
+                    let editable = text_input_at(point.x, point.y).is_some();
+                    let clickable = window_action_at(point.x, point.y).is_some()
+                        || hover_control_at(point.x, point.y).is_some();
+                    let cursor = if editable {
+                        IDC_IBEAM
+                    } else if clickable {
+                        IDC_HAND
+                    } else {
+                        IDC_ARROW
+                    };
+                    if let Ok(handle) = LoadCursorW(None, cursor) {
+                        let _ = SetCursor(handle);
+                    }
+                }
+                LRESULT(1)
+            }
+            // The language menu takes the keyboard while it is open: arrows move the
+            // highlight, Enter confirms, and Escape closes only the menu.
+            WM_CHAR if text_input_is_focused() => {
+                handle_text_input_char(window, wparam.0 as u32);
+                LRESULT(0)
+            }
+            // Tab walks the controls the page lays out, and Shift+Tab walks them the
+            // other way. It comes before the field that owns the keyboard, because a
+            // field has to be leavable by the same key that entered it. A menu or a
+            // dialog owns the keyboard while it is open, so neither walks the page
+            // under it: the ring stays where it was.
+            WM_KEYDOWN
+                if wparam.0 as u32 == VK_TAB.0 as u32 && !menu_is_open() && !dialog_is_open() =>
+            {
+                if let Err(error) = move_page_focus(window, key_down(VK_SHIFT)) {
                     show_runtime_error(&error);
                 }
+                LRESULT(0)
             }
-            LRESULT(0)
-        }
-        WM_MOUSEMOVE => {
-            let (x, y) = client_point(lparam);
-            if extend_text_selection_drag(x) {
-                // Dragging a selection owns the pointer until it is released.
-                return LRESULT(0);
+            WM_KEYDOWN if text_input_is_focused() => {
+                handle_text_input_key(window, wparam.0 as u32);
+                LRESULT(0)
             }
-            let _ = set_hovered_control(window, hover_control_at(x, y));
-            let mut tracking = TRACKMOUSEEVENT {
-                cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
-                dwFlags: TME_LEAVE,
-                hwndTrack: window,
-                dwHoverTime: 0,
-            };
-            let _ = TrackMouseEvent(&mut tracking);
-            LRESULT(0)
-        }
-        WM_MOUSELEAVE => {
-            let _ = set_hovered_control(window, None);
-            let _ = set_pressed_control(window, None);
-            LRESULT(0)
-        }
-        // Layouts mark interactive controls with `cursor="hand"`; showing the
-        // hand only over things that actually respond to a click matches that.
-        WM_SETCURSOR if lparam.0 as u16 as u32 == HTCLIENT => {
-            let mut point = POINT::default();
-            if GetCursorPos(&mut point).is_ok() && ScreenToClient(window, &mut point).as_bool() {
-                let editable = text_input_at(point.x, point.y).is_some();
-                let clickable = window_action_at(point.x, point.y).is_some()
-                    || hover_control_at(point.x, point.y).is_some();
-                let cursor = if editable {
-                    IDC_IBEAM
-                } else if clickable {
-                    IDC_HAND
-                } else {
-                    IDC_ARROW
-                };
-                if let Ok(handle) = LoadCursorW(None, cursor) {
-                    let _ = SetCursor(handle);
+            WM_TIMER if wparam.0 == CARET_TIMER => {
+                let _ = toggle_caret_blink();
+                LRESULT(0)
+            }
+            WM_KEYDOWN if menu_is_open() => {
+                handle_menu_key(window, wparam.0 as u32);
+                LRESULT(0)
+            }
+            // A dialog answers to the keyboard the way a message box does, and it
+            // takes these keys before the page can treat Escape as "close the
+            // window".
+            WM_KEYDOWN if dialog_is_open() => {
+                match VIRTUAL_KEY(wparam.0 as u16) {
+                    VK_RETURN => handle_window_action(window, WindowAction::DialogOk),
+                    VK_ESCAPE => handle_window_action(window, WindowAction::DialogCancel),
+                    _ => {}
                 }
+                LRESULT(0)
             }
-            LRESULT(1)
-        }
-        // The language menu takes the keyboard while it is open: arrows move the
-        // highlight, Enter confirms, and Escape closes only the menu.
-        WM_CHAR if text_input_is_focused() => {
-            handle_text_input_char(window, wparam.0 as u32);
-            LRESULT(0)
-        }
-        // Tab walks the controls the page lays out, and Shift+Tab walks them the
-        // other way. It comes before the field that owns the keyboard, because a
-        // field has to be leavable by the same key that entered it. A menu or a
-        // dialog owns the keyboard while it is open, so neither walks the page
-        // under it: the ring stays where it was.
-        WM_KEYDOWN
-            if wparam.0 as u32 == VK_TAB.0 as u32 && !menu_is_open() && !dialog_is_open() =>
-        {
-            if let Err(error) = move_page_focus(window, key_down(VK_SHIFT)) {
-                show_runtime_error(&error);
+            // The keys a button answers to do what the control the ring is on does.
+            // They come after the menu and the dialog, which answer them themselves,
+            // and after the focused field, where a space is a character.
+            WM_KEYDOWN
+                if (wparam.0 as u32 == VK_RETURN.0 as u32
+                    || wparam.0 as u32 == VK_SPACE.0 as u32)
+                    && !install::busy() =>
+            {
+                if let Err(error) = activate_focused_control(window) {
+                    show_runtime_error(&error);
+                }
+                LRESULT(0)
             }
-            LRESULT(0)
-        }
-        WM_KEYDOWN if text_input_is_focused() => {
-            handle_text_input_key(window, wparam.0 as u32);
-            LRESULT(0)
-        }
-        WM_TIMER if wparam.0 == CARET_TIMER => {
-            let _ = toggle_caret_blink();
-            LRESULT(0)
-        }
-        WM_KEYDOWN if menu_is_open() => {
-            handle_menu_key(window, wparam.0 as u32);
-            LRESULT(0)
-        }
-        // A dialog answers to the keyboard the way a message box does, and it
-        // takes these keys before the page can treat Escape as "close the
-        // window".
-        WM_KEYDOWN if dialog_is_open() => {
-            match VIRTUAL_KEY(wparam.0 as u16) {
-                VK_RETURN => handle_window_action(window, WindowAction::DialogOk),
-                VK_ESCAPE => handle_window_action(window, WindowAction::DialogCancel),
-                _ => {}
+            WM_KEYDOWN if wparam.0 as u32 == VK_ESCAPE.0 as u32 && !install::busy() => {
+                let _ = DestroyWindow(window);
+                LRESULT(0)
             }
-            LRESULT(0)
-        }
-        // The keys a button answers to do what the control the ring is on does.
-        // They come after the menu and the dialog, which answer them themselves,
-        // and after the focused field, where a space is a character.
-        WM_KEYDOWN
-            if (wparam.0 as u32 == VK_RETURN.0 as u32 || wparam.0 as u32 == VK_SPACE.0 as u32)
-                && !install::busy() =>
-        {
-            if let Err(error) = activate_focused_control(window) {
-                show_runtime_error(&error);
+            // Windows moved the window to a display that scales differently. The
+            // page is measured in layout units and painted at the scale the display
+            // asks for, so it has to be laid out again rather than stretched.
+            WM_DPICHANGED => {
+                // The X-axis DPI is in the low word of wParam; the high word holds
+                // the Y axis, which is the same value on every display Windows
+                // reports, and the scale is derived from one number.
+                let dpi = u32::from(wparam.0 as u16);
+                handle_dpi_changed(window, dpi, lparam.0 as *const RECT);
+                LRESULT(0)
             }
-            LRESULT(0)
+            // The user turned high contrast on or off, or picked another scheme.
+            // Windows says so to every window, and a page is a picture, so it only
+            // follows the new colours when it is laid out again. The other two
+            // messages say the same thing in a different way, and the rebuild they
+            // ask for is skipped unless the colours really changed.
+            WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_THEMECHANGED => {
+                refresh_contrast(window);
+                LRESULT(0)
+            }
+            WM_APP_REFRESH => {
+                // The state is already rebuilt by whoever posted this message. A
+                // page change can bring a differently sized layout, and the window
+                // follows it so the wizard is never left off-centre.
+                center_window(window);
+                // A task that is running reports what it is doing between frames,
+                // and this is where a client is told: the announcement belongs on
+                // the thread that owns the window, next to the repaint it goes with.
+                accessibility::announce_live(window);
+                let _ = InvalidateRect(window, None, false);
+                // A worker may have moved the caret, and an input method is only
+                // repositioned from the thread that owns the window.
+                place_ime_windows(window);
+                LRESULT(0)
+            }
+            WM_CLOSE if install::busy() => LRESULT(0),
+            WM_DESTROY => {
+                // The window is gone before the answer was given, so a script
+                // waiting on a question stops waiting instead of hanging the worker
+                // thread that runs it.
+                answer_pending_dialog(false);
+                PostQuitMessage(0);
+                LRESULT(0)
+            }
+            _ => DefWindowProcW(window, message, wparam, lparam),
         }
-        WM_KEYDOWN if wparam.0 as u32 == VK_ESCAPE.0 as u32 && !install::busy() => {
-            let _ = DestroyWindow(window);
-            LRESULT(0)
-        }
-        // Windows moved the window to a display that scales differently. The
-        // page is measured in layout units and painted at the scale the display
-        // asks for, so it has to be laid out again rather than stretched.
-        WM_DPICHANGED => {
-            // The X-axis DPI is in the low word of wParam; the high word holds
-            // the Y axis, which is the same value on every display Windows
-            // reports, and the scale is derived from one number.
-            let dpi = u32::from(wparam.0 as u16);
-            handle_dpi_changed(window, dpi, lparam.0 as *const RECT);
-            LRESULT(0)
-        }
-        // The user turned high contrast on or off, or picked another scheme.
-        // Windows says so to every window, and a page is a picture, so it only
-        // follows the new colours when it is laid out again. The other two
-        // messages say the same thing in a different way, and the rebuild they
-        // ask for is skipped unless the colours really changed.
-        WM_SETTINGCHANGE | WM_SYSCOLORCHANGE | WM_THEMECHANGED => {
-            refresh_contrast(window);
-            LRESULT(0)
-        }
-        WM_APP_REFRESH => {
-            // The state is already rebuilt by whoever posted this message. A
-            // page change can bring a differently sized layout, and the window
-            // follows it so the wizard is never left off-centre.
-            center_window(window);
-            // A task that is running reports what it is doing between frames,
-            // and this is where a client is told: the announcement belongs on
-            // the thread that owns the window, next to the repaint it goes with.
-            accessibility::announce_live(window);
-            let _ = InvalidateRect(window, None, false);
-            // A worker may have moved the caret, and an input method is only
-            // repositioned from the thread that owns the window.
-            place_ime_windows(window);
-            LRESULT(0)
-        }
-        WM_CLOSE if install::busy() => LRESULT(0),
-        WM_DESTROY => {
-            // The window is gone before the answer was given, so a script
-            // waiting on a question stops waiting instead of hanging the worker
-            // thread that runs it.
-            answer_pending_dialog(false);
-            PostQuitMessage(0);
-            LRESULT(0)
-        }
-        _ => DefWindowProcW(window, message, wparam, lparam),
     }
 }
 
 unsafe fn paint_ui_frame(destination: HDC, client: &RECT, ui: &RuntimeUi) {
-    let width = client.right - client.left;
-    let height = client.bottom - client.top;
-    let backbuffer = CreateCompatibleDC(destination);
-    if backbuffer.is_invalid() {
-        draw_ui_frame(destination, ui);
-        return;
-    }
-    let bitmap = CreateCompatibleBitmap(destination, width, height);
-    if bitmap.is_invalid() {
+    unsafe {
+        let width = client.right - client.left;
+        let height = client.bottom - client.top;
+        let backbuffer = CreateCompatibleDC(destination);
+        if backbuffer.is_invalid() {
+            draw_ui_frame(destination, ui);
+            return;
+        }
+        let bitmap = CreateCompatibleBitmap(destination, width, height);
+        if bitmap.is_invalid() {
+            let _ = DeleteDC(backbuffer);
+            draw_ui_frame(destination, ui);
+            return;
+        }
+        let previous = SelectObject(backbuffer, bitmap);
+        draw_ui_frame(backbuffer, ui);
+        let _ = BitBlt(destination, 0, 0, width, height, backbuffer, 0, 0, SRCCOPY);
+        let _ = SelectObject(backbuffer, previous);
+        let _ = DeleteObject(bitmap);
         let _ = DeleteDC(backbuffer);
-        draw_ui_frame(destination, ui);
-        return;
     }
-    let previous = SelectObject(backbuffer, bitmap);
-    draw_ui_frame(backbuffer, ui);
-    let _ = BitBlt(destination, 0, 0, width, height, backbuffer, 0, 0, SRCCOPY);
-    let _ = SelectObject(backbuffer, previous);
-    let _ = DeleteObject(bitmap);
-    let _ = DeleteDC(backbuffer);
 }
 
 /// Runs `draw` with the device context cut to `clip`.
@@ -6437,47 +6120,55 @@ unsafe fn paint_ui_frame(destination: HDC, client: &RECT, ui: &RuntimeUi) {
 /// drawn rather than approximated: this cut is what keeps the part a user
 /// scrolled past out of the frame.
 unsafe fn with_clip(destination: HDC, clip: LayerRect, draw: impl FnOnce()) {
-    let saved = SaveDC(destination);
-    let _ = IntersectClipRect(
-        destination,
-        clip.left,
-        clip.top,
-        clip.right(),
-        clip.bottom(),
-    );
-    draw();
-    if saved != 0 {
-        let _ = RestoreDC(destination, saved);
+    unsafe {
+        let saved = SaveDC(destination);
+        let _ = IntersectClipRect(
+            destination,
+            clip.left,
+            clip.top,
+            clip.right(),
+            clip.bottom(),
+        );
+        draw();
+        if saved != 0 {
+            let _ = RestoreDC(destination, saved);
+        }
     }
 }
 
 unsafe fn draw_layers(destination: HDC, layers: &[ImageLayer]) {
-    for layer in layers {
-        match layer.clip {
-            Some(clip) => with_clip(destination, clip, || draw_layer(destination, layer)),
-            None => draw_layer(destination, layer),
+    unsafe {
+        for layer in layers {
+            match layer.clip {
+                Some(clip) => with_clip(destination, clip, || draw_layer(destination, layer)),
+                None => draw_layer(destination, layer),
+            }
         }
     }
 }
 
 unsafe fn draw_texts(destination: HDC, texts: &[TextLayer]) {
-    for text in texts {
-        match text.clip {
-            Some(clip) => with_clip(destination, clip, || draw_text(destination, text)),
-            None => draw_text(destination, text),
+    unsafe {
+        for text in texts {
+            match text.clip {
+                Some(clip) => with_clip(destination, clip, || draw_text(destination, text)),
+                None => draw_text(destination, text),
+            }
         }
     }
 }
 
 unsafe fn draw_ui_frame(destination: HDC, ui: &RuntimeUi) {
-    draw_layers(destination, &ui.layers);
-    // Selection bands sit above the page art but under the glyphs they cover.
-    draw_layers(destination, &ui.selection);
-    draw_texts(destination, &ui.texts);
-    draw_layers(destination, &ui.overlay_layers);
-    draw_texts(destination, &ui.overlay_texts);
-    if ui.caret_drawn {
-        if let Some(caret) = &ui.caret {
+    unsafe {
+        draw_layers(destination, &ui.layers);
+        // Selection bands sit above the page art but under the glyphs they cover.
+        draw_layers(destination, &ui.selection);
+        draw_texts(destination, &ui.texts);
+        draw_layers(destination, &ui.overlay_layers);
+        draw_texts(destination, &ui.overlay_texts);
+        if ui.caret_drawn
+            && let Some(caret) = &ui.caret
+        {
             draw_layers(destination, std::slice::from_ref(caret));
         }
     }
@@ -6520,31 +6211,33 @@ unsafe fn begin_text_selection_drag(
     index: usize,
     extend: bool,
 ) -> Result<()> {
-    focus_text_input(window, Some(id.clone()), index)?;
-    update_runtime(|state| {
-        let double_click = !extend && is_double_click(&state.interaction, &id, index);
-        state.interaction.last_press = if double_click {
-            None
-        } else {
-            Some((id.clone(), index, std::time::Instant::now()))
-        };
-        if double_click {
-            select_word_at(state, index)?;
-        } else {
-            let extending = extend
-                && state.interaction.selection_anchor.is_some()
-                && state.interaction.focused_text_input.as_deref() == Some(id.as_str());
-            if !extending {
-                state.interaction.selection_anchor = Some(index);
+    unsafe {
+        focus_text_input(window, Some(id.clone()), index)?;
+        update_runtime(|state| {
+            let double_click = !extend && is_double_click(&state.interaction, &id, index);
+            state.interaction.last_press = if double_click {
+                None
+            } else {
+                Some((id.clone(), index, std::time::Instant::now()))
+            };
+            if double_click {
+                select_word_at(state, index)?;
+            } else {
+                let extending = extend
+                    && state.interaction.selection_anchor.is_some()
+                    && state.interaction.focused_text_input.as_deref() == Some(id.as_str());
+                if !extending {
+                    state.interaction.selection_anchor = Some(index);
+                }
+                state.interaction.caret_index = index;
             }
-            state.interaction.caret_index = index;
-        }
-        // The gesture flag stays set either way: the release that follows has to
-        // give the capture taken on this press back.
-        state.interaction.dragging_text_selection = true;
-        state.interaction.typing_run = false;
-        Ok(())
-    })
+            // The gesture flag stays set either way: the release that follows has to
+            // give the capture taken on this press back.
+            state.interaction.dragging_text_selection = true;
+            state.interaction.typing_run = false;
+            Ok(())
+        })
+    }
 }
 
 /// Whether this press repeats the previous one closely enough to be a double
@@ -6705,38 +6398,40 @@ fn text_input_at(x: i32, y: i32) -> Option<(String, usize)> {
 
 /// The caret index a click at `x` selects inside `field`.
 unsafe fn caret_index_for_x(field: &TextInputRegion, visible: &str, x: i32) -> usize {
-    let dc = GetDC(None);
-    if dc.is_invalid() {
-        return visible.chars().count();
-    }
-    let font = create_ui_font(field.font_size, field.bold);
-    if font.is_invalid() {
-        let _ = ReleaseDC(None, dc);
-        return visible.chars().count();
-    }
-    let previous = SelectObject(dc, font);
-    let mut best = 0;
-    let mut best_distance = i32::MAX;
-    let mut prefix = String::new();
-    for (index, character) in visible.chars().enumerate() {
-        let utf16: Vec<u16> = prefix.encode_utf16().collect();
-        let distance = (field.left + measure_text_width(dc, &utf16) - x).abs();
-        if distance < best_distance {
-            best_distance = distance;
-            best = index;
+    unsafe {
+        let dc = GetDC(None);
+        if dc.is_invalid() {
+            return visible.chars().count();
         }
-        prefix.push(character);
+        let font = create_ui_font(field.font_size, field.bold);
+        if font.is_invalid() {
+            let _ = ReleaseDC(None, dc);
+            return visible.chars().count();
+        }
+        let previous = SelectObject(dc, font);
+        let mut best = 0;
+        let mut best_distance = i32::MAX;
+        let mut prefix = String::new();
+        for (index, character) in visible.chars().enumerate() {
+            let utf16: Vec<u16> = prefix.encode_utf16().collect();
+            let distance = (field.left + measure_text_width(dc, &utf16) - x).abs();
+            if distance < best_distance {
+                best_distance = distance;
+                best = index;
+            }
+            prefix.push(character);
+        }
+        // The trailing position is only nearer than the last glyph when the click
+        // is past the end of the text.
+        let utf16: Vec<u16> = visible.encode_utf16().collect();
+        if (field.left + measure_text_width(dc, &utf16) - x).abs() <= best_distance {
+            best = visible.chars().count();
+        }
+        let _ = SelectObject(dc, previous);
+        let _ = DeleteObject(font);
+        let _ = ReleaseDC(None, dc);
+        best
     }
-    // The trailing position is only nearer than the last glyph when the click
-    // is past the end of the text.
-    let utf16: Vec<u16> = visible.encode_utf16().collect();
-    if (field.left + measure_text_width(dc, &utf16) - x).abs() <= best_distance {
-        best = visible.chars().count();
-    }
-    let _ = SelectObject(dc, previous);
-    let _ = DeleteObject(font);
-    let _ = ReleaseDC(None, dc);
-    best
 }
 
 fn text_input_is_focused() -> bool {
@@ -6748,44 +6443,46 @@ fn text_input_is_focused() -> bool {
 
 /// Focuses `id` at `caret_index`, or clears the focus when `id` is `None`.
 unsafe fn focus_text_input(window: HWND, id: Option<String>, caret_index: usize) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    let focused = id.as_deref().filter(|_| {
-        state
-            .ui
-            .text_inputs
-            .iter()
-            .any(|field| Some(field.id.as_str()) == id.as_deref())
-    });
-    if state.interaction.focused_text_input.as_deref() == focused
-        && (focused.is_none() || state.interaction.caret_index == caret_index)
-    {
-        return Ok(());
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        let focused = id.as_deref().filter(|_| {
+            state
+                .ui
+                .text_inputs
+                .iter()
+                .any(|field| Some(field.id.as_str()) == id.as_deref())
+        });
+        if state.interaction.focused_text_input.as_deref() == focused
+            && (focused.is_none() || state.interaction.caret_index == caret_index)
+        {
+            return Ok(());
+        }
+        if state.interaction.focused_text_input.as_deref() != focused {
+            // A new field starts without a selection carried over from the old one.
+            state.interaction.clear_selection();
+            state.interaction.typing_run = false;
+        }
+        state.interaction.focused_text_input = focused.map(str::to_string);
+        state.interaction.caret_index = caret_index;
+        state.interaction.caret_visible = true;
+        rebuild_runtime_ui(&mut state)?;
+        drop(state);
+        // The blink timer only runs while a field owns the focus.
+        let _ = KillTimer(window, CARET_TIMER);
+        if focused.is_some() {
+            let _ = SetTimer(window, CARET_TIMER, CARET_BLINK_MS, None);
+        }
+        // An East Asian input method draws its own composition and candidate
+        // windows; without this they appear wherever the last application left
+        // them instead of at the caret the user is typing into.
+        place_ime_windows(window);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
     }
-    if state.interaction.focused_text_input.as_deref() != focused {
-        // A new field starts without a selection carried over from the old one.
-        state.interaction.clear_selection();
-        state.interaction.typing_run = false;
-    }
-    state.interaction.focused_text_input = focused.map(str::to_string);
-    state.interaction.caret_index = caret_index;
-    state.interaction.caret_visible = true;
-    rebuild_runtime_ui(&mut state)?;
-    drop(state);
-    // The blink timer only runs while a field owns the focus.
-    let _ = KillTimer(window, CARET_TIMER);
-    if focused.is_some() {
-        let _ = SetTimer(window, CARET_TIMER, CARET_BLINK_MS, None);
-    }
-    // An East Asian input method draws its own composition and candidate
-    // windows; without this they appear wherever the last application left
-    // them instead of at the caret the user is typing into.
-    place_ime_windows(window);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
 }
 
 /// Flips the caret between drawn and hidden, the way an edit control blinks.
@@ -6833,75 +6530,81 @@ fn composition_points(caret: LayerRect) -> (POINT, POINT) {
 /// scrolled out of view, simply keeps the default IME placement, which is what
 /// the installer did before.
 unsafe fn place_ime_windows(window: HWND) {
-    let caret = UI
-        .get()
-        .and_then(|state| state.lock().ok())
-        .and_then(|state| state.ui.caret_rect);
-    let Some(caret) = caret else {
-        return;
-    };
-    let context = ImmGetContext(window);
-    if context.is_invalid() {
-        return;
+    unsafe {
+        let caret = UI
+            .get()
+            .and_then(|state| state.lock().ok())
+            .and_then(|state| state.ui.caret_rect);
+        let Some(caret) = caret else {
+            return;
+        };
+        let context = ImmGetContext(window);
+        if context.is_invalid() {
+            return;
+        }
+        let (composition_at, candidate_at) = composition_points(caret);
+        let composition = COMPOSITIONFORM {
+            dwStyle: CFS_POINT,
+            ptCurrentPos: composition_at,
+            rcArea: RECT::default(),
+        };
+        let _ = ImmSetCompositionWindow(context, &composition);
+        let candidate = CANDIDATEFORM {
+            dwIndex: 0,
+            dwStyle: CFS_CANDIDATEPOS,
+            ptCurrentPos: candidate_at,
+            rcArea: RECT::default(),
+        };
+        let _ = ImmSetCandidateWindow(context, &candidate);
+        let _ = ImmReleaseContext(window, context);
     }
-    let (composition_at, candidate_at) = composition_points(caret);
-    let composition = COMPOSITIONFORM {
-        dwStyle: CFS_POINT,
-        ptCurrentPos: composition_at,
-        rcArea: RECT::default(),
-    };
-    let _ = ImmSetCompositionWindow(context, &composition);
-    let candidate = CANDIDATEFORM {
-        dwIndex: 0,
-        dwStyle: CFS_CANDIDATEPOS,
-        ptCurrentPos: candidate_at,
-        rcArea: RECT::default(),
-    };
-    let _ = ImmSetCandidateWindow(context, &candidate);
-    let _ = ImmReleaseContext(window, context);
 }
 
 unsafe fn toggle_caret_blink() -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    if state.interaction.focused_text_input.is_none() {
-        return Ok(());
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        if state.interaction.focused_text_input.is_none() {
+            return Ok(());
+        }
+        state.interaction.caret_visible = !state.interaction.caret_visible;
+        state.ui.caret_drawn = state.interaction.caret_visible;
+        let window = state.window;
+        drop(state);
+        if window != 0 {
+            let _ = InvalidateRect(HWND(window as *mut _), None, false);
+        }
+        Ok(())
     }
-    state.interaction.caret_visible = !state.interaction.caret_visible;
-    state.ui.caret_drawn = state.interaction.caret_visible;
-    let window = state.window;
-    drop(state);
-    if window != 0 {
-        let _ = InvalidateRect(HWND(window as *mut _), None, false);
-    }
-    Ok(())
 }
 
 /// Applies a typed character to the focused field.
 unsafe fn handle_text_input_char(window: HWND, character: u32) {
-    // Control characters arrive as their own `WM_CHAR` values; editing keys are
-    // handled in `WM_KEYDOWN`, so they are dropped here.
-    if character < 0x20 || character == 0x7F {
-        return;
-    }
-    let Some(character) = char::from_u32(character) else {
-        return;
-    };
-    let result = edit_focused_text(true, |text, caret| {
-        let index = byte_index(text, caret);
-        text.insert(index, character);
-        caret + 1
-    });
-    if let Err(error) = result {
-        show_runtime_error(&error);
-    } else {
-        // A character is a change to what the field holds, and following those
-        // is how a reader reads what is being typed.
-        announce_typed_text(window);
-        let _ = InvalidateRect(window, None, false);
-        let _ = UpdateWindow(window);
+    unsafe {
+        // Control characters arrive as their own `WM_CHAR` values; editing keys are
+        // handled in `WM_KEYDOWN`, so they are dropped here.
+        if character < 0x20 || character == 0x7F {
+            return;
+        }
+        let Some(character) = char::from_u32(character) else {
+            return;
+        };
+        let result = edit_focused_text(true, |text, caret| {
+            let index = byte_index(text, caret);
+            text.insert(index, character);
+            caret + 1
+        });
+        if let Err(error) = result {
+            show_runtime_error(&error);
+        } else {
+            // A character is a change to what the field holds, and following those
+            // is how a reader reads what is being typed.
+            announce_typed_text(window);
+            let _ = InvalidateRect(window, None, false);
+            let _ = UpdateWindow(window);
+        }
     }
 }
 
@@ -6917,31 +6620,37 @@ unsafe fn handle_text_input_char(window: HWND, character: u32) {
 /// come from one place, and saying so from inside the lock would be asking for it
 /// twice.
 unsafe fn announce_typed_text(window: HWND) {
-    let mut announced = None;
-    let result = update_runtime(|state| {
-        let Some(id) = state.interaction.focused_text_input.clone() else {
-            // Nothing holds the keyboard, so the next field is a change whatever
-            // it holds.
-            state.interaction.announced_text = None;
-            return Ok(());
-        };
-        let value = state
-            .interaction
-            .text_input_values
-            .get(&id)
-            .cloned()
-            .unwrap_or_default();
-        if state.interaction.announced_text.as_ref() != Some(&(id.clone(), value.clone())) {
-            state.interaction.announced_text = Some((id.clone(), value));
-            announced = Some(id);
-        }
-        Ok(())
-    });
-    match result {
-        Err(error) => show_runtime_error(&error),
-        Ok(()) => {
-            if let Some(id) = announced {
-                accessibility::announce_control(window, accessibility::ControlEvent::Value, &id);
+    unsafe {
+        let mut announced = None;
+        let result = update_runtime(|state| {
+            let Some(id) = state.interaction.focused_text_input.clone() else {
+                // Nothing holds the keyboard, so the next field is a change whatever
+                // it holds.
+                state.interaction.announced_text = None;
+                return Ok(());
+            };
+            let value = state
+                .interaction
+                .text_input_values
+                .get(&id)
+                .cloned()
+                .unwrap_or_default();
+            if state.interaction.announced_text.as_ref() != Some(&(id.clone(), value.clone())) {
+                state.interaction.announced_text = Some((id.clone(), value));
+                announced = Some(id);
+            }
+            Ok(())
+        });
+        match result {
+            Err(error) => show_runtime_error(&error),
+            Ok(()) => {
+                if let Some(id) = announced {
+                    accessibility::announce_control(
+                        window,
+                        accessibility::ControlEvent::Value,
+                        &id,
+                    );
+                }
             }
         }
     }
@@ -6952,35 +6661,37 @@ unsafe fn announce_typed_text(window: HWND) {
 /// Shift extends the selection, Ctrl drives the clipboard and undo instead of
 /// moving the caret, and Escape hands the keyboard back to the window.
 unsafe fn handle_text_input_key(window: HWND, key: u32) {
-    let control = key_down(VK_CONTROL);
-    let shift = key_down(VK_SHIFT);
-    let result = match key {
-        value if value == VK_BACK.0 as u32 => delete_before_caret(control),
-        value if value == VK_DELETE.0 as u32 => delete_after_caret(control),
-        value if value == VK_LEFT.0 as u32 => move_caret(-1, shift, control),
-        value if value == VK_RIGHT.0 as u32 => move_caret(1, shift, control),
-        value if value == VK_HOME.0 as u32 => move_caret_to(0, shift),
-        value if value == VK_END.0 as u32 => move_caret_to(usize::MAX, shift),
-        value if control && value == VK_A.0 as u32 => select_all_focused_text(),
-        value if control && value == VK_C.0 as u32 => copy_focused_selection(false),
-        value if control && value == VK_X.0 as u32 => copy_focused_selection(true),
-        value if control && value == VK_V.0 as u32 => paste_into_focused_text(),
-        value if control && value == VK_Z.0 as u32 => undo_focused_text(),
-        value if control && value == VK_Y.0 as u32 => redo_focused_text(),
-        // Escape gives the keyboard back to the window, so the next one closes
-        // the wizard the way it does everywhere else.
-        0x1B => focus_text_input(window, None, 0),
-        _ => Ok(()),
-    };
-    if let Err(error) = result {
-        show_runtime_error(&error);
-    } else {
-        // Backspace, delete, paste, cut, undo and redo can all change what the
-        // field holds; the keys that only move the caret change nothing, and the
-        // announcement is made once per change rather than once per key.
-        announce_typed_text(window);
-        let _ = InvalidateRect(window, None, false);
-        let _ = UpdateWindow(window);
+    unsafe {
+        let control = key_down(VK_CONTROL);
+        let shift = key_down(VK_SHIFT);
+        let result = match key {
+            value if value == VK_BACK.0 as u32 => delete_before_caret(control),
+            value if value == VK_DELETE.0 as u32 => delete_after_caret(control),
+            value if value == VK_LEFT.0 as u32 => move_caret(-1, shift, control),
+            value if value == VK_RIGHT.0 as u32 => move_caret(1, shift, control),
+            value if value == VK_HOME.0 as u32 => move_caret_to(0, shift),
+            value if value == VK_END.0 as u32 => move_caret_to(usize::MAX, shift),
+            value if control && value == VK_A.0 as u32 => select_all_focused_text(),
+            value if control && value == VK_C.0 as u32 => copy_focused_selection(false),
+            value if control && value == VK_X.0 as u32 => copy_focused_selection(true),
+            value if control && value == VK_V.0 as u32 => paste_into_focused_text(),
+            value if control && value == VK_Z.0 as u32 => undo_focused_text(),
+            value if control && value == VK_Y.0 as u32 => redo_focused_text(),
+            // Escape gives the keyboard back to the window, so the next one closes
+            // the wizard the way it does everywhere else.
+            0x1B => focus_text_input(window, None, 0),
+            _ => Ok(()),
+        };
+        if let Err(error) = result {
+            show_runtime_error(&error);
+        } else {
+            // Backspace, delete, paste, cut, undo and redo can all change what the
+            // field holds; the keys that only move the caret change nothing, and the
+            // announcement is made once per change rather than once per key.
+            announce_typed_text(window);
+            let _ = InvalidateRect(window, None, false);
+            let _ = UpdateWindow(window);
+        }
     }
 }
 
@@ -7159,14 +6870,12 @@ fn move_caret(delta: i32, extend: bool, whole_word: bool) -> Result<()> {
             .cloned()
             .unwrap_or_default();
         let count = text.chars().count();
-        if !extend {
-            if let Some((start, end)) = state.interaction.selection_range() {
-                state.interaction.clear_selection();
-                state.interaction.caret_index = if delta < 0 { start } else { end };
-                state.interaction.caret_visible = true;
-                state.interaction.typing_run = false;
-                return Ok(());
-            }
+        if !extend && let Some((start, end)) = state.interaction.selection_range() {
+            state.interaction.clear_selection();
+            state.interaction.caret_index = if delta < 0 { start } else { end };
+            state.interaction.caret_visible = true;
+            state.interaction.typing_run = false;
+            return Ok(());
         }
         let caret = state.interaction.caret_index;
         let moved = if whole_word {
@@ -7195,14 +6904,12 @@ fn move_caret_to(index: usize, extend: bool) -> Result<()> {
             .get(&id)
             .map(|text| text.chars().count())
             .unwrap_or(0);
-        if !extend {
-            if let Some((start, end)) = state.interaction.selection_range() {
-                state.interaction.clear_selection();
-                state.interaction.caret_index = if index == 0 { start } else { end };
-                state.interaction.caret_visible = true;
-                state.interaction.typing_run = false;
-                return Ok(());
-            }
+        if !extend && let Some((start, end)) = state.interaction.selection_range() {
+            state.interaction.clear_selection();
+            state.interaction.caret_index = if index == 0 { start } else { end };
+            state.interaction.caret_visible = true;
+            state.interaction.typing_run = false;
+            return Ok(());
         }
         extend_selection_to(state, index.min(count), extend);
         Ok(())
@@ -7343,33 +7050,35 @@ fn restore_snapshot(interaction: &mut InteractionState, snapshot: &TextSnapshot)
 }
 
 unsafe fn read_clipboard_text() -> Option<String> {
-    let window = UI
-        .get()
-        .and_then(|state| state.lock().ok())
-        .map(|state| state.window)
-        .unwrap_or(0);
-    OpenClipboard(HWND(window as *mut _)).ok()?;
-    let text = (|| {
-        let handle = GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?;
-        if handle.is_invalid() {
-            return None;
-        }
-        // The clipboard owns this memory until it is closed, so the handle is
-        // locked and read but never freed here.
-        let pointer = GlobalLock(HGLOBAL(handle.0)) as *const u16;
-        if pointer.is_null() {
-            return None;
-        }
-        let mut length = 0usize;
-        while *pointer.add(length) != 0 {
-            length += 1;
-        }
-        let text = String::from_utf16_lossy(std::slice::from_raw_parts(pointer, length));
-        let _ = GlobalUnlock(HGLOBAL(handle.0));
-        Some(text)
-    })();
-    let _ = CloseClipboard();
-    text
+    unsafe {
+        let window = UI
+            .get()
+            .and_then(|state| state.lock().ok())
+            .map(|state| state.window)
+            .unwrap_or(0);
+        OpenClipboard(HWND(window as *mut _)).ok()?;
+        let text = (|| {
+            let handle = GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?;
+            if handle.is_invalid() {
+                return None;
+            }
+            // The clipboard owns this memory until it is closed, so the handle is
+            // locked and read but never freed here.
+            let pointer = GlobalLock(HGLOBAL(handle.0)) as *const u16;
+            if pointer.is_null() {
+                return None;
+            }
+            let mut length = 0usize;
+            while *pointer.add(length) != 0 {
+                length += 1;
+            }
+            let text = String::from_utf16_lossy(std::slice::from_raw_parts(pointer, length));
+            let _ = GlobalUnlock(HGLOBAL(handle.0));
+            Some(text)
+        })();
+        let _ = CloseClipboard();
+        text
+    }
 }
 
 /// Replaces the clipboard with `text`.
@@ -7377,34 +7086,36 @@ unsafe fn read_clipboard_text() -> Option<String> {
 /// The buffer is handed to the clipboard, which owns it from then on; the
 /// handle is only freed here when the handover fails.
 unsafe fn write_clipboard_text(text: &str) -> Result<()> {
-    if text.is_empty() {
-        return Ok(());
+    unsafe {
+        if text.is_empty() {
+            return Ok(());
+        }
+        let window = UI
+            .get()
+            .and_then(|state| state.lock().ok())
+            .map(|state| state.window)
+            .unwrap_or(0);
+        let utf16: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        OpenClipboard(HWND(window as *mut _)).context("failed to open the clipboard")?;
+        let result = (|| -> Result<()> {
+            EmptyClipboard()?;
+            let handle = GlobalAlloc(GMEM_MOVEABLE, utf16.len() * std::mem::size_of::<u16>())?;
+            let pointer = GlobalLock(handle);
+            if pointer.is_null() {
+                let _ = GlobalFree(handle);
+                bail!("failed to lock the clipboard buffer");
+            }
+            std::ptr::copy_nonoverlapping(utf16.as_ptr(), pointer.cast::<u16>(), utf16.len());
+            let _ = GlobalUnlock(handle);
+            if SetClipboardData(CF_UNICODETEXT.0 as u32, HANDLE(handle.0)).is_err() {
+                let _ = GlobalFree(handle);
+                bail!("failed to place text on the clipboard");
+            }
+            Ok(())
+        })();
+        let _ = CloseClipboard();
+        result
     }
-    let window = UI
-        .get()
-        .and_then(|state| state.lock().ok())
-        .map(|state| state.window)
-        .unwrap_or(0);
-    let utf16: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-    OpenClipboard(HWND(window as *mut _)).context("failed to open the clipboard")?;
-    let result = (|| -> Result<()> {
-        EmptyClipboard()?;
-        let handle = GlobalAlloc(GMEM_MOVEABLE, utf16.len() * std::mem::size_of::<u16>())?;
-        let pointer = GlobalLock(handle);
-        if pointer.is_null() {
-            let _ = GlobalFree(handle);
-            bail!("failed to lock the clipboard buffer");
-        }
-        std::ptr::copy_nonoverlapping(utf16.as_ptr(), pointer.cast::<u16>(), utf16.len());
-        let _ = GlobalUnlock(handle);
-        if SetClipboardData(CF_UNICODETEXT.0 as u32, HANDLE(handle.0)).is_err() {
-            let _ = GlobalFree(handle);
-            bail!("failed to place text on the clipboard");
-        }
-        Ok(())
-    })();
-    let _ = CloseClipboard();
-    result
 }
 
 fn hover_control_at(x: i32, y: i32) -> Option<String> {
@@ -7429,186 +7140,194 @@ fn open_dialog_kind() -> Option<DialogKind> {
 }
 
 unsafe fn handle_window_action(window: HWND, action: WindowAction) {
-    match action {
-        WindowAction::Close => {
-            if !install::busy() {
-                let _ = DestroyWindow(window);
+    unsafe {
+        match action {
+            WindowAction::Close => {
+                if !install::busy() {
+                    let _ = DestroyWindow(window);
+                }
             }
-        }
-        WindowAction::CloseConfirm => {
-            // The question is drawn inside the window rather than handed to
-            // Windows, so it carries the product's skin and cannot end up behind
-            // another application.
-            if let Err(error) = open_close_confirm_dialog(window) {
-                show_runtime_error(&error);
+            WindowAction::CloseConfirm => {
+                // The question is drawn inside the window rather than handed to
+                // Windows, so it carries the product's skin and cannot end up behind
+                // another application.
+                if let Err(error) = open_close_confirm_dialog(window) {
+                    show_runtime_error(&error);
+                }
             }
-        }
-        WindowAction::Cancel => {
-            // A cancel button means what it says while a task runs. With
-            // nothing running there is nothing to stop, so it leaves the
-            // wizard, which is what the same button means on any other page.
-            if install::busy() {
-                install::request_cancel();
-            } else {
-                let _ = DestroyWindow(window);
-            }
-        }
-        WindowAction::DialogOk => {
-            let kind = open_dialog_kind();
-            if let Err(error) = set_dialog(window, None) {
-                show_runtime_error(&error);
-            } else if kind == Some(DialogKind::CloseConfirm) {
+            WindowAction::Cancel => {
+                // A cancel button means what it says while a task runs. With
+                // nothing running there is nothing to stop, so it leaves the
+                // wizard, which is what the same button means on any other page.
                 if install::busy() {
-                    // Confirming the question while a task runs is how a project
-                    // lets its user stop it: the task gives up at its next
-                    // checkpoint and undoes what it wrote.
                     install::request_cancel();
                 } else {
                     let _ = DestroyWindow(window);
                 }
-            } else if kind.is_some() {
-                // Confirming a notice, or answering a script's question with
-                // yes: the wizard itself stays as it was either way.
-                answer_pending_dialog(true);
             }
-            accessibility::announce_page(window);
-        }
-        WindowAction::DialogCancel => {
-            let kind = open_dialog_kind();
-            if let Err(error) = set_dialog(window, None) {
-                show_runtime_error(&error);
-            } else if kind.is_some() {
-                // Escape and the dialog's own second button both mean no.
-                answer_pending_dialog(false);
+            WindowAction::DialogOk => {
+                let kind = open_dialog_kind();
+                if let Err(error) = set_dialog(window, None) {
+                    show_runtime_error(&error);
+                } else if kind == Some(DialogKind::CloseConfirm) {
+                    if install::busy() {
+                        // Confirming the question while a task runs is how a project
+                        // lets its user stop it: the task gives up at its next
+                        // checkpoint and undoes what it wrote.
+                        install::request_cancel();
+                    } else {
+                        let _ = DestroyWindow(window);
+                    }
+                } else if kind.is_some() {
+                    // Confirming a notice, or answering a script's question with
+                    // yes: the wizard itself stays as it was either way.
+                    answer_pending_dialog(true);
+                }
+                accessibility::announce_page(window);
             }
-            accessibility::announce_page(window);
-        }
-        WindowAction::Minimize => {
-            let _ = ShowWindow(window, SW_MINIMIZE);
-        }
-        WindowAction::ToggleSelectMenu { id } => {
-            // Clicking the control whose menu is open closes it again.
-            let open = UI
-                .get()
-                .and_then(|state| state.lock().ok())
-                .is_some_and(|state| state.open_select.as_deref() != Some(id.as_str()));
-            if let Err(error) = set_open_select(window, open.then_some(id)) {
-                show_runtime_error(&error);
+            WindowAction::DialogCancel => {
+                let kind = open_dialog_kind();
+                if let Err(error) = set_dialog(window, None) {
+                    show_runtime_error(&error);
+                } else if kind.is_some() {
+                    // Escape and the dialog's own second button both mean no.
+                    answer_pending_dialog(false);
+                }
+                accessibility::announce_page(window);
             }
-        }
-        WindowAction::SelectLanguage(locale) => {
-            if let Err(error) = select_language(window, locale) {
-                show_runtime_error(&error);
+            WindowAction::Minimize => {
+                let _ = ShowWindow(window, SW_MINIMIZE);
             }
-        }
-        WindowAction::ChooseOption { id, value } => {
-            if let Err(error) = set_choice(window, id, value) {
-                show_runtime_error(&error);
-            }
-        }
-        WindowAction::ScrollPage { id, forward } => {
-            if let Err(error) = scroll_container_page(window, &id, forward) {
-                show_runtime_error(&error);
-            }
-        }
-        WindowAction::NextPage => {
-            if let Err(error) = navigate_forward() {
-                show_runtime_error(&error);
-            }
-            // Whatever page arrived is a different set of controls, which a
-            // client has to be told about before it asks about them.
-            accessibility::announce_page(window);
-        }
-        WindowAction::PreviousPage => {
-            if let Err(error) = navigate_back() {
-                show_runtime_error(&error);
-            }
-            accessibility::announce_page(window);
-        }
-        WindowAction::Install => install::start_install(),
-        WindowAction::Uninstall => install::start_uninstall(),
-        WindowAction::LaunchApp => {
-            if let Err(error) = launch_installed_app() {
-                show_runtime_error(&error);
-            }
-        }
-        WindowAction::OpenLink(target) => {
-            if let Err(error) = open_link(&target) {
-                show_runtime_error(&error);
-            }
-        }
-        WindowAction::PickDirectory { id } => match pick_directory() {
-            Ok(Some(directory)) => {
-                if let Err(error) = set_text_input_value(window, id, directory) {
+            WindowAction::ToggleSelectMenu { id } => {
+                // Clicking the control whose menu is open closes it again.
+                let open = UI
+                    .get()
+                    .and_then(|state| state.lock().ok())
+                    .is_some_and(|state| state.open_select.as_deref() != Some(id.as_str()));
+                if let Err(error) = set_open_select(window, open.then_some(id)) {
                     show_runtime_error(&error);
                 }
             }
-            Ok(None) => {}
-            Err(error) => show_runtime_error(&error),
-        },
-        WindowAction::ToggleCheckbox { id, checked } => {
-            if let Err(error) = set_checkbox_state(window, id, !checked) {
-                show_runtime_error(&error);
+            WindowAction::SelectLanguage(locale) => {
+                if let Err(error) = select_language(window, locale) {
+                    show_runtime_error(&error);
+                }
             }
-        }
-        WindowAction::SetPanelVisibility { id, visible } => {
-            if let Err(error) = set_panel_visibility(window, id, visible) {
-                show_runtime_error(&error);
+            WindowAction::ChooseOption { id, value } => {
+                if let Err(error) = set_choice(window, id, value) {
+                    show_runtime_error(&error);
+                }
+            }
+            WindowAction::ScrollPage { id, forward } => {
+                if let Err(error) = scroll_container_page(window, &id, forward) {
+                    show_runtime_error(&error);
+                }
+            }
+            WindowAction::NextPage => {
+                if let Err(error) = navigate_forward() {
+                    show_runtime_error(&error);
+                }
+                // Whatever page arrived is a different set of controls, which a
+                // client has to be told about before it asks about them.
+                accessibility::announce_page(window);
+            }
+            WindowAction::PreviousPage => {
+                if let Err(error) = navigate_back() {
+                    show_runtime_error(&error);
+                }
+                accessibility::announce_page(window);
+            }
+            WindowAction::Install => install::start_install(),
+            WindowAction::Uninstall => install::start_uninstall(),
+            WindowAction::LaunchApp => {
+                if let Err(error) = launch_installed_app() {
+                    show_runtime_error(&error);
+                }
+            }
+            WindowAction::OpenLink(target) => {
+                if let Err(error) = open_link(&target) {
+                    show_runtime_error(&error);
+                }
+            }
+            WindowAction::PickDirectory { id } => match pick_directory() {
+                Ok(Some(directory)) => {
+                    if let Err(error) = set_text_input_value(window, id, directory) {
+                        show_runtime_error(&error);
+                    }
+                }
+                Ok(None) => {}
+                Err(error) => show_runtime_error(&error),
+            },
+            WindowAction::ToggleCheckbox { id, checked } => {
+                if let Err(error) = set_checkbox_state(window, id, !checked) {
+                    show_runtime_error(&error);
+                }
+            }
+            WindowAction::SetPanelVisibility { id, visible } => {
+                if let Err(error) = set_panel_visibility(window, id, visible) {
+                    show_runtime_error(&error);
+                }
             }
         }
     }
 }
 
 unsafe fn set_hovered_control(window: HWND, id: Option<String>) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    if state.interaction.hovered_control == id {
-        return Ok(());
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        if state.interaction.hovered_control == id {
+            return Ok(());
+        }
+        state.interaction.hovered_control = id;
+        rebuild_runtime_ui(&mut state)?;
+        drop(state);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
     }
-    state.interaction.hovered_control = id;
-    rebuild_runtime_ui(&mut state)?;
-    drop(state);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
 }
 
 unsafe fn set_pressed_control(window: HWND, id: Option<String>) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    if state.interaction.pressed_control == id {
-        return Ok(());
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        if state.interaction.pressed_control == id {
+            return Ok(());
+        }
+        state.interaction.pressed_control = id;
+        rebuild_runtime_ui(&mut state)?;
+        drop(state);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
     }
-    state.interaction.pressed_control = id;
-    rebuild_runtime_ui(&mut state)?;
-    drop(state);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
 }
 
 /// Moves the keyboard onto a control, and repaints so the ring follows.
 unsafe fn set_focused_control(window: HWND, id: Option<String>) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    if state.interaction.focused_control == id {
-        return Ok(());
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        if state.interaction.focused_control == id {
+            return Ok(());
+        }
+        state.interaction.focused_control = id;
+        rebuild_runtime_ui(&mut state)?;
+        drop(state);
+        // A screen reader hears where the keyboard landed without asking, which is
+        // what a user who cannot see the ring needs.
+        accessibility::announce_focus(window);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
     }
-    state.interaction.focused_control = id;
-    rebuild_runtime_ui(&mut state)?;
-    drop(state);
-    // A screen reader hears where the keyboard landed without asking, which is
-    // what a user who cannot see the ring needs.
-    accessibility::announce_focus(window);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
 }
 
 /// Moves the keyboard to the next control the page lays out.
@@ -7624,39 +7343,41 @@ unsafe fn set_focused_control(window: HWND, id: Option<String>) -> Result<()> {
 /// cannot be used is described to a screen reader but is not somewhere the
 /// keyboard can land, so the walk steps over it.
 unsafe fn move_page_focus(window: HWND, backward: bool) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let (id, editable, caret_index) = {
-        let state = runtime
-            .lock()
-            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-        let regions = &state.ui.focus_regions;
-        let focused = state.interaction.focused_control.as_deref();
-        // A page whose focus went away -- it was walked to another page, or the
-        // control it was on is hidden now -- starts the walk over, and so does a
-        // page that offers the keyboard nothing at all: a control that is
-        // waiting answers no key, which is what a page with nothing on it does.
-        let Some(index) = next_reachable_focus_index(regions, focused, backward) else {
-            return Ok(());
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let (id, editable, caret_index) = {
+            let state = runtime
+                .lock()
+                .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+            let regions = &state.ui.focus_regions;
+            let focused = state.interaction.focused_control.as_deref();
+            // A page whose focus went away -- it was walked to another page, or the
+            // control it was on is hidden now -- starts the walk over, and so does a
+            // page that offers the keyboard nothing at all: a control that is
+            // waiting answers no key, which is what a page with nothing on it does.
+            let Some(index) = next_reachable_focus_index(regions, focused, backward) else {
+                return Ok(());
+            };
+            let region = &regions[index];
+            // A region with no action is a text field: what a key does there is type.
+            let editable = region.action.is_none();
+            // Tabbing into a field puts the caret after what it already holds, which
+            // is where the next character would go.
+            let caret_index = if editable {
+                state
+                    .ui
+                    .text_inputs
+                    .iter()
+                    .find(|field| field.id == region.id)
+                    .map_or(0, |field| field.text.chars().count())
+            } else {
+                0
+            };
+            (region.id.clone(), editable, caret_index)
         };
-        let region = &regions[index];
-        // A region with no action is a text field: what a key does there is type.
-        let editable = region.action.is_none();
-        // Tabbing into a field puts the caret after what it already holds, which
-        // is where the next character would go.
-        let caret_index = if editable {
-            state
-                .ui
-                .text_inputs
-                .iter()
-                .find(|field| field.id == region.id)
-                .map_or(0, |field| field.text.chars().count())
-        } else {
-            0
-        };
-        (region.id.clone(), editable, caret_index)
-    };
-    focus_text_input(window, editable.then(|| id.clone()), caret_index)?;
-    set_focused_control(window, Some(id))
+        focus_text_input(window, editable.then(|| id.clone()), caret_index)?;
+        set_focused_control(window, Some(id))
+    }
 }
 
 /// Runs what the control the keyboard is on does.
@@ -7664,26 +7385,28 @@ unsafe fn move_page_focus(window: HWND, backward: bool) -> Result<()> {
 /// A text field carries no action, so Enter and Space over one are left to the
 /// field: there, they are characters like any other.
 unsafe fn activate_focused_control(window: HWND) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let action = {
-        let state = runtime
-            .lock()
-            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-        let focused = state.interaction.focused_control.as_deref();
-        state
-            .ui
-            .focus_regions
-            .iter()
-            // A control the page is holding back answers no key, even when the
-            // focus was left on it: a condition that switched the page over while
-            // the ring was there must not leave a button behind that installs.
-            .find(|region| region.enabled && Some(region.id.as_str()) == focused)
-            .and_then(|region| region.action.clone())
-    };
-    if let Some(action) = action {
-        handle_window_action(window, action);
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let action = {
+            let state = runtime
+                .lock()
+                .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+            let focused = state.interaction.focused_control.as_deref();
+            state
+                .ui
+                .focus_regions
+                .iter()
+                // A control the page is holding back answers no key, even when the
+                // focus was left on it: a condition that switched the page over while
+                // the ring was there must not leave a button behind that installs.
+                .find(|region| region.enabled && Some(region.id.as_str()) == focused)
+                .and_then(|region| region.action.clone())
+        };
+        if let Some(action) = action {
+            handle_window_action(window, action);
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 /// The place the keyboard moves to in the order a page lays its controls out.
@@ -7749,34 +7472,36 @@ fn menu_is_open() -> bool {
 
 /// Moves the highlight, confirms a row, or dismisses the open menu.
 unsafe fn handle_menu_key(window: HWND, key: u32) {
-    // Virtual-key codes, spelled here so the message handler stays free of
-    // another namespace-wide import.
-    const VK_RETURN: u32 = 0x0D;
-    const VK_ESCAPE: u32 = 0x1B;
-    const VK_UP: u32 = 0x26;
-    const VK_DOWN: u32 = 0x28;
+    unsafe {
+        // Virtual-key codes, spelled here so the message handler stays free of
+        // another namespace-wide import.
+        const VK_RETURN: u32 = 0x0D;
+        const VK_ESCAPE: u32 = 0x1B;
+        const VK_UP: u32 = 0x26;
+        const VK_DOWN: u32 = 0x28;
 
-    match key {
-        VK_ESCAPE => {
-            let _ = set_open_select(window, None);
-        }
-        VK_UP | VK_DOWN => {
-            let _ = move_menu_highlight(window, key == VK_DOWN);
-        }
-        VK_RETURN => {
-            let Some((select, language, value)) = highlighted_row() else {
-                return;
-            };
-            let result = if language {
-                select_language(window, value)
-            } else {
-                set_choice(window, select, value)
-            };
-            if let Err(error) = result {
-                show_runtime_error(&error);
+        match key {
+            VK_ESCAPE => {
+                let _ = set_open_select(window, None);
             }
+            VK_UP | VK_DOWN => {
+                let _ = move_menu_highlight(window, key == VK_DOWN);
+            }
+            VK_RETURN => {
+                let Some((select, language, value)) = highlighted_row() else {
+                    return;
+                };
+                let result = if language {
+                    select_language(window, value)
+                } else {
+                    set_choice(window, select, value)
+                };
+                if let Err(error) = result {
+                    show_runtime_error(&error);
+                }
+            }
+            _ => {}
         }
-        _ => {}
     }
 }
 
@@ -7798,33 +7523,35 @@ fn highlighted_row() -> Option<(String, bool, String)> {
 /// The first arrow key starts where the current choice sits, so a menu opens
 /// on the value in use and the keyboard moves away from it.
 unsafe fn move_menu_highlight(window: HWND, forward: bool) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    let (count, selected) = match state.ui.menu.as_ref() {
-        Some(menu) => (menu.values.len(), menu.chosen),
-        None => (0, None),
-    };
-    if count == 0 {
-        return Ok(());
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        let (count, selected) = match state.ui.menu.as_ref() {
+            Some(menu) => (menu.values.len(), menu.chosen),
+            None => (0, None),
+        };
+        if count == 0 {
+            return Ok(());
+        }
+        let current = state
+            .interaction
+            .highlighted_option
+            .or(selected)
+            .unwrap_or(0);
+        let next = if forward {
+            (current + 1) % count
+        } else {
+            (current + count - 1) % count
+        };
+        state.interaction.highlighted_option = Some(next);
+        rebuild_runtime_ui(&mut state)?;
+        drop(state);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
     }
-    let current = state
-        .interaction
-        .highlighted_option
-        .or(selected)
-        .unwrap_or(0);
-    let next = if forward {
-        (current + 1) % count
-    } else {
-        (current + count - 1) % count
-    };
-    state.interaction.highlighted_option = Some(next);
-    rebuild_runtime_ui(&mut state)?;
-    drop(state);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
 }
 
 /// Opens the menu of one select, or closes whatever menu is open.
@@ -7833,37 +7560,41 @@ unsafe fn move_menu_highlight(window: HWND, forward: bool) -> Result<()> {
 /// choice marks standing until an arrow key moves: a menu opens on the value
 /// in use rather than on its first row.
 unsafe fn set_open_select(window: HWND, select: Option<String>) -> Result<()> {
-    let Some(runtime) = UI.get() else {
-        return Ok(());
-    };
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    if state.open_select == select {
-        return Ok(());
+    unsafe {
+        let Some(runtime) = UI.get() else {
+            return Ok(());
+        };
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        if state.open_select == select {
+            return Ok(());
+        }
+        state.open_select = select;
+        state.interaction.highlighted_option = None;
+        rebuild_runtime_ui(&mut state)?;
+        drop(state);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
     }
-    state.open_select = select;
-    state.interaction.highlighted_option = None;
-    rebuild_runtime_ui(&mut state)?;
-    drop(state);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
 }
 
 unsafe fn select_language(window: HWND, locale: String) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    state.locale = locale;
-    state.open_select = None;
-    state.interaction.highlighted_option = None;
-    rebuild_runtime_ui(&mut state)?;
-    drop(state);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        state.locale = locale;
+        state.open_select = None;
+        state.interaction.highlighted_option = None;
+        rebuild_runtime_ui(&mut state)?;
+        drop(state);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
+    }
 }
 
 /// Records the value the user picked.
@@ -7874,21 +7605,23 @@ unsafe fn select_language(window: HWND, locale: String) -> Result<()> {
 /// from; a radio button has none open, and closing a closed menu changes
 /// nothing.
 unsafe fn set_choice(window: HWND, id: String, value: String) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    state.interaction.choices.insert(id.clone(), value);
-    state.open_select = None;
-    state.interaction.highlighted_option = None;
-    rebuild_runtime_ui(&mut state)?;
-    drop(state);
-    // Every control that answers to the id -- a select, or a radio's whole
-    // group -- is what changed, so each of them is announced.
-    accessibility::announce_control(window, accessibility::ControlEvent::State, &id);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        state.interaction.choices.insert(id.clone(), value);
+        state.open_select = None;
+        state.interaction.highlighted_option = None;
+        rebuild_runtime_ui(&mut state)?;
+        drop(state);
+        // Every control that answers to the id -- a select, or a radio's whole
+        // group -- is what changed, so each of them is announced.
+        accessibility::announce_control(window, accessibility::ControlEvent::State, &id);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
+    }
 }
 
 /// Scrolls a container to the offset a wheel or a click on its scrollbar asked
@@ -7898,19 +7631,21 @@ unsafe fn set_choice(window: HWND, id: String, value: String) -> Result<()> {
 /// a new display scale, a language change or a dialog keeps showing the part of
 /// the list the user left it at.
 unsafe fn set_scroll_offset(window: HWND, id: String, offset: i32) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    if state.interaction.scroll_offsets.get(&id).copied() == Some(offset) {
-        return Ok(());
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        if state.interaction.scroll_offsets.get(&id).copied() == Some(offset) {
+            return Ok(());
+        }
+        state.interaction.scroll_offsets.insert(id, offset);
+        rebuild_runtime_ui(&mut state)?;
+        drop(state);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
     }
-    state.interaction.scroll_offsets.insert(id, offset);
-    rebuild_runtime_ui(&mut state)?;
-    drop(state);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
 }
 
 /// Where the container under a wheel message should end up, and which one it is.
@@ -7918,29 +7653,31 @@ unsafe fn set_scroll_offset(window: HWND, id: String, offset: i32) -> Result<()>
 /// The pointer decides: a page may hold several scrollable containers, and the
 /// one the wheel is over is the one the user aimed at.
 unsafe fn scroll_container_at(window: HWND, x: i32, y: i32, delta: i16) -> Result<()> {
-    let target = {
-        let runtime = UI.get().context("native UI state is missing")?;
-        let state = runtime
-            .lock()
-            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-        // A dialog owns the window while it is open, so the page behind it does
-        // not move under the pointer.
-        if state.interaction.dialog.is_some() {
-            return Ok(());
-        }
-        let Some(view) = state
-            .ui
-            .scroll_views
-            .iter()
-            .find(|view| view.area.contains(x, y))
-        else {
-            return Ok(());
+    unsafe {
+        let target = {
+            let runtime = UI.get().context("native UI state is missing")?;
+            let state = runtime
+                .lock()
+                .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+            // A dialog owns the window while it is open, so the page behind it does
+            // not move under the pointer.
+            if state.interaction.dialog.is_some() {
+                return Ok(());
+            }
+            let Some(view) = state
+                .ui
+                .scroll_views
+                .iter()
+                .find(|view| view.area.contains(x, y))
+            else {
+                return Ok(());
+            };
+            let step = scale_value(SCROLL_STEP, state.dpi.scale);
+            let offset = (view.offset - wheel_notches(delta) * step).clamp(0, view.max_offset());
+            (view.id.clone(), offset)
         };
-        let step = scale_value(SCROLL_STEP, state.dpi.scale);
-        let offset = (view.offset - wheel_notches(delta) * step).clamp(0, view.max_offset());
-        (view.id.clone(), offset)
-    };
-    set_scroll_offset(window, target.0, target.1)
+        set_scroll_offset(window, target.0, target.1)
+    }
 }
 
 /// Moves a container by one of its own pages, from a click on its scrollbar.
@@ -7948,23 +7685,25 @@ unsafe fn scroll_container_at(window: HWND, x: i32, y: i32, delta: i16) -> Resul
 /// A page is the view's own extent, so the row that was at the edge stays in
 /// sight at the other one instead of being stepped over.
 unsafe fn scroll_container_page(window: HWND, id: &str, forward: bool) -> Result<()> {
-    let target = {
-        let runtime = UI.get().context("native UI state is missing")?;
-        let state = runtime
-            .lock()
-            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-        let Some(view) = state.ui.scroll_views.iter().find(|view| view.id == id) else {
-            return Ok(());
+    unsafe {
+        let target = {
+            let runtime = UI.get().context("native UI state is missing")?;
+            let state = runtime
+                .lock()
+                .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+            let Some(view) = state.ui.scroll_views.iter().find(|view| view.id == id) else {
+                return Ok(());
+            };
+            let page = view.axis.main(view.viewport);
+            let moved = if forward {
+                view.offset + page
+            } else {
+                view.offset - page
+            };
+            (view.id.clone(), moved.clamp(0, view.max_offset()))
         };
-        let page = view.axis.main(view.viewport);
-        let moved = if forward {
-            view.offset + page
-        } else {
-            view.offset - page
-        };
-        (view.id.clone(), moved.clamp(0, view.max_offset()))
-    };
-    set_scroll_offset(window, target.0, target.1)
+        set_scroll_offset(window, target.0, target.1)
+    }
 }
 
 /// How many steps one wheel message asks for.
@@ -7982,61 +7721,67 @@ fn wheel_notches(delta: i16) -> i32 {
 }
 
 unsafe fn set_checkbox_state(window: HWND, id: String, checked: bool) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    state
-        .interaction
-        .checkbox_states
-        .insert(id.clone(), checked);
-    rebuild_runtime_ui(&mut state)?;
-    drop(state);
-    // A box a client cannot see is one it hears about instead.
-    accessibility::announce_control(window, accessibility::ControlEvent::State, &id);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        state
+            .interaction
+            .checkbox_states
+            .insert(id.clone(), checked);
+        rebuild_runtime_ui(&mut state)?;
+        drop(state);
+        // A box a client cannot see is one it hears about instead.
+        accessibility::announce_control(window, accessibility::ControlEvent::State, &id);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
+    }
 }
 
 unsafe fn set_text_input_value(window: HWND, id: String, value: String) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    state
-        .interaction
-        .text_input_values
-        .insert(id.clone(), value);
-    let value = state
-        .interaction
-        .text_input_values
-        .get(&id)
-        .cloned()
-        .unwrap_or_default();
-    state.interaction.announced_text = Some((id.clone(), value));
-    rebuild_runtime_ui(&mut state)?;
-    drop(state);
-    // A field filled in by something other than typing -- the folder picker,
-    // say -- has to say so, because no keystroke carries the change.
-    accessibility::announce_control(window, accessibility::ControlEvent::Value, &id);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        state
+            .interaction
+            .text_input_values
+            .insert(id.clone(), value);
+        let value = state
+            .interaction
+            .text_input_values
+            .get(&id)
+            .cloned()
+            .unwrap_or_default();
+        state.interaction.announced_text = Some((id.clone(), value));
+        rebuild_runtime_ui(&mut state)?;
+        drop(state);
+        // A field filled in by something other than typing -- the folder picker,
+        // say -- has to say so, because no keystroke carries the change.
+        accessibility::announce_control(window, accessibility::ControlEvent::Value, &id);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
+    }
 }
 
 unsafe fn set_panel_visibility(window: HWND, id: String, visible: bool) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    let mut state = runtime
-        .lock()
-        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-    state.interaction.panel_visibility.insert(id, visible);
-    state.open_select = None;
-    rebuild_runtime_ui(&mut state)?;
-    drop(state);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        state.interaction.panel_visibility.insert(id, visible);
+        state.open_select = None;
+        rebuild_runtime_ui(&mut state)?;
+        drop(state);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
+    }
 }
 
 fn rebuild_runtime_ui(state: &mut RuntimeState) -> Result<()> {
@@ -8058,19 +7803,21 @@ fn rebuild_runtime_ui(state: &mut RuntimeState) -> Result<()> {
 /// the answer arrives, which is what keeps the window's message loop free to
 /// keep painting while the question is up.
 unsafe fn open_close_confirm_dialog(window: HWND) -> Result<()> {
-    let (question, accept, dismiss) = dialog_labels()?;
-    // The close question replaces whatever was on screen, and a script's
-    // question cannot be answered once it is gone.
-    answer_pending_dialog(false);
-    set_dialog(
-        window,
-        Some(DialogState {
-            kind: DialogKind::CloseConfirm,
-            message: question,
-            accept_label: accept,
-            dismiss_label: dismiss,
-        }),
-    )
+    unsafe {
+        let (question, accept, dismiss) = dialog_labels()?;
+        // The close question replaces whatever was on screen, and a script's
+        // question cannot be answered once it is gone.
+        answer_pending_dialog(false);
+        set_dialog(
+            window,
+            Some(DialogState {
+                kind: DialogKind::CloseConfirm,
+                message: question,
+                accept_label: accept,
+                dismiss_label: dismiss,
+            }),
+        )
+    }
 }
 
 /// The localized question and button labels a dialog uses.
@@ -8230,26 +7977,28 @@ fn answer_pending_dialog(answer: bool) {
 
 /// Replaces the open dialog, if any, and brings the window up to date.
 unsafe fn set_dialog(window: HWND, dialog: Option<DialogState>) -> Result<()> {
-    let runtime = UI.get().context("native UI state is missing")?;
-    {
-        let mut state = runtime
-            .lock()
-            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-        if state.interaction.dialog.is_none() && dialog.is_none() {
-            return Ok(());
+    unsafe {
+        let runtime = UI.get().context("native UI state is missing")?;
+        {
+            let mut state = runtime
+                .lock()
+                .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+            if state.interaction.dialog.is_none() && dialog.is_none() {
+                return Ok(());
+            }
+            state.interaction.dialog = dialog;
+            // The dialog takes any text focus the page had, so the caret goes away
+            // while a question is up.
+            state.interaction.focused_text_input = None;
+            rebuild_runtime_ui(&mut state)?;
         }
-        state.interaction.dialog = dialog;
-        // The dialog takes any text focus the page had, so the caret goes away
-        // while a question is up.
-        state.interaction.focused_text_input = None;
-        rebuild_runtime_ui(&mut state)?;
+        // The page is replaced by the question and comes back afterwards, so what a
+        // client was told about is gone either way.
+        accessibility::announce_page(window);
+        let _ = InvalidateRect(window, None, false);
+        let _ = UpdateWindow(window);
+        Ok(())
     }
-    // The page is replaced by the question and comes back afterwards, so what a
-    // client was told about is gone either way.
-    accessibility::announce_page(window);
-    let _ = InvalidateRect(window, None, false);
-    let _ = UpdateWindow(window);
-    Ok(())
 }
 
 /// Whether a dialog is waiting for an answer.
@@ -8443,42 +8192,46 @@ fn client_point(lparam: LPARAM) -> (i32, i32) {
 }
 
 unsafe fn draw_text(destination: HDC, layer: &TextLayer) {
-    let font = create_ui_font(layer.font_size, layer.bold);
-    if font.is_invalid() {
-        return;
+    unsafe {
+        let font = create_ui_font(layer.font_size, layer.bold);
+        if font.is_invalid() {
+            return;
+        }
+        let previous = SelectObject(destination, font);
+        let _ = SetBkMode(destination, TRANSPARENT);
+        if layer.wrap {
+            draw_wrapped_text(destination, layer);
+        } else {
+            draw_single_line_text(destination, layer);
+        }
+        let _ = SelectObject(destination, previous);
+        let _ = DeleteObject(font);
     }
-    let previous = SelectObject(destination, font);
-    let _ = SetBkMode(destination, TRANSPARENT);
-    if layer.wrap {
-        draw_wrapped_text(destination, layer);
-    } else {
-        draw_single_line_text(destination, layer);
-    }
-    let _ = SelectObject(destination, previous);
-    let _ = DeleteObject(font);
 }
 
 unsafe fn create_ui_font(font_size: i32, bold: bool) -> HFONT {
-    CreateFontW(
-        -font_size,
-        0,
-        0,
-        0,
-        if bold {
-            FW_BOLD.0 as i32
-        } else {
-            FW_NORMAL.0 as i32
-        },
-        0,
-        0,
-        0,
-        DEFAULT_CHARSET.0 as u32,
-        OUT_DEFAULT_PRECIS.0 as u32,
-        CLIP_DEFAULT_PRECIS.0 as u32,
-        CLEARTYPE_QUALITY.0 as u32,
-        DEFAULT_PITCH.0 as u32,
-        w!("Microsoft YaHei"),
-    )
+    unsafe {
+        CreateFontW(
+            -font_size,
+            0,
+            0,
+            0,
+            if bold {
+                FW_BOLD.0 as i32
+            } else {
+                FW_NORMAL.0 as i32
+            },
+            0,
+            0,
+            0,
+            DEFAULT_CHARSET.0 as u32,
+            OUT_DEFAULT_PRECIS.0 as u32,
+            CLIP_DEFAULT_PRECIS.0 as u32,
+            CLEARTYPE_QUALITY.0 as u32,
+            DEFAULT_PITCH.0 as u32,
+            w!("Microsoft YaHei"),
+        )
+    }
 }
 
 /// A run of glyphs measured but not yet placed on a wrapped line: colour, link
@@ -8503,97 +8256,103 @@ struct PositionedRun {
 /// is what mixed CJK and Latin text needs. A single-line layer keeps its runs on
 /// one row and aligns the row inside the layer.
 unsafe fn layout_text_runs(destination: HDC, layer: &TextLayer) -> Vec<PositionedRun> {
-    if layer.wrap {
-        layout_wrapped_runs(destination, layer)
-    } else {
-        layout_single_line_runs(destination, layer)
+    unsafe {
+        if layer.wrap {
+            layout_wrapped_runs(destination, layer)
+        } else {
+            layout_single_line_runs(destination, layer)
+        }
     }
 }
 
 unsafe fn layout_single_line_runs(destination: HDC, layer: &TextLayer) -> Vec<PositionedRun> {
-    let mut measured = Vec::with_capacity(layer.runs.len());
-    let mut total_width = 0;
-    for run in &layer.runs {
-        let text: Vec<u16> = run.text.encode_utf16().collect();
-        let width = measure_text_width(destination, &text);
-        total_width += width;
-        measured.push((run, text, width));
-    }
-    let mut left = match layer.alignment {
-        TextAlignment::Left => layer.left,
-        TextAlignment::Center => layer.left + (layer.width - total_width) / 2,
-        TextAlignment::Right => layer.left + layer.width - total_width,
-    };
-    let mut positioned = Vec::with_capacity(measured.len());
-    for (run, text, width) in measured {
-        if left >= layer.left + layer.width {
-            break;
-        }
-        let right = (left + width).min(layer.left + layer.width);
-        positioned.push(PositionedRun {
-            color: run.color,
-            text,
-            left,
-            top: layer.top,
-            right,
-            bottom: layer.top + layer.height,
-            link: run.link.clone(),
-        });
-        left += width;
-    }
-    positioned
-}
-
-unsafe fn layout_wrapped_runs(destination: HDC, layer: &TextLayer) -> Vec<PositionedRun> {
-    let mut lines: Vec<Vec<MeasuredRun>> = vec![Vec::new()];
-    let mut line_widths = vec![0i32];
-    for run in &layer.runs {
-        for character in run.text.chars() {
-            if character == '\n' {
-                lines.push(Vec::new());
-                line_widths.push(0);
-                continue;
-            }
-            let text: Vec<u16> = character.to_string().encode_utf16().collect();
+    unsafe {
+        let mut measured = Vec::with_capacity(layer.runs.len());
+        let mut total_width = 0;
+        for run in &layer.runs {
+            let text: Vec<u16> = run.text.encode_utf16().collect();
             let width = measure_text_width(destination, &text);
-            let line_index = lines.len() - 1;
-            if line_widths[line_index] + width > layer.width && !lines[line_index].is_empty() {
-                lines.push(Vec::new());
-                line_widths.push(0);
-            }
-            let line_index = lines.len() - 1;
-            line_widths[line_index] += width;
-            lines[line_index].push((run.color, run.link.clone(), text, width));
-        }
-    }
-    let line_height = (layer.font_size * 3 / 2).max(layer.font_size);
-    let total_height = line_height * i32::try_from(lines.len()).unwrap_or(1);
-    let mut top = layer.top + (layer.height - total_height).max(0) / 2;
-    let mut positioned = Vec::new();
-    for (line, line_width) in lines.into_iter().zip(line_widths) {
-        if top >= layer.top + layer.height {
-            break;
+            total_width += width;
+            measured.push((run, text, width));
         }
         let mut left = match layer.alignment {
             TextAlignment::Left => layer.left,
-            TextAlignment::Center => layer.left + (layer.width - line_width) / 2,
-            TextAlignment::Right => layer.left + layer.width - line_width,
+            TextAlignment::Center => layer.left + (layer.width - total_width) / 2,
+            TextAlignment::Right => layer.left + layer.width - total_width,
         };
-        for (color, link, text, width) in line {
+        let mut positioned = Vec::with_capacity(measured.len());
+        for (run, text, width) in measured {
+            if left >= layer.left + layer.width {
+                break;
+            }
+            let right = (left + width).min(layer.left + layer.width);
             positioned.push(PositionedRun {
-                color,
+                color: run.color,
                 text,
                 left,
-                top,
-                right: left + width,
-                bottom: (top + line_height).min(layer.top + layer.height),
-                link,
+                top: layer.top,
+                right,
+                bottom: layer.top + layer.height,
+                link: run.link.clone(),
             });
             left += width;
         }
-        top += line_height;
+        positioned
     }
-    positioned
+}
+
+unsafe fn layout_wrapped_runs(destination: HDC, layer: &TextLayer) -> Vec<PositionedRun> {
+    unsafe {
+        let mut lines: Vec<Vec<MeasuredRun>> = vec![Vec::new()];
+        let mut line_widths = vec![0i32];
+        for run in &layer.runs {
+            for character in run.text.chars() {
+                if character == '\n' {
+                    lines.push(Vec::new());
+                    line_widths.push(0);
+                    continue;
+                }
+                let text: Vec<u16> = character.to_string().encode_utf16().collect();
+                let width = measure_text_width(destination, &text);
+                let line_index = lines.len() - 1;
+                if line_widths[line_index] + width > layer.width && !lines[line_index].is_empty() {
+                    lines.push(Vec::new());
+                    line_widths.push(0);
+                }
+                let line_index = lines.len() - 1;
+                line_widths[line_index] += width;
+                lines[line_index].push((run.color, run.link.clone(), text, width));
+            }
+        }
+        let line_height = (layer.font_size * 3 / 2).max(layer.font_size);
+        let total_height = line_height * i32::try_from(lines.len()).unwrap_or(1);
+        let mut top = layer.top + (layer.height - total_height).max(0) / 2;
+        let mut positioned = Vec::new();
+        for (line, line_width) in lines.into_iter().zip(line_widths) {
+            if top >= layer.top + layer.height {
+                break;
+            }
+            let mut left = match layer.alignment {
+                TextAlignment::Left => layer.left,
+                TextAlignment::Center => layer.left + (layer.width - line_width) / 2,
+                TextAlignment::Right => layer.left + layer.width - line_width,
+            };
+            for (color, link, text, width) in line {
+                positioned.push(PositionedRun {
+                    color,
+                    text,
+                    left,
+                    top,
+                    right: left + width,
+                    bottom: (top + line_height).min(layer.top + layer.height),
+                    link,
+                });
+                left += width;
+            }
+            top += line_height;
+        }
+        positioned
+    }
 }
 
 /// Clickable spans of a text layer, in layer-rectangle coordinates.
@@ -8602,173 +8361,190 @@ unsafe fn layout_wrapped_runs(destination: HDC, layer: &TextLayer) -> Vec<Positi
 /// the same target are merged back into one region. That keeps the highlight
 /// and the hit test aligned with the words the user sees.
 unsafe fn text_layer_hits(layer: &TextLayer) -> Vec<TextHit> {
-    if !layer.runs.iter().any(|run| run.link.is_some()) {
-        return Vec::new();
-    }
-    let dc = GetDC(None);
-    if dc.is_invalid() {
-        return Vec::new();
-    }
-    let font = create_ui_font(layer.font_size, layer.bold);
-    let hits = if font.is_invalid() {
-        Vec::new()
-    } else {
-        let previous = SelectObject(dc, font);
-        let mut hits: Vec<TextHit> = Vec::new();
-        for run in layout_text_runs(dc, layer) {
-            let Some(target) = run.link else {
-                continue;
-            };
-            match hits.last_mut() {
-                // Same target, same line, touching boxes: extend the region.
-                Some(previous)
-                    if previous.right == run.left
-                        && previous.bottom == run.bottom
-                        && matches!(&previous.action, WindowAction::OpenLink(previous_target) if *previous_target == target) =>
-                {
-                    previous.right = run.right;
-                }
-                _ => hits.push(TextHit {
-                    action: WindowAction::OpenLink(target),
-                    left: run.left,
-                    top: run.top,
-                    right: run.right,
-                    bottom: run.bottom,
-                }),
-            }
+    unsafe {
+        if !layer.runs.iter().any(|run| run.link.is_some()) {
+            return Vec::new();
         }
-        let _ = SelectObject(dc, previous);
+        let dc = GetDC(None);
+        if dc.is_invalid() {
+            return Vec::new();
+        }
+        let font = create_ui_font(layer.font_size, layer.bold);
+        let hits = if font.is_invalid() {
+            Vec::new()
+        } else {
+            let previous = SelectObject(dc, font);
+            let mut hits: Vec<TextHit> = Vec::new();
+            for run in layout_text_runs(dc, layer) {
+                let Some(target) = run.link else {
+                    continue;
+                };
+                match hits.last_mut() {
+                    // Same target, same line, touching boxes: extend the region.
+                    Some(previous)
+                        if previous.right == run.left
+                            && previous.bottom == run.bottom
+                            && matches!(&previous.action, WindowAction::OpenLink(previous_target) if *previous_target == target) =>
+                    {
+                        previous.right = run.right;
+                    }
+                    _ => hits.push(TextHit {
+                        action: WindowAction::OpenLink(target),
+                        left: run.left,
+                        top: run.top,
+                        right: run.right,
+                        bottom: run.bottom,
+                    }),
+                }
+            }
+            let _ = SelectObject(dc, previous);
+            hits
+        };
+        if !font.is_invalid() {
+            let _ = DeleteObject(font);
+        }
+        let _ = ReleaseDC(None, dc);
         hits
-    };
-    if !font.is_invalid() {
-        let _ = DeleteObject(font);
     }
-    let _ = ReleaseDC(None, dc);
-    hits
 }
 
 unsafe fn draw_single_line_text(destination: HDC, layer: &TextLayer) {
-    for run in layout_text_runs(destination, layer) {
-        draw_positioned_run(destination, layer, &run);
+    unsafe {
+        for run in layout_text_runs(destination, layer) {
+            draw_positioned_run(destination, layer, &run);
+        }
     }
 }
 
 unsafe fn draw_wrapped_text(destination: HDC, layer: &TextLayer) {
-    for run in layout_text_runs(destination, layer) {
-        draw_positioned_run(destination, layer, &run);
+    unsafe {
+        for run in layout_text_runs(destination, layer) {
+            draw_positioned_run(destination, layer, &run);
+        }
     }
 }
 
 unsafe fn draw_positioned_run(destination: HDC, layer: &TextLayer, run: &PositionedRun) {
-    // Nothing to draw, and nothing that may be handed to Windows: a run with no
-    // characters is what an empty field draws, and the pointer an empty buffer
-    // has is a dangling one, which `DrawTextW` dereferences on its way to laying
-    // text out. That is a crash inside user32, and it is not a rare state: an
-    // empty field is the one every field starts in and the one clearing it
-    // leaves behind. The call is skipped rather than made with nothing.
-    if run.text.is_empty() {
-        return;
+    unsafe {
+        // Nothing to draw, and nothing that may be handed to Windows: a run with no
+        // characters is what an empty field draws, and the pointer an empty buffer
+        // has is a dangling one, which `DrawTextW` dereferences on its way to laying
+        // text out. That is a crash inside user32, and it is not a rare state: an
+        // empty field is the one every field starts in and the one clearing it
+        // leaves behind. The call is skipped rather than made with nothing.
+        if run.text.is_empty() {
+            return;
+        }
+        if run.left >= layer.left + layer.width {
+            return;
+        }
+        let _ = SetTextColor(destination, run.color);
+        let mut text = run.text.clone();
+        let mut bounds = RECT {
+            left: run.left,
+            top: run.top,
+            right: layer.left + layer.width,
+            bottom: run.bottom,
+        };
+        let _ = DrawTextW(
+            destination,
+            &mut text,
+            &mut bounds,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+        );
     }
-    if run.left >= layer.left + layer.width {
-        return;
-    }
-    let _ = SetTextColor(destination, run.color);
-    let mut text = run.text.clone();
-    let mut bounds = RECT {
-        left: run.left,
-        top: run.top,
-        right: layer.left + layer.width,
-        bottom: run.bottom,
-    };
-    let _ = DrawTextW(
-        destination,
-        &mut text,
-        &mut bounds,
-        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
-    );
 }
 
 unsafe fn measure_text_width(destination: HDC, text: &[u16]) -> i32 {
-    let mut size = SIZE::default();
-    if GetTextExtentPoint32W(destination, text, &mut size).as_bool() {
-        size.cx.max(0)
-    } else {
-        0
+    unsafe {
+        let mut size = SIZE::default();
+        if GetTextExtentPoint32W(destination, text, &mut size).as_bool() {
+            size.cx.max(0)
+        } else {
+            0
+        }
     }
 }
 
 unsafe fn draw_layer(destination: HDC, layer: &ImageLayer) {
-    let source = CreateCompatibleDC(destination);
-    if source.is_invalid() {
-        return;
-    }
-    let bitmap_info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: layer.image.width as i32,
-            biHeight: -(layer.image.height as i32),
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB.0,
+    unsafe {
+        let source = CreateCompatibleDC(destination);
+        if source.is_invalid() {
+            return;
+        }
+        let bitmap_info = BITMAPINFO {
+            bmiHeader: BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: layer.image.width as i32,
+                biHeight: -(layer.image.height as i32),
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB.0,
+                ..Default::default()
+            },
             ..Default::default()
-        },
-        ..Default::default()
-    };
-    let mut bits = std::ptr::null_mut();
-    let Ok(bitmap) = CreateDIBSection(
-        destination,
-        &bitmap_info,
-        DIB_RGB_COLORS,
-        &mut bits,
-        None,
-        0,
-    ) else {
+        };
+        let mut bits = std::ptr::null_mut();
+        let Ok(bitmap) = CreateDIBSection(
+            destination,
+            &bitmap_info,
+            DIB_RGB_COLORS,
+            &mut bits,
+            None,
+            0,
+        ) else {
+            let _ = DeleteDC(source);
+            return;
+        };
+        std::ptr::copy_nonoverlapping(
+            layer.image.pixels.as_ptr(),
+            bits.cast(),
+            layer.image.pixels.len(),
+        );
+        let previous = SelectObject(source, bitmap);
+        let (source_x, source_y, source_width, source_height) = match layer.source {
+            Some(region) => (region.left, region.top, region.width, region.height),
+            None => (0, 0, layer.image.width as i32, layer.image.height as i32),
+        };
+        let _ = GdiAlphaBlend(
+            destination,
+            layer.left,
+            layer.top,
+            layer.width,
+            layer.height,
+            source,
+            source_x,
+            source_y,
+            source_width,
+            source_height,
+            BLENDFUNCTION {
+                BlendOp: AC_SRC_OVER as u8,
+                BlendFlags: 0,
+                SourceConstantAlpha: layer.alpha,
+                AlphaFormat: AC_SRC_ALPHA as u8,
+            },
+        );
+        let _ = SelectObject(source, previous);
+        let _ = DeleteObject(bitmap);
         let _ = DeleteDC(source);
-        return;
-    };
-    std::ptr::copy_nonoverlapping(
-        layer.image.pixels.as_ptr(),
-        bits.cast(),
-        layer.image.pixels.len(),
-    );
-    let previous = SelectObject(source, bitmap);
-    let (source_x, source_y, source_width, source_height) = match layer.source {
-        Some(region) => (region.left, region.top, region.width, region.height),
-        None => (0, 0, layer.image.width as i32, layer.image.height as i32),
-    };
-    let _ = GdiAlphaBlend(
-        destination,
-        layer.left,
-        layer.top,
-        layer.width,
-        layer.height,
-        source,
-        source_x,
-        source_y,
-        source_width,
-        source_height,
-        BLENDFUNCTION {
-            BlendOp: AC_SRC_OVER as u8,
-            BlendFlags: 0,
-            SourceConstantAlpha: layer.alpha,
-            AlphaFormat: AC_SRC_ALPHA as u8,
-        },
-    );
-    let _ = SelectObject(source, previous);
-    let _ = DeleteObject(bitmap);
-    let _ = DeleteDC(source);
+    }
 }
 
 #[cfg(all(test, feature = "builder"))]
 mod tests {
     use super::builder::{
-        installer_version_info, locale_scale_warnings, pack_project, pack_project_with_progress,
-        read_project_config, uninstaller_bundle_contents, uninstaller_version_info, BundleContents,
+        BundleContents, installer_version_info, locale_scale_warnings, pack_project,
+        pack_project_with_progress, read_project_config, uninstaller_bundle_contents,
+        uninstaller_version_info,
     };
     use super::{
-        anchored_left, anchored_top, button_enabled, button_image, byte_index, caret_layer,
-        centered_bounds, clamped_bounds, cleanup_after_uninstall, composition_points,
-        container_intrinsic_size, contrast, control_name, cross_alignment,
+        BUNDLE_MAGIC, BUNDLE_VERSION, BundleIndex, COLORREF, DialogKind, DialogState, DpiContext,
+        DpiSettings, FOOTER_MAGIC, FieldState, FlowAxis, FlowItem, FocusRegion, ImageLayer, Insets,
+        InteractionState, LayerRect, LayoutContext, LayoutOutput, LiveRegionKind, MoveTrouble,
+        POINT, PayloadFormat, RuntimeMode, RuntimeUi, TextAlignment, TextHit, TextInputRegion,
+        TextSnapshot, WindowAction, anchored_left, anchored_top, button_enabled, button_image,
+        byte_index, caret_layer, centered_bounds, clamped_bounds, cleanup_after_uninstall,
+        composition_points, container_intrinsic_size, contrast, control_name, cross_alignment,
         cross_alignment_for_item, disk_free_bytes, disk_root, field_state, flow_axis,
         flow_item_for_node, flow_widths, format_size_bytes, forward_page, initial_interaction,
         insets_for_node, inspect_project, load_layout, main_alignment, mask_matches,
@@ -8779,11 +8555,7 @@ mod tests {
         resolve_asset_path, resolve_link_target, resolve_value_source, resolved_text_for_node,
         restore_snapshot, runtime_layout_path_at, runtime_page_count, runtime_page_index_for_role,
         scale_value, selection_layers, size_attribute, validate_output_filename, word_end_after,
-        word_range, word_start_before, wrap_lines, wraps, BundleIndex, DialogKind, DialogState,
-        DpiContext, DpiSettings, FieldState, FlowAxis, FlowItem, FocusRegion, ImageLayer, Insets,
-        InteractionState, LayerRect, LayoutContext, LayoutOutput, LiveRegionKind, MoveTrouble,
-        PayloadFormat, RuntimeMode, RuntimeUi, TextAlignment, TextHit, TextInputRegion,
-        TextSnapshot, WindowAction, BUNDLE_MAGIC, BUNDLE_VERSION, COLORREF, FOOTER_MAGIC, POINT,
+        word_range, word_start_before, wrap_lines, wraps,
     };
     use anyhow::Context;
     use std::collections::HashMap;
@@ -9292,18 +9064,26 @@ mod tests {
         let files = parse_bundle(&bundle)?;
 
         assert!(files.contains_key("runtime/uninst-stub-native.exe"));
-        assert!(messages
-            .iter()
-            .any(|message| message.contains("Collected assets/: 1 files")));
-        assert!(messages
-            .iter()
-            .any(|message| message.contains("no intermediate skins.zip")));
-        assert!(messages
-            .iter()
-            .any(|message| message.contains("Added payload payload/app.7z")));
-        assert!(messages
-            .iter()
-            .any(|message| message.contains("Embedded runtime/uninst-stub-native.exe")));
+        assert!(
+            messages
+                .iter()
+                .any(|message| message.contains("Collected assets/: 1 files"))
+        );
+        assert!(
+            messages
+                .iter()
+                .any(|message| message.contains("no intermediate skins.zip"))
+        );
+        assert!(
+            messages
+                .iter()
+                .any(|message| message.contains("Added payload payload/app.7z"))
+        );
+        assert!(
+            messages
+                .iter()
+                .any(|message| message.contains("Embedded runtime/uninst-stub-native.exe"))
+        );
         Ok(())
     }
 
@@ -9603,10 +9383,12 @@ mod tests {
         // can use the ordinary coordinate system.
         let expected_left = (720 - 400) / 2;
         let expected_top = (450 - 230) / 2;
-        assert!(dialog
-            .actions
-            .iter()
-            .any(|region| region.left >= expected_left && region.top >= expected_top));
+        assert!(
+            dialog
+                .actions
+                .iter()
+                .any(|region| region.left >= expected_left && region.top >= expected_top)
+        );
         for region in &dialog.actions {
             assert!(region.left >= expected_left && region.right <= 720 - expected_left);
             assert!(region.top >= expected_top && region.bottom <= 450 - expected_top);
@@ -9685,14 +9467,18 @@ mod tests {
             None,
         )?;
         let dialog = ui.dialog.expect("the layout reported a dialog");
-        assert!(dialog
-            .actions
-            .iter()
-            .any(|region| matches!(region.action, WindowAction::DialogOk)));
-        assert!(dialog
-            .actions
-            .iter()
-            .any(|region| matches!(region.action, WindowAction::DialogCancel)));
+        assert!(
+            dialog
+                .actions
+                .iter()
+                .any(|region| matches!(region.action, WindowAction::DialogOk))
+        );
+        assert!(
+            dialog
+                .actions
+                .iter()
+                .any(|region| matches!(region.action, WindowAction::DialogCancel))
+        );
         Ok(())
     }
 
@@ -9715,14 +9501,18 @@ mod tests {
             None,
         )?;
         let dialog = ui.dialog.expect("the layout reported a dialog");
-        assert!(!dialog
-            .actions
-            .iter()
-            .any(|region| matches!(region.action, WindowAction::DialogCancel)));
-        assert!(dialog
-            .actions
-            .iter()
-            .any(|region| matches!(region.action, WindowAction::DialogOk)));
+        assert!(
+            !dialog
+                .actions
+                .iter()
+                .any(|region| matches!(region.action, WindowAction::DialogCancel))
+        );
+        assert!(
+            dialog
+                .actions
+                .iter()
+                .any(|region| matches!(region.action, WindowAction::DialogOk))
+        );
 
         // The close question draws it again.
         let ui = load_layout(
@@ -9738,10 +9528,12 @@ mod tests {
             None,
         )?;
         let dialog = ui.dialog.expect("the layout reported a dialog");
-        assert!(dialog
-            .actions
-            .iter()
-            .any(|region| matches!(region.action, WindowAction::DialogCancel)));
+        assert!(
+            dialog
+                .actions
+                .iter()
+                .any(|region| matches!(region.action, WindowAction::DialogCancel))
+        );
         Ok(())
     }
 
@@ -10602,10 +10394,11 @@ mod tests {
                 checked: false
             } if id == "chkAgree"
         )));
-        assert!(!ui
-            .actions
-            .iter()
-            .any(|region| matches!(region.action, WindowAction::Install)));
+        assert!(
+            !ui.actions
+                .iter()
+                .any(|region| matches!(region.action, WindowAction::Install))
+        );
 
         let open_menu = load_layout(
             &files,
@@ -10672,10 +10465,12 @@ mod tests {
                 checked: true
             } if id == "chkAgree"
         )));
-        assert!(expanded
-            .actions
-            .iter()
-            .any(|region| matches!(region.action, WindowAction::Install)));
+        assert!(
+            expanded
+                .actions
+                .iter()
+                .any(|region| matches!(region.action, WindowAction::Install))
+        );
         assert!(expanded.actions.iter().any(|region| matches!(
             region.action,
             WindowAction::SetPanelVisibility {
@@ -10688,9 +10483,11 @@ mod tests {
         assert!(!expanded_text.iter().any(|text| text.starts_with("版本号")));
         assert!(expanded_text.iter().any(|text| text == "开始安装"));
         assert!(expanded_text.iter().any(|text| text == "收起"));
-        assert!(expanded_text
-            .iter()
-            .any(|text| text == "C:\\Program Files\\TapTapTest"));
+        assert!(
+            expanded_text
+                .iter()
+                .any(|text| text == "C:\\Program Files\\TapTapTest")
+        );
         assert!(expanded_text.iter().any(|text| text == "所需空间：200 MB"));
         assert!(
             expanded_text
@@ -11970,14 +11767,16 @@ mod tests {
         );
         // A value the project accepts draws nothing, so there is nothing for a
         // client to be told about either.
-        assert!(described(HashMap::from([(
-            "dir".to_string(),
-            FieldState {
-                valid: true,
-                message: None,
-            },
-        )]))?
-        .is_empty());
+        assert!(
+            described(HashMap::from([(
+                "dir".to_string(),
+                FieldState {
+                    valid: true,
+                    message: None,
+                },
+            )]))?
+            .is_empty()
+        );
         Ok(())
     }
     #[test]
@@ -12845,10 +12644,12 @@ mod tests {
             "a click reached a waiting button"
         );
         assert!(clickable(&empty, 80, 40));
-        assert!(!empty
-            .hover_regions
-            .iter()
-            .any(|region| region.left == 0 && region.top == 40));
+        assert!(
+            !empty
+                .hover_regions
+                .iter()
+                .any(|region| region.left == 0 && region.top == 40)
+        );
 
         // A path the project accepts hands the button back.
         let filled = drawn_at_96(&files, &holding("C:\\Program Files\\Demo"))?;
@@ -14118,43 +13919,53 @@ mod tests {
             &one_page_project(&layout("false"), "{}"),
             &InteractionState::default(),
         )?;
-        assert!(!ui
-            .actions
-            .iter()
-            .any(|region| matches!(region.action, WindowAction::Install)));
-        assert!(ui
-            .actions
-            .iter()
-            .any(|region| matches!(region.action, WindowAction::Close)));
-        assert!(!ui
-            .texts
-            .iter()
-            .map(visible_text)
-            .any(|text| text == "caption"));
+        assert!(
+            !ui.actions
+                .iter()
+                .any(|region| matches!(region.action, WindowAction::Install))
+        );
+        assert!(
+            ui.actions
+                .iter()
+                .any(|region| matches!(region.action, WindowAction::Close))
+        );
+        assert!(
+            !ui.texts
+                .iter()
+                .map(visible_text)
+                .any(|text| text == "caption")
+        );
         // The panel's own fill is not painted either.
-        assert!(!ui
-            .layers
-            .iter()
-            .any(|layer| (layer.width, layer.height) == (200, 100)));
+        assert!(
+            !ui.layers
+                .iter()
+                .any(|layer| (layer.width, layer.height) == (200, 100))
+        );
 
         // The same layout with the attribute turned on draws the branch again.
         let shown = drawn_at_96(
             &one_page_project(&layout("true"), "{}"),
             &InteractionState::default(),
         )?;
-        assert!(shown
-            .actions
-            .iter()
-            .any(|region| matches!(region.action, WindowAction::Install)));
-        assert!(shown
-            .layers
-            .iter()
-            .any(|layer| (layer.width, layer.height) == (200, 100)));
-        assert!(shown
-            .texts
-            .iter()
-            .map(visible_text)
-            .any(|text| text == "caption"));
+        assert!(
+            shown
+                .actions
+                .iter()
+                .any(|region| matches!(region.action, WindowAction::Install))
+        );
+        assert!(
+            shown
+                .layers
+                .iter()
+                .any(|layer| (layer.width, layer.height) == (200, 100))
+        );
+        assert!(
+            shown
+                .texts
+                .iter()
+                .map(visible_text)
+                .any(|text| text == "caption")
+        );
         Ok(())
     }
 
@@ -14183,10 +13994,12 @@ mod tests {
             region.action,
             WindowAction::SetPanelVisibility { visible: false, .. }
         )));
-        assert!(!collapsed
-            .layers
-            .iter()
-            .any(|layer| (layer.width, layer.height) == (400, 80)));
+        assert!(
+            !collapsed
+                .layers
+                .iter()
+                .any(|layer| (layer.width, layer.height) == (400, 80))
+        );
 
         let mut interaction = InteractionState::default();
         interaction
@@ -14201,10 +14014,12 @@ mod tests {
             region.action,
             WindowAction::SetPanelVisibility { visible: true, .. }
         )));
-        assert!(expanded
-            .layers
-            .iter()
-            .any(|layer| (layer.width, layer.height) == (400, 80)));
+        assert!(
+            expanded
+                .layers
+                .iter()
+                .any(|layer| (layer.width, layer.height) == (400, 80))
+        );
         Ok(())
     }
 
@@ -14408,10 +14223,11 @@ mod tests {
             WindowAction::PickDirectory { ref id } if id == "editDir"
         )));
         // The artwork is still drawn where the layout put it.
-        assert!(ui
-            .layers
-            .iter()
-            .any(|layer| (layer.width, layer.height) == (20, 20)));
+        assert!(
+            ui.layers
+                .iter()
+                .any(|layer| (layer.width, layer.height) == (20, 20))
+        );
 
         // A button that is in a flow container is clickable through the action it
         // declares; a select answers with the language menu, which is not an

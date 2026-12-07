@@ -44,7 +44,7 @@
 | 升级、回滚与更新包 | 重跑就是原地升级，某一步失败会回滚；`--delta-from` 只发字节变了的文件 |
 | 卸载 | 只收回自己写下的东西，用户数据默认保留 |
 | 管理员权限 | 只在工程要求时才向 Windows 申请 |
-| 脚本与插件 | 安装与卸载步骤用 Rhai 写，插件则是照 [`include/nano_plugin.h`](site/src/content/zh-CN/guides/plugins.mdx) 编的 DLL |
+| 脚本与插件 | 安装与卸载步骤用 Rhai 写，插件则是照 [`include/nano_plugin.h`](include/nano_plugin.h) 编的 DLL（见[插件指南](site/src/content/zh-CN/guides/plugins.mdx)） |
 | 读屏可用 | 页面、焦点、输入的文字和实时进度都会播报，既走 MSAA，也走 `IDispatch` |
 | 界面或命令行 | 要界面就用 Windows 10+ 的可视化构建器，要 CI 就用同一套引擎 |
 | 还能出 MSI | `--msi` 把安装包封成 MSI，给走 Windows Installer 分发的环境用 |

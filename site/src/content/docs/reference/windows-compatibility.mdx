@@ -30,7 +30,8 @@ yourself, see [Running the acceptance](#running-the-acceptance).
   installing, changing, stopping and deleting one all go through this interface. Every Windows this
   project supports shipped it long before Windows 7.
 - IMM32, for the IME composition and candidate windows of a text field. Windows 7 ships it.
-- WinHTTP, to download a dependency a project asks for. Over https it turns on TLS 1.1/1.2.
+- WinHTTP, to download a dependency a project asks for. Over https it prefers TLS 1.2/1.3 (falling
+  back to TLS 1.2 on Windows 7) and disallows HTTPS-to-HTTP downgrade redirects.
 
 <Aside type="caution" title="TLS 1.2 needs a system update on Windows 7 SP1">
 TLS 1.2 also needs the system's own schannel on Windows 7 SP1, which means update KB3140245 or later.

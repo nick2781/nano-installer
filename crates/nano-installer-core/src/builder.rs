@@ -5,7 +5,7 @@
 //! `builder` feature so archive writers (`zip`), MSI creation, and PE resource
 //! injection stay out of runtime dependency graphs.
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result, bail};
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
@@ -13,10 +13,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::{
-    config,
+    BUNDLE_MAGIC, BUNDLE_VERSION, DEFAULT_DIALOG_LAYOUT, FOOTER_MAGIC, config,
     delta::{self, UpdateSummary},
-    icon, manifest, msi, net, plugin, shell, validate_output_filename, version, BUNDLE_MAGIC,
-    BUNDLE_VERSION, DEFAULT_DIALOG_LAYOUT, FOOTER_MAGIC,
+    icon, manifest, msi, net, plugin, shell, validate_output_filename, version,
 };
 
 static TEMP_EXE_ID: AtomicU64 = AtomicU64::new(0);
@@ -963,15 +962,15 @@ pub(crate) fn validate_project_paths(
     if !locale_path.is_file() {
         bail!("missing default locale: {}", locale_path.display());
     }
-    if let Some(icon) = installer_icon {
-        if !icon.is_file() {
-            bail!("missing installer icon: {}", icon.display());
-        }
+    if let Some(icon) = installer_icon
+        && !icon.is_file()
+    {
+        bail!("missing installer icon: {}", icon.display());
     }
-    if let Some(icon) = uninstaller_icon_path(project, config) {
-        if !icon.is_file() {
-            bail!("missing uninstaller icon: {}", icon.display());
-        }
+    if let Some(icon) = uninstaller_icon_path(project, config)
+        && !icon.is_file()
+    {
+        bail!("missing uninstaller icon: {}", icon.display());
     }
     let version = config["project"]["file_version"]
         .as_str()
@@ -1180,11 +1179,11 @@ pub(crate) fn find_native_stub(name: &str, override_directory: Option<&Path>) ->
         candidates.push(directory.join(name));
         candidates.push(directory.join("stubs").join(name));
     }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(directory) = exe.parent() {
-            candidates.push(directory.join(name));
-            candidates.push(directory.join("stubs").join(name));
-        }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(directory) = exe.parent()
+    {
+        candidates.push(directory.join(name));
+        candidates.push(directory.join("stubs").join(name));
     }
     candidates.push(PathBuf::from("target/release/stubs").join(name));
     candidates.push(PathBuf::from("../../target/release/stubs").join(name));

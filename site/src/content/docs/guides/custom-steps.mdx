@@ -224,7 +224,8 @@ whether to install, while the project says what the dependency is and how it is 
 remove a dependency and does not install anything for another one.
 
 A download goes through the machine's own HTTP stack, so its proxy, certificate store and TLS settings
-are the ones a browser on that machine uses, and `https` is offered TLS 1.2. What arrives is compared
+are the ones a browser on that machine uses; `https` prefers TLS 1.2/1.3 (falling back to TLS 1.2 on
+Windows 7) and disallows HTTPS-to-HTTP downgrade redirects. What arrives is compared
 with `sha256` before anything else happens: a file that does not match is deleted and the call answers
 `false`, so no half of it is left for the next step. Neither download reports progress, so a script
 that wants the progress bar to say something calls `set_progress()` around it.

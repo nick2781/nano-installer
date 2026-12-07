@@ -11,8 +11,8 @@ use windows::Win32::System::Registry::{
     REG_BINARY, REG_DWORD, REG_EXPAND_SZ, REG_MULTI_SZ, REG_NONE, REG_QWORD, REG_SZ, REG_VALUE_TYPE,
 };
 
-use super::context::{log, ScriptContext};
-use crate::install::{parse_registry_key, utf16_text, RegistryKey};
+use super::context::{ScriptContext, log};
+use crate::install::{RegistryKey, parse_registry_key, utf16_text};
 
 /// Splits `HKCU\Software\...` into the key a primitive reads and writes.
 pub(super) fn split(key: &str) -> Option<RegistryKey> {
@@ -380,7 +380,9 @@ pub(super) fn register_queries(engine: &mut Engine) {
 /// The strings of a `REG_MULTI_SZ` payload, which ends at the first empty one.
 fn utf16_strings(bytes: &[u8]) -> Vec<String> {
     let units = bytes
-        .chunks_exact(2)
+        .as_chunks::<2>()
+        .0
+        .iter()
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect::<Vec<_>>();
     units
