@@ -225,8 +225,19 @@ export default defineConfig({
       // (heading hierarchy, code-block language, style, etc.) when you're
       // ready to enforce them — see `nimbus-docs lint --help`.
       rules: {
+        "nimbus/bare-url": "error",
+        "nimbus/code-block-lang": "error",
+        "nimbus/code-block-prompt-prefix": "error",
+        "nimbus/description-required": "error",
+        "nimbus/duplicate-heading-text": "error",
+        "nimbus/emphasis-style": "error",
         "nimbus/frontmatter-shape": "error",
+        "nimbus/heading-hierarchy": "error",
+        "nimbus/heading-punctuation": "error",
         "nimbus/internal-link": "error",
+        "nimbus/list-marker-style": "error",
+        "nimbus/redirected-link": "error",
+        "nimbus/single-h1": "error",
       },
       // Wrap wide tables so they scroll instead of overflowing the page
       // (styled by `.nb-table-scroll` in src/styles/prose.css).

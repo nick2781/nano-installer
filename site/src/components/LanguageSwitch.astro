@@ -18,8 +18,7 @@
  * the 404 page render `Header` bare — or when the collection is not one of the
  * two trees, so it can never emit a link to a page that isn't served.
  */
-import { entryRouteKey, stripBase, withBase } from "@cloudflare/nimbus-docs/runtime";
-import { MOUNT_PREFIX, localeFor } from "@/lib/languages";
+import { languageAlternates } from "@/lib/languages";
 import Icon from "@cloudflare/nimbus-docs/components/Icon.astro";
 
 interface Props {
@@ -31,32 +30,13 @@ interface Props {
 
 const { collection, entryId } = Astro.props;
 
-// Which tree this page is in, and which one its twin lives in. A collection in
-// neither tree (a versioned one, say) has no counterpart here: no switch.
-const current =
-  collection !== undefined && collection in MOUNT_PREFIX ? collection : undefined;
-
-// The page's route inside its own tree, without either mount prefix.
-const ownPrefix = current ? MOUNT_PREFIX[current] : "";
-const served = stripBase(Astro.url.pathname, import.meta.env.BASE_URL).replace(/\/+$/, "");
-const insideTree = entryId
-  ? entryRouteKey(entryId)
-  : ownPrefix && (served === ownPrefix || served.startsWith(`${ownPrefix}/`))
-    ? served.slice(ownPrefix.length).replace(/^\/+/, "")
-    : served.replace(/^\/+/, "");
-
-const languages = [
-  { collection: "zh-CN", label: "中文" },
-  { collection: "docs", label: "English" },
-].map((language) => {
-  const prefix = MOUNT_PREFIX[language.collection];
-  const route = insideTree === "" ? `${prefix}/` : `${prefix}/${insideTree}/`;
-  return {
-    ...language,
-    href: withBase(route, import.meta.env.BASE_URL),
-    lang: localeFor(language.collection, "en"),
-  };
-});
+const languages = languageAlternates(
+  collection,
+  entryId,
+  Astro.url.pathname,
+  import.meta.env.BASE_URL,
+);
+const current = languages.length > 0 ? collection : undefined;
 const ariaLabel = current === "zh-CN" ? "选择语言" : "Select language";
 ---
 

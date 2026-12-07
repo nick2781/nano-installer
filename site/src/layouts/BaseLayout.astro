@@ -11,11 +11,11 @@ import {
   withBase,
 } from "@cloudflare/nimbus-docs/runtime";
 import AgentDirective from "@/components/AgentDirective.astro";
-import { localeFor } from "@/lib/languages";
+import { languageAlternates, localeFor } from "@/lib/languages";
 import { SearchDialog } from "@/components/ui/search";
 import NimbusHead from "@cloudflare/nimbus-docs/components/NimbusHead.astro";
 import WebMCP from "@/components/WebMCP.astro";
-import type { BasePageProps } from "@cloudflare/nimbus-docs/types";
+import type { BasePageProps, HeadElement } from "@cloudflare/nimbus-docs/types";
 
 type Props = BasePageProps;
 
@@ -63,6 +63,47 @@ const resolvedMarkdownUrl =
   basedMarkdownUrl && Astro.site
     ? new URL(basedMarkdownUrl, Astro.site).href
     : basedMarkdownUrl;
+
+// Emit standard bilingual hreflang alternates and Open Graph locale metadata
+// so search engines and social previews recognize the English / Chinese pair.
+const alternates = languageAlternates(collection, entryId, Astro.url.pathname, baseUrl);
+const defaultAlternate = alternates.find((item) => item.collection === "docs");
+const localeHead: HeadElement[] = [];
+if (lang === "zh-CN") {
+  localeHead.push({ tag: "meta", attrs: { property: "og:locale", content: "zh_CN" } });
+}
+if (alternates.length > 0) {
+  localeHead.push({
+    tag: "meta",
+    attrs: {
+      property: "og:locale:alternate",
+      content: lang === "zh-CN" ? "en_US" : "zh_CN",
+    },
+  });
+  for (const item of alternates) {
+    localeHead.push({
+      tag: "link",
+      attrs: {
+        rel: "alternate",
+        hreflang: item.lang,
+        href: Astro.site ? new URL(item.href, Astro.site).href : item.href,
+      },
+    });
+  }
+  if (defaultAlternate) {
+    localeHead.push({
+      tag: "link",
+      attrs: {
+        rel: "alternate",
+        hreflang: "x-default",
+        href: Astro.site
+          ? new URL(defaultAlternate.href, Astro.site).href
+          : defaultAlternate.href,
+      },
+    });
+  }
+}
+const combinedHead = [...localeHead, ...pageHead];
 ---
 
 <!doctype html>
@@ -70,6 +111,9 @@ const resolvedMarkdownUrl =
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141616" media="(prefers-color-scheme: dark)" />
     <WebMCP />
 
     <script is:inline>
@@ -119,7 +163,7 @@ const resolvedMarkdownUrl =
       markdownUrl={markdownUrl}
       socialImage={socialImage}
       lastUpdated={lastUpdated}
-      head={pageHead}
+      head={combinedHead}
       collection={collection}
       entryId={entryId}
       apiVersion={apiVersion}

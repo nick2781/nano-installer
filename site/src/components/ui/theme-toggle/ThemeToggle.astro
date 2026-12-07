@@ -15,9 +15,10 @@ const { class: className, ...attrs } = Astro.props;
 ---
 
 <button
+  type="button"
   data-nb-theme-toggle
   class={cn(
-    "group flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors",
+    "group flex items-center justify-center w-8 h-8 rounded-md text-muted-foreground hover:text-foreground hover:bg-accent transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2",
     className,
   )}
   {...attrs}
