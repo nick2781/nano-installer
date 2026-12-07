@@ -86,9 +86,9 @@ small fix.
 
 ## What a change has to respect
 
-- **The release baseline.** Every published executable targets `x86_64-win7-windows-msvc`, with
-  Windows 7 SP1 x64 as the minimum, so a new system call has to pass
-  `scripts/audit_win7_imports.ps1`. There is no second artifact for newer Windows.
+- **The release baseline.** Every published executable targets `x86_64-pc-windows-msvc` on stable
+  Rust, with Windows 10 (build 1803+) x64 as the minimum supported version. There is no 32-bit or
+  ANSI artifact.
 - **The crate boundaries.** LZMA stays out of the ZIP stub and the uninstaller, and ZIP stays out of
   the LZMA stub and the uninstaller, while archive dependencies stay out of the uninstaller.
   `eframe`, `egui`, `winit` and the graphics backends live in `nano-installer-gui` and nowhere else.

@@ -14,8 +14,8 @@ permissions:
   actions: read
 
 jobs:
-  native-win7-release:
-    name: Native Win7+ Release
+  native-win10-release:
+    name: Native Win10+ Release
     # Named rather than `-latest`. This job builds the executables a release
     # publishes, so the machine behind them has to change by a commit that can be
     # read and tested rather than by GitHub's schedule: `-latest` moves from one
@@ -36,8 +36,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: nightly-2026-02-25
-          components: rust-src
+          toolchain: stable
 
       # A maintained fork of ilammy/msvc-dev-cmd, which is still on the
       # deprecated Node 20 runtime and has had no release since 2024. This one
@@ -86,7 +85,7 @@ jobs:
       # holds the step open for as long as the job lasts, with no log and no
       # timeout that reaches it. The deadline is longer than a cold release build
       # needs, so a build that hangs fails the step with the last of its output.
-      - name: Build and audit Win7+ artifacts
+      - name: Build and audit Win10+ artifacts
         shell: powershell
         run: |
           . .\scripts\step_job.ps1

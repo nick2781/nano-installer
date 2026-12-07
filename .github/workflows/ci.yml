@@ -112,8 +112,8 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: nightly-2026-02-25
-          components: rust-src,rustfmt,clippy
+          toolchain: stable
+          components: rustfmt,clippy
 
       # A maintained fork of ilammy/msvc-dev-cmd, which is still on the
       # deprecated Node 20 runtime and has had no release since 2024. This one
@@ -134,7 +134,7 @@ jobs:
           # tree nobody has interrupted. It is bumped again whenever the suite
           # changes how it builds: the run after a bump is the cold one, and a
           # cold run is the case the suite has to survive.
-          key: ci-v3
+          key: ci-v4
 
       # Runs first and on its own so a script that would be decoded with the
       # ANSI code page fails clearly instead of surfacing as corrupted text in
@@ -328,7 +328,7 @@ jobs:
       # step open for as long as the job lasts. Its deadline is longer than a warm
       # build needs, so a build that hangs fails the step with the last of its
       # output rather than hanging for as long as the agent is willing to wait.
-      - name: Build Win7+ toolchain
+      - name: Build Win10+ toolchain
         shell: powershell
         run: |
           . .\scripts\step_job.ps1
@@ -372,7 +372,7 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: nightly-2026-02-25
+          toolchain: stable
 
       - name: Configure MSVC tools
         uses: TheMrMilchmann/setup-msvc-dev@v4
@@ -389,7 +389,7 @@ jobs:
           # tree nobody has interrupted. It is bumped again whenever the suite
           # changes how it builds: the run after a bump is the cold one, and a
           # cold run is the case the suite has to survive.
-          key: ci-v3
+          key: ci-v4
 
       # The suite writes its own project, builds a setup, runs it, and then runs
       # the uninstaller it deployed. It installs below the temporary directory

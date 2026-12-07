@@ -27,7 +27,7 @@
 - Setup screenshots: `.\scripts\capture_setup_snapshots.ps1`
 - Release smoke test: `.\scripts\smoke_release.ps1 -Tag v<tag>` (checks a published release; `-SkipUi` on a machine with no desktop)
 
-All published executables target `x86_64-win7-windows-msvc`. Do not introduce a Win32, ANSI, or separate Windows 10 artifact.
+All published executables target `x86_64-pc-windows-msvc` (Windows 10 build 1803+ x64) on stable Rust. Do not introduce a 32-bit, ANSI, or Windows 7-only artifact.
 
 ## Change Boundaries
 
@@ -59,7 +59,7 @@ None of this is bypassable; the rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md
 
 ## Verification
 
-- Run the Win7 PE import audit for the builder, every stub, and each generated setup.
+- Run the application manifest and embedded uninstaller audits for generated setups.
 - Test archive extraction with real ZIP and 7z files after changing a backend.
 - Treat generated setup size and per-stub size as release metrics; update documentation when they materially change.
 - Capture the example setup's first page with `.\scripts\capture_setup_snapshots.ps1`, which checks it against the project's own layout. It needs a desktop session, and reading the PNGs with a model needs one running locally.

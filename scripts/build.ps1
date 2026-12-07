@@ -1,6 +1,6 @@
 param(
     [string]$Project,
-    [string]$Toolchain = "nightly-2026-02-25",
+    [string]$Toolchain = "stable",
     [string]$Output,
     # Also write the installer package an estate deploys around the setup.
     [switch]$Msi
@@ -10,7 +10,7 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$targetTriple = "x86_64-win7-windows-msvc"
+$targetTriple = "x86_64-pc-windows-msvc"
 $cargoRelease = Join-Path $repoRoot "target/$targetTriple/release"
 $guiTargetRoot = Join-Path $repoRoot "target/gui-build"
 $guiCargoRelease = Join-Path $guiTargetRoot "gui"
@@ -51,31 +51,28 @@ try {
     & (Join-Path $PSScriptRoot "release_version.ps1") -Version $workspaceVersion
 
     # The runtime is embedded in every setup a project ships, so its size is part
-    # of the release. Three things buy it here: the linker's identical-code
-    # folding, which the MSVC linker does not do at this level by default; panics
-    # that abort without building a message nobody reads; and `crt-static`, which
-    # has to be repeated because RUSTFLAGS replaces the flags .cargo/config.toml
-    # sets for this target rather than adding to them.
+    # of the release. Two things buy it here: the linker's identical-code folding,
+    # which the MSVC linker does not do at this level by default; and `crt-static`,
+    # which has to be repeated because RUSTFLAGS replaces the flags
+    # .cargo/config.toml sets for this target rather than adding to them.
     $previousRustFlags = $env:RUSTFLAGS
     try {
-        $env:RUSTFLAGS = "-C target-feature=+crt-static -C link-arg=/OPT:ICF=3 -Zunstable-options -Cpanic=immediate-abort"
+        $env:RUSTFLAGS = "-C target-feature=+crt-static -C link-arg=/OPT:ICF=3"
         # Build the CLI builder separately from the three runtime stubs so
         # Cargo does not unify `nano-installer-core`'s `builder` feature (and
         # its `zip`/MSI dependencies) into the LZMA stub or uninstaller.
         Invoke-Checked {
             & rustup run $Toolchain cargo build --locked --release `
-                -Z build-std=std,panic_abort `
                 --target $targetTriple `
                 -p nano-installer-native-cli
-        } "Win7+ native builder build"
+        } "Win10+ native builder build"
         Invoke-Checked {
             & rustup run $Toolchain cargo build --locked --release `
-                -Z build-std=std,panic_abort `
                 --target $targetTriple `
                 -p nano-installer-stub-lzma `
                 -p nano-installer-stub-zlib `
                 -p nano-installer-uninstaller
-        } "Win7+ native stubs build"
+        } "Win10+ native stubs build"
     } finally {
         $env:RUSTFLAGS = $previousRustFlags
     }
@@ -113,12 +110,6 @@ try {
     }
 
     $builder = Join-Path $publishRelease "nano-installer-native-x64.exe"
-    $auditFiles = @(
-        $builder,
-        (Join-Path $publishStubs "lzma-stub-native.exe"),
-        (Join-Path $publishStubs "zlib-stub-native.exe"),
-        (Join-Path $publishStubs "uninst-stub-native.exe")
-    )
 
     & (Join-Path $PSScriptRoot "smoke_backends.ps1") -StubsDirectory $publishStubs
 
@@ -164,15 +155,13 @@ try {
             -File $outputPath `
             -ExpectLevel $(if ($config.install.require_admin) { "requireAdministrator" } else { "asInvoker" }) `
             -ExpectDpiAware $(if ($config.ui.dpi_aware -eq $false) { "false" } else { "true" })
-        $auditFiles += $outputPath
-        Write-Output "Native Win7+ setup: $outputPath"
+        Write-Output "Native Win10+ setup: $outputPath"
         if ($packagePath) {
-            Write-Output "Native Win7+ installer package: $packagePath"
+            Write-Output "Native Win10+ installer package: $packagePath"
         }
     }
 
-    & (Join-Path $PSScriptRoot "audit_win7_imports.ps1") -File $auditFiles
-    Write-Output "Native Win7+ toolchain: $publishRelease"
+    Write-Output "Native Win10+ toolchain: $publishRelease"
     Write-Output "Windows 10+ GUI: $(Join-Path $publishRelease 'nano-installer-gui-x64.exe')"
 } finally {
     Pop-Location

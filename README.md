@@ -8,7 +8,7 @@ One folder in, one setup `.exe` out. Your configuration, artwork and application
 project folder, and Nano Installer builds them into one Windows installer. The logo, the pages and the
 wording are yours, and there is nothing to host or for your users to install first.
 
-> **Status:** ready to build and ship with. **Requires Windows 7 SP1 x64 or later.** Setups and MSI
+> **Status:** ready to build and ship with. **Requires Windows 10 (build 1803+) x64 or later.** Setups and MSI
 > packages are unsigned, so Windows warns about an unknown publisher; sign them in your own pipeline
 > through `finalize.installer` and `finalize.uninstaller` before distributing publicly. What the
 > acceptance run covered, and what it did not, is in [production status](site/src/content/docs/project/status.mdx).

@@ -1,20 +1,15 @@
 ---
 title: Windows 兼容性
-description: 发布出去的每个文件都只针对 `x86_64-win7-windows-msvc` 这一套目标构建，最低支持 Windows 7 SP1 x64。运行时依赖哪些接口、怎么在真机上重跑一次验收，一并写在下面。
+description: 发布出去的每个文件都针对 `x86_64-pc-windows-msvc`（stable Rust）构建，最低支持 Windows 10（build 1803+）x64。运行时依赖哪些接口、怎么在真机上跑验收，一并写在下面。
 sidebar:
   order: 1300
 ---
 
-发布出去的每个文件都只针对 `x86_64-win7-windows-msvc` 这一套目标构建，最低支持 Windows 7 SP1 x64。
-也就是说，没有 32 位版本，也没有 ANSI 版本要另外维护。
+发布出去的每个文件都使用 stable Rust 针对 `x86_64-pc-windows-msvc` 构建，最低支持 Windows 10（build 1803+）
+x64（对齐 GPUI 的 Windows 最低版本基线）。因此没有 32 位版本、没有 ANSI 版本，也不再维护 Windows 7 兼容层。
 
-可视化构建器 `nano-installer-gui-x64.exe` 用的是 eframe/egui，所以要 Windows 10 x64 及以上。不过它只负责
-生成安装包，产出的安装包仍然按上面那个最低版本构建。
-
-最低支持的版本已经在真机上验证过。这次验证用的是一台内部版本 7601 的虚拟机，装的是当前构建器生成的
-安装包。每次构建也都会检查导入表，确认没用到新系统才有的 API；而虚拟机上的那次运行说明这些调用真能跑。
-覆盖了哪些、没覆盖哪些，记在[当前生产状态](/zh-CN/project/status/)；想自己再跑一遍，见
-[怎么跑这次验收](#怎么跑这次验收)。
+可视化构建器（`nano-installer-gui-x64.exe`）、命令行构建器和安装/卸载运行时共享同一套 Windows 10（build 1803+）
+x64 基线。生成的安装包与卸载程序都会注入 Windows 10/11 `<supportedOS>` 兼容声明和 `PerMonitorV2` DPI 清单。
 
 ## 运行时依赖什么
 
@@ -26,43 +21,23 @@ sidebar:
 - 服务控制管理器：脚本装的服务就是系统里的一条普通服务，所以装、改、停、删都走这套接口。本项目支持的
   系统都在 Windows 7 之前很久就带上了它。
 - IMM32：输入法的组合窗和候选窗都归它管，Windows 7 自带。
-- WinHTTP：按工程要求下载依赖，走 https 时优先协商 TLS 1.2/1.3（Windows 7 上自动回退到 TLS 1.2），并禁止 HTTPS 重定向降级到明文 HTTP。
+- WinHTTP：按工程要求下载依赖，走 https 时优先协商 TLS 1.2/1.3（早于 TLS 1.3 支持的 Windows 10 版本自动回退到 TLS 1.2），并禁止 HTTPS 重定向降级到明文 HTTP。
 
-<Aside type="caution" title="Windows 7 SP1 上 TLS 1.2 要装补丁">
-在 Windows 7 SP1 上，TLS 1.2 还得靠系统自己的 schannel 支持，也就是要装 KB3140245 或更新的补丁。
-没装就直接报错，不会退回明文。
-</Aside>
-
-正式构建用固定的 `nightly-2026-02-25` 工具链，配 `rust-src`、`-Z build-std=std,panic_abort`、
-静态链接的 CRT 和 `panic=abort`。
+正式构建使用 stable Rust（`x86_64-pc-windows-msvc`）、静态链接 CRT（`+crt-static`）、MSVC `/OPT:ICF=3`
+和 `panic=abort`。
 
 ## 兼容性如何检查
 
-每次构建都会检查 PE 导入表，范围是构建器、三个运行时和每一个生成的安装包。只要出现 Windows 8 或
-Windows 10 才有的 API，构建就失败，所以这些文件在静态导入层面不依赖新系统。
-
-静态检查证明不了安装包真能用，所以项目还补了一次实机验证。在内部版本 7601 上，PNG 解码、文字渲染、
-鼠标输入、窗口行为、解压、安装和卸载都走通了，窗口拖动、最小化与还原，以及「卸载之后安装目录整棵消失」
-也在其中。
-逐条结果见[当前生产状态](/zh-CN/project/status/)。
-
-<Aside type="caution" title="那次运行没覆盖的部分">
-QEMU 这次已经覆盖窗口的最小化与还原，也用独立探针确认了光标形状；仍未覆盖多显示器缩放和服务的安装、
-卸载。读屏只读到了无障碍信息，内容与 Windows 11 一致。NVDA 2023.3 虽然能装在这台 Windows 7 SP1 机器上，
-每次真正启动却会让它终止。虚拟机上没有音频设备，所以第 8 项要另找一台有声卡的机器，或者由人坐在旁边听。
-</Aside>
-
-<Aside type="note" title="目标机器要装的补丁">
-目标机器建议装 KB3033929（SHA-2 代码签名支持）；工程要下载依赖时，还得有 KB3140245 及之后的补丁。
-</Aside>
+每次构建安装包都会使用 `scripts/audit_application_manifest.ps1` 与 `scripts/audit_embedded_uninstaller.ps1`
+审计安装包本体和内嵌卸载程序，核对权限级别、`PerMonitorV2` DPI 声明、版本资源以及 SHA-256 完整性。
+端到端安装、升级与卸载验证在 Windows CI（`windows-2025-vs2026`）上持续执行。
 
 ## 怎么跑这次验收
 
 上面几节说的是要求，这一节说的是怎么满足它——目的是留下能查的记录，而不是一段回忆。
 
-**准备。** 找一台干净的 Windows 7 SP1 x64，内部版本 7601，装好 KB3033929。跑一遍会往机器上装东西，
-所以先做快照。工程要下载依赖时，这台机器还得有 KB3140245 及之后的补丁，否则 TLS 1.2 用不了，这一条
-记为「未覆盖」。构建不需要工具链：从发布里取构建器和那三个运行时（见[快速开始](/zh-CN/quick-start/)），
+**准备。** 找一台干净的 Windows 10（build 1803+）或 Windows 11 x64 机器或虚拟机。跑一遍会往机器上装东西，
+所以先做快照。构建不需要工具链：从发布里取构建器和那三个运行时（见[快速开始](/zh-CN/quick-start/)），
 放进同一个目录，对着工程跑：
 
 ```powershell

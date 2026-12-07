@@ -53,7 +53,7 @@ try {
                 throw "Installer bundle entry is out of bounds: $name"
             }
             if ($name -eq $embeddedName) {
-                if ($size -lt 16 -or $size -gt 32MB) { throw "Embedded uninstaller size is invalid" }
+                if ($size -lt 16 -or $size -gt 64MB) { throw "Embedded uninstaller size is invalid" }
                 $output = [IO.File]::Create($uninstallerPath)
                 try {
                     $remaining = [long]$size
@@ -89,7 +89,6 @@ try {
     if ($metadata.FileVersion -ne $ExpectedVersion -or $metadata.OriginalFilename -ne $ExpectedName) {
         throw "Embedded uninstaller VERSIONINFO does not match the project"
     }
-    & (Join-Path $PSScriptRoot "audit_win7_imports.ps1") -File $uninstallerPath
     # The uninstaller must carry the same elevation the setup asked for, or the
     # uninstall entry could not undo an elevated installation.
     & (Join-Path $PSScriptRoot "audit_application_manifest.ps1") -File $uninstallerPath

@@ -10,14 +10,14 @@ sidebar:
 
 ## 唯一发布基线
 
-CLI、运行时和生成的每个安装包都用 `x86_64-win7-windows-msvc`，这个目标也就是最低支持的版本。
-可选的 GUI 面向 Windows 10+ x64 主机，但它不进安装包，也不进运行时。
+CLI、可视化构建器、运行时和生成的每个安装包统一使用 stable Rust 针对 `x86_64-pc-windows-msvc`
+构建，最低支持 Windows 10（build 1803+）x64 及以上。
 
 ```powershell
 .\scripts\build.ps1
 ```
 
-正式构建固定用 `nightly-2026-02-25` 工具链、`rust-src`、`-Z build-std`、`panic=abort` 和静态 CRT。
+正式构建使用 stable Rust（`rust-toolchain.toml`）、`panic=abort`、MSVC `/OPT:ICF=3` 与静态 CRT（`+crt-static`）。
 构建完成后，脚本用两个运行时解开真实的 ZIP 和 7z 归档，再比对 SHA-256；
 `scripts\smoke_backends.ps1` 也能单独跑同一份检查。
 
@@ -49,10 +49,8 @@ target/release/
 运行时会被嵌进每个安装包，所以它的体积也是发布指标。使用 ZIP 9 和固定的 Rust 1.95 nightly 后，本机实测
 三个运行时 1.44-1.55 MiB，构建器 616 KiB，`release` profile 正是为了这个才选了 `opt-level = "z"`。
 
-构建时还加了链接器的 `/OPT:ICF=3`，因为 MSVC 链接器默认不做这一级等价折叠。
-`panic = "immediate-abort"` 则是 nightly 参数：panic 直接中止，不拼一条没人读的消息，Rhai 的
-`no_optimize` 和 `no_time` 也一并关掉了。可视化构建器走单独的 `gui` profile，因为 `z` 会让它反而
-更大。
+构建时还加了链接器的 `/OPT:ICF=3`，因为 MSVC 链接器默认不做这一级等价折叠，同时继续关闭 Rhai 的
+`no_optimize` 和 `no_time` 以控制体积。可视化构建器走单独的 `gui` profile，因为 `z` 会让它反而更大。
 
 一个安装包也只带它里面那个运行时能打开的页面和图片，卸载程序带的是它自己那几个页面引用到的图片。
 图标不走 bundle：构建时把它作为 PE 资源注入 exe，Windows 用 `LoadIconW` 从自身资源读它。

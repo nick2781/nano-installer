@@ -7,7 +7,7 @@
 一个项目目录进去，一个安装包 exe 出来。配置、素材和应用文件都放进一个项目目录，Nano Installer
 就把它们打成一个 Windows 安装包。图标、页面、文案都由你定；不用自己搭服务，用户的机器上也不用先装什么。
 
-> **状态：** 可以拿来构建和发布产品。**需要 Windows 7 SP1 x64 及以上。** 安装包和 MSI 包都没有
+> **状态：** 可以拿来构建和发布产品。**需要 Windows 10（build 1803+）x64 及以上。** 安装包和 MSI 包都没有
 > 代码签名，所以 Windows 会提示「未知发布者」；公开分发前，请在流水线里用 `finalize.installer` 和
 > `finalize.uninstaller` 自己签。实机验证过什么、还没覆盖什么，见[当前生产状态](site/src/content/zh-CN/project/status.mdx)。
 
