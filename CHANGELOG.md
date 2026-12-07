@@ -90,6 +90,7 @@
   `docs/zh-CN/AGENTS.md`，含「啰嗦 / 电报体 / 目标」三版本对照——上一版标准只强调别啰嗦，有人据此把
   文档改成了电报体，这次把「句子要完整」写成了第一条。
 
+- 继续拆解 `crates/nano-installer-core/src/lib.rs`：将 GDI/WIC 渲染与文本测量排版拆至 `render.rs`、将就地文本编辑/选区/IME/剪贴板逻辑拆至 `text_edit.rs`、并将单元测试拆至 `tests.rs`（`lib.rs` 从约 15,400 行降至约 6,300 行）；同时为 `draw_layer` 补齐 DIB 指针与像素缓冲长度守卫，为剪贴板读取补齐 `GlobalSize` 上界防护并完善关键 `unsafe` 边界注释。
 - 将整个工作区升级至 Rust Edition 2024，配置 `[workspace.lints.rust]`（`unsafe_op_in_unsafe_fn = "deny"`）并在所有 7 个成员 crate 中继承，同时将二进制 bundle 读取与页脚回扫逻辑从 `lib.rs` 拆至独立模块 `bundle.rs`；同步修正 `docs/zh-CN/AGENTS.md` 失效相对链接、`AGENTS.md`/`README`/`examples/TapTap/README.md` 及中英参考文档中的过期表述。
 - 将 `crates/nano-installer-core/src/lib.rs` 中约 1,550 行纯构建期逻辑拆出到独立模块 `builder.rs`，并将 `zip` 与构建期模块（`builder`/`config`/`icon`/`manifest`/`msi`/`version`/`delta::build_update`）收进 `builder` feature；三个运行时 stub（`lzma`/`zlib`/`uninstaller`）禁用默认 feature 后，卸载程序与 LZMA 运行时的依赖树已彻底移除 `zip` 与 `flate2`，`scripts/build.ps1` 同步将构建器与三个运行时分两次编译，防止 Cargo 特性统一重新把 `builder` 特性带入运行时。
 - 修复 `scripts/report_data.ps1` 用 `$line.Split("|")` 拆分 Markdown 表格行时不认 `\|` 转义的已知问题，新增 `Split-MarkdownRow` 按未转义竖线拆分并还原 `\|`，同时在 `scripts/verify_reports.ps1` 补齐 `a_name_too_long_for_a_short_name_carries_one_the_file_system_can_keep` 完整描述的回归校验。
