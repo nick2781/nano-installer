@@ -43,20 +43,10 @@ windows-core = "0.58"
 unsafe_op_in_unsafe_fn = "deny"
 
 [profile.release]
-# Size is the metric a setup is judged by before it is run, and the runtime is
-# embedded in every setup a project ships: `z` trades a little speed on paths
-# that are dominated by file I/O and painting anyway. rhai is built without its
-# optimizer and its timestamp type for the same reason -- neither is reachable
-# from the script API this project documents.
-opt-level = "z"
-lto = true
-codegen-units = 1
+# ThinLTO with parallel codegen units keeps release link times fast across the
+# gpui-kit workspace while still stripping dead code and symbols for distribution.
+opt-level = "s"
+lto = "thin"
+codegen-units = 16
 strip = true
 panic = "abort"
-
-# The visual builder is a desktop application, not something a project ships, and
-# `z` costs it more than it saves: it grew by 400 KB when the runtime's profile
-# became size-first.
-[profile.gui]
-inherits = "release"
-opt-level = "s"

@@ -81,7 +81,7 @@ anything expensive. A push run is always the whole suite, and a dispatched run c
 it was not given targets of its own.
 
 The workflow records that in the name of the job that runs them: `ci.yml` calls that job
-`Native Win7+ Build (narrowed)` when `suite_command` is set. A dispatched run of a commit whose workflow
+`Native Win10+ Test (narrowed)` when `suite_command` is set. A dispatched run of a commit whose workflow
 file predates that marker is not counted at all, because afterwards there is no way to tell the two
 apart. This is not a formality here, because a run of this repository is ended routinely when a newer
 push supersedes it, so a commit's last word is often a cancellation rather than a verdict.

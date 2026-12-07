@@ -84,18 +84,18 @@ jobs:
             done
           done
 
-  native-win7-build:
+  native-win10-test:
     # The job says whether it was narrowed, because the release gate has to tell
     # a dispatched run of the whole suite from one that was given targets of its
     # own -- and a `suite_command` is exactly that difference. A push run has no
     # input and so is never narrowed. See `scripts/audit_release_evidence.ps1`.
-    name: Native Win7+ Build${{ inputs.suite_command && ' (narrowed)' || '' }}
+    name: Native Win10+ Test${{ inputs.suite_command && ' (narrowed)' || '' }}
     needs: supersede
     # The same image the release job builds on, named for the same reason: what
     # this job audits has to be what a release would build, and both have to move
     # together. `windows-latest` is this image today.
     runs-on: windows-2025-vs2026
-    timeout-minutes: 60
+    timeout-minutes: 45
     # The suite posts each phase as a commit status, so a run that was cancelled
     # while wedged still says which command it stopped on. The job's own checks
     # still read the repository.
@@ -134,7 +134,7 @@ jobs:
           # tree nobody has interrupted. It is bumped again whenever the suite
           # changes how it builds: the run after a bump is the cold one, and a
           # cold run is the case the suite has to survive.
-          key: ci-v4
+          key: test-v5
 
       # Runs first and on its own so a script that would be decoded with the
       # ANSI code page fails clearly instead of surfacing as corrupted text in
@@ -315,31 +315,42 @@ jobs:
             target/test-report.txt
             target/test-report.html
 
-      # Builds the builder, the three stubs, and the GUI. It deliberately
-      # does not build a setup from examples/TapTap: that example payload is
-      # not tracked. Setup-level validation runs in setup-end-to-end below,
-      # against a fixture the suite writes itself.
-      #
-      # This build links, so it gets the same treatment as the suite above: its
-      # output goes into a file the step prints when the build is done, and the
-      # build runs in a process with a console of its own, because a process the
-      # build starts and leaves behind -- the linker's telemetry helper -- inherits
-      # whatever it was given, and one that inherits this step's output holds the
-      # step open for as long as the job lasts. Its deadline is longer than a warm
-      # build needs, so a build that hangs fails the step with the last of its
-      # output rather than hanging for as long as the agent is willing to wait.
+  native-win10-build:
+    name: Native Win10+ Build
+    needs: supersede
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - name: Configure MSVC tools
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: release-v5
+
+      # Builds the builder, the three stubs, and the GUI in parallel with the
+      # unit test and end-to-end jobs. It deliberately does not build a setup
+      # from examples/TapTap: that example payload is not tracked.
       - name: Build Win10+ toolchain
         shell: powershell
         run: |
           . .\scripts\step_job.ps1
           New-Item -ItemType Directory -Force -Path target | Out-Null
-          # A build that stops answering ends anyway: this is outside the step and
-          # ends it once its own deadline has passed.
           Start-StepWatchdog -Minutes 34
-          # The launcher in scripts/step_job.ps1 creates the process with none of
-          # this step's handles and no console at all, so a helper the
-          # linker leaves behind cannot hold this step's output open after the
-          # build has ended: a step is finished when its output closes.
           $handle = [NanoStepCommand]::Start(
             "cmd.exe /c `"powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 > target\build.log 2>&1`"",
             (Get-Location).ProviderPath)
@@ -389,7 +400,7 @@ jobs:
           # tree nobody has interrupted. It is bumped again whenever the suite
           # changes how it builds: the run after a bump is the cold one, and a
           # cold run is the case the suite has to survive.
-          key: ci-v4
+          key: e2e-v5
 
       # The suite writes its own project, builds a setup, runs it, and then runs
       # the uninstaller it deployed. It installs below the temporary directory
