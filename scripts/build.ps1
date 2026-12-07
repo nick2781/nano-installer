@@ -3,8 +3,21 @@ param(
     [string]$Toolchain = "stable",
     [string]$Output,
     # Also write the installer package an estate deploys around the setup.
-    [switch]$Msi
+    [switch]$Msi,
+    # Build only the CLI builder and visual GUI (used for parallel CI jobs).
+    [switch]$OnlyTools,
+    # Build only the three runtime stubs and run backend smoke tests.
+    [switch]$OnlyStubs
 )
+
+if ($OnlyTools -and $OnlyStubs) {
+    throw "-OnlyTools and -OnlyStubs cannot be combined"
+}
+if (($OnlyTools -or $OnlyStubs) -and $Project) {
+    throw "-Project requires a full build without -OnlyTools or -OnlyStubs"
+}
+$buildTools = -not $OnlyStubs
+$buildStubs = -not $OnlyTools
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
@@ -58,19 +71,23 @@ try {
         # Build the CLI builder and visual GUI separately from the three runtime
         # stubs so Cargo does not unify `nano-installer-core`'s `builder` feature
         # (and its `zip`/MSI dependencies) into the LZMA stub or uninstaller.
-        Invoke-Checked {
-            & rustup run $Toolchain cargo build --locked --release `
-                --target $targetTriple `
-                -p nano-installer-native-cli `
-                -p nano-installer-gui
-        } "Win10+ native builder and GUI build"
-        Invoke-Checked {
-            & rustup run $Toolchain cargo build --locked --release `
-                --target $targetTriple `
-                -p nano-installer-stub-lzma `
-                -p nano-installer-stub-zlib `
-                -p nano-installer-uninstaller
-        } "Win10+ native stubs build"
+        if ($buildTools) {
+            Invoke-Checked {
+                & rustup run $Toolchain cargo build --locked --release `
+                    --target $targetTriple `
+                    -p nano-installer-native-cli `
+                    -p nano-installer-gui
+            } "Win10+ native builder and GUI build"
+        }
+        if ($buildStubs) {
+            Invoke-Checked {
+                & rustup run $Toolchain cargo build --locked --release `
+                    --target $targetTriple `
+                    -p nano-installer-stub-lzma `
+                    -p nano-installer-stub-zlib `
+                    -p nano-installer-uninstaller
+            } "Win10+ native stubs build"
+        }
     } finally {
         $env:RUSTFLAGS = $previousRustFlags
     }
@@ -79,22 +96,25 @@ try {
         Remove-Item -LiteralPath $publishRelease -Recurse -Force
     }
     New-Item -ItemType Directory -Force -Path $publishStubs | Out-Null
-    Copy-Item -LiteralPath (Join-Path $cargoRelease "nano-installer-native-x64.exe") `
-        -Destination (Join-Path $publishRelease "nano-installer-native-x64.exe") -Force
-    Copy-Item -LiteralPath (Join-Path $cargoRelease "nano-installer-gui-x64.exe") `
-        -Destination (Join-Path $publishRelease "nano-installer-gui-x64.exe") -Force
-    foreach ($name in @(
-        "lzma-stub-native.exe",
-        "zlib-stub-native.exe",
-        "uninst-stub-native.exe"
-    )) {
-        Copy-Item -LiteralPath (Join-Path $cargoRelease $name) `
-            -Destination (Join-Path $publishStubs $name) -Force
+    if ($buildTools) {
+        Copy-Item -LiteralPath (Join-Path $cargoRelease "nano-installer-native-x64.exe") `
+            -Destination (Join-Path $publishRelease "nano-installer-native-x64.exe") -Force
+        Copy-Item -LiteralPath (Join-Path $cargoRelease "nano-installer-gui-x64.exe") `
+            -Destination (Join-Path $publishRelease "nano-installer-gui-x64.exe") -Force
+    }
+    if ($buildStubs) {
+        foreach ($name in @(
+            "lzma-stub-native.exe",
+            "zlib-stub-native.exe",
+            "uninst-stub-native.exe"
+        )) {
+            Copy-Item -LiteralPath (Join-Path $cargoRelease $name) `
+                -Destination (Join-Path $publishStubs $name) -Force
+        }
+        & (Join-Path $PSScriptRoot "smoke_backends.ps1") -StubsDirectory $publishStubs
     }
 
     $builder = Join-Path $publishRelease "nano-installer-native-x64.exe"
-
-    & (Join-Path $PSScriptRoot "smoke_backends.ps1") -StubsDirectory $publishStubs
 
     if ($Project) {
         $projectPath = if ([System.IO.Path]::IsPathRooted($Project)) {

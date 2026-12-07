@@ -77,11 +77,11 @@ repository's administrator included:
 - **A pull request.** Work reaches `main` through one: the suite has to be green on the commit that
   lands, while a direct push cannot be checked before it exists. No approval is required. This is a
   one-maintainer repository, so the rule is about the checks, not about a second reader.
-- **The suite.** `Native Win10+ Test`, `Native Win10+ Build`, and `Setup End to End` run in parallel on every pull request, and the branch
+- **The suite.** `Native Win10+ Test`, `Native Win10+ Build Tools`, `Native Win10+ Build Stubs`, and `Setup End to End` run in parallel on every pull request, and the branch
   has to be up to date with `main` before the pull request can merge. A branch is deleted once it has
   merged, so the branch list stays a list of work in flight.
 
-So the shape of a change is: branch, pull request, two green jobs, merge. There is no short path for a
+So the shape of a change is: branch, pull request, green checks, merge. There is no short path for a
 small fix.
 
 ## What a change has to respect

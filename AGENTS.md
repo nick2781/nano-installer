@@ -44,7 +44,7 @@ All published executables target `x86_64-pc-windows-msvc` (Windows 10 build 1803
 `main` is the release line, and it takes no direct push.
 
 - Branch first: a commit pushed straight to `main` is refused.
-- Reach it through a pull request whose head passes the CI jobs: `Native Win10+ Test`, `Native Win10+ Build`, and `Setup End to End`.
+- Reach it through a pull request whose head passes the CI jobs: `Native Win10+ Test`, `Native Win10+ Build Tools`, `Native Win10+ Build Stubs`, and `Setup End to End`.
 - `main` can be neither force-pushed nor deleted.
 
 None of this is bypassable; the rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md).

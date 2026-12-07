@@ -101,6 +101,41 @@ impl ManifestSettings {
     }
 }
 
+/// Returns `true` when `exe_path` already contains an `RT_MANIFEST` resource
+/// for `language` (for example `0x0409` embedded by MSVC `/MANIFEST:EMBED`).
+fn has_manifest_language(exe_path: &Path, language: u16) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Foundation::FreeLibrary;
+    use windows::Win32::System::LibraryLoader::{
+        FindResourceExW, LOAD_LIBRARY_AS_DATAFILE, LoadLibraryExW,
+    };
+    use windows::core::PCWSTR;
+
+    let wide: Vec<u16> = exe_path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    unsafe {
+        let Ok(module) = LoadLibraryExW(
+            PCWSTR::from_raw(wide.as_ptr()),
+            None,
+            LOAD_LIBRARY_AS_DATAFILE,
+        ) else {
+            return false;
+        };
+        let found = !FindResourceExW(
+            module,
+            resource_id(RT_MANIFEST),
+            resource_id(MANIFEST_RESOURCE_ID),
+            language,
+        )
+        .is_invalid();
+        let _ = FreeLibrary(module);
+        found
+    }
+}
+
 /// Writes the manifest into `exe_path` as the executable manifest resource.
 ///
 /// The resource is written in the neutral language, which is where Windows
@@ -112,6 +147,7 @@ pub fn replace_exe_manifest(exe_path: &Path, settings: &ManifestSettings) -> Res
     };
     use windows::core::PCWSTR;
 
+    let remove_en_us = has_manifest_language(exe_path, 0x0409);
     let data = settings.xml().into_bytes();
     let exe_path_wide: Vec<u16> = exe_path
         .as_os_str()
@@ -122,17 +158,19 @@ pub fn replace_exe_manifest(exe_path: &Path, settings: &ManifestSettings) -> Res
         let handle = BeginUpdateResourceW(PCWSTR::from_raw(exe_path_wide.as_ptr()), false)
             .with_context(|| format!("failed to open PE resources: {}", exe_path.display()))?;
         // Raw stubs carry a linker-embedded baseline manifest (language 0x0409)
-        // so standalone `--extract` runs can load ComCtl32 v6. Remove it before
-        // writing the project's authoritative neutral-language manifest so no
-        // duplicate RT_MANIFEST entry remains in the generated executable.
-        let _ = UpdateResourceW(
-            handle,
-            resource_id(RT_MANIFEST),
-            resource_id(MANIFEST_RESOURCE_ID),
-            0x0409,
-            None,
-            0,
-        );
+        // so standalone `--extract` runs can load ComCtl32 v6. Remove it only
+        // when present so no duplicate RT_MANIFEST entry remains, and without
+        // failing when updating a manifest-less image.
+        if remove_en_us {
+            let _ = UpdateResourceW(
+                handle,
+                resource_id(RT_MANIFEST),
+                resource_id(MANIFEST_RESOURCE_ID),
+                0x0409,
+                None,
+                0,
+            );
+        }
         let update_result = UpdateResourceW(
             handle,
             resource_id(RT_MANIFEST),

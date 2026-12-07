@@ -135,6 +135,7 @@ jobs:
           # changes how it builds: the run after a bump is the cold one, and a
           # cold run is the case the suite has to survive.
           key: test-v5
+          cache-on-failure: true
 
       # Runs first and on its own so a script that would be decoded with the
       # ANSI code page fails clearly instead of surfacing as corrupted text in
@@ -315,11 +316,15 @@ jobs:
             target/test-report.txt
             target/test-report.html
 
-  native-win10-build:
-    name: Native Win10+ Build
+  native-win10-build-tools:
+    name: Native Win10+ Build Tools
     needs: supersede
     runs-on: windows-2025-vs2026
-    timeout-minutes: 45
+    timeout-minutes: 30
+    env:
+      # PR CI skips cross-crate LTO for speed; release.yml retains ThinLTO for
+      # published binaries.
+      CARGO_PROFILE_RELEASE_LTO: "off"
 
     steps:
       - name: Checkout
@@ -340,30 +345,79 @@ jobs:
       - name: Restore Cargo cache
         uses: Swatinem/rust-cache@v2
         with:
-          key: release-v5
+          key: tools-v6
+          cache-on-failure: true
 
-      # Builds the builder, the three stubs, and the GUI in parallel with the
-      # unit test and end-to-end jobs. It deliberately does not build a setup
-      # from examples/TapTap: that example payload is not tracked.
-      - name: Build Win10+ toolchain
+      - name: Build Win10+ CLI and GUI
         shell: powershell
         run: |
           . .\scripts\step_job.ps1
           New-Item -ItemType Directory -Force -Path target | Out-Null
-          Start-StepWatchdog -Minutes 34
+          Start-StepWatchdog -Minutes 24
           $handle = [NanoStepCommand]::Start(
-            "cmd.exe /c `"powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 > target\build.log 2>&1`"",
+            "cmd.exe /c `"powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -OnlyTools > target\build-tools.log 2>&1`"",
             (Get-Location).ProviderPath)
-          if (-not [NanoStepCommand]::Wait($handle, 30 * 60 * 1000)) {
-            Write-Output "the build did not end within 30 minute(s); what it wrote so far follows"
-            Get-Content -LiteralPath target\build.log -Tail 60
+          if (-not [NanoStepCommand]::Wait($handle, 20 * 60 * 1000)) {
+            Write-Output "the tools build did not end within 20 minute(s); what it wrote so far follows"
+            Get-Content -LiteralPath target\build-tools.log -Tail 60
             foreach ($line in (& taskkill /PID ([NanoStepCommand]::Id($handle)) /T /F 2>&1)) { Write-Output "  | $line" }
             [NanoStepCommand]::Release($handle)
             exit 1
           }
           $code = [NanoStepCommand]::ExitCode($handle)
           [NanoStepCommand]::Release($handle)
-          Get-Content -LiteralPath target\build.log
+          Get-Content -LiteralPath target\build-tools.log
+          exit $code
+
+  native-win10-build-stubs:
+    name: Native Win10+ Build Stubs
+    needs: supersede
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "off"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - name: Configure MSVC tools
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: stubs-v6
+          cache-on-failure: true
+
+      - name: Build and smoke-test Win10+ runtime stubs
+        shell: powershell
+        run: |
+          . .\scripts\step_job.ps1
+          New-Item -ItemType Directory -Force -Path target | Out-Null
+          Start-StepWatchdog -Minutes 24
+          $handle = [NanoStepCommand]::Start(
+            "cmd.exe /c `"powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -OnlyStubs > target\build-stubs.log 2>&1`"",
+            (Get-Location).ProviderPath)
+          if (-not [NanoStepCommand]::Wait($handle, 20 * 60 * 1000)) {
+            Write-Output "the stubs build did not end within 20 minute(s); what it wrote so far follows"
+            Get-Content -LiteralPath target\build-stubs.log -Tail 60
+            foreach ($line in (& taskkill /PID ([NanoStepCommand]::Id($handle)) /T /F 2>&1)) { Write-Output "  | $line" }
+            [NanoStepCommand]::Release($handle)
+            exit 1
+          }
+          $code = [NanoStepCommand]::ExitCode($handle)
+          [NanoStepCommand]::Release($handle)
+          Get-Content -LiteralPath target\build-stubs.log
           exit $code
 
   setup-end-to-end:
@@ -401,6 +455,7 @@ jobs:
           # changes how it builds: the run after a bump is the cold one, and a
           # cold run is the case the suite has to survive.
           key: e2e-v5
+          cache-on-failure: true
 
       # The suite writes its own project, builds a setup, runs it, and then runs
       # the uninstaller it deployed. It installs below the temporary directory
