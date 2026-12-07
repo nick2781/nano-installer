@@ -846,8 +846,8 @@ mod tests {
             br#"{
               "body": [
                 { "type": "input", "id": "install_dir", "bind": "install_path" },
-                { "type": "checkbox", "id": "desktop", "bind": "desktop_shortcut" },
-                { "type": "checkbox", "id": "agreement", "bind": "agreement", "checked": true },
+                { "type": "checkbox", "id": "desktop", "bind": "desktop_shortcut", "label": "Desktop" },
+                { "type": "checkbox", "id": "agreement", "bind": "agreement", "label": "Agreement", "checked": true },
                 { "type": "radio_group", "id": "mode", "options": [
                   { "value": "quick", "label": "Quick" },
                   { "value": "custom", "label": "Custom" }
