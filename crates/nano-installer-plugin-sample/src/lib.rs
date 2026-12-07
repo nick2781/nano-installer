@@ -72,11 +72,6 @@ pub struct Host {
 }
 
 impl Host {
-    /// Whether this host speaks an ABI this plugin knows.
-    fn understood(&self) -> bool {
-        self.abi_version == ABI_VERSION && self.struct_size as usize >= std::mem::size_of::<Host>()
-    }
-
     /// Adds one value to the answer the script reads.
     fn push(&self, value: &str) {
         let Some(push) = self.push else {
@@ -177,11 +172,20 @@ unsafe fn arguments(argc: i32, argv: *const *const u16) -> Vec<String> {
 
 /// Refuses a host this plugin does not speak to, rather than reading fields that
 /// may not be there.
+///
+/// The first two header fields (`struct_size` and `abi_version`) are read via
+/// raw pointer projection before constructing `&Host`, because an older host
+/// could pass a smaller table than this plugin's `Host` struct.
 fn refused(host: *mut Host) -> bool {
     if host.is_null() {
         return true;
     }
-    !unsafe { &*host }.understood()
+    // SAFETY: The ABI guarantees every non-null `nano_plugin_host` starts with
+    // `struct_size: u32` and `abi_version: u32`. We validate both before ever
+    // creating a reference to the full `Host`.
+    let struct_size = unsafe { std::ptr::addr_of!((*host).struct_size).read() };
+    let abi_version = unsafe { std::ptr::addr_of!((*host).abi_version).read() };
+    abi_version != ABI_VERSION || (struct_size as usize) < std::mem::size_of::<Host>()
 }
 
 /// `sample::Add` -- sums what it was given, which is the simplest proof that

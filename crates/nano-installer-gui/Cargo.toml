@@ -2,8 +2,10 @@
 name = "nano-installer-gui"
 version.workspace = true
 edition.workspace = true
-rust-version = "1.95"
+rust-version.workspace = true
 authors.workspace = true
+license.workspace = true
+repository.workspace = true
 publish.workspace = true
 description = "Visual project builder for nano-installer"
 
@@ -17,7 +19,7 @@ nano-installer-core = { path = "../nano-installer-core" }
 rfd.workspace = true
 
 [dependencies.windows]
-version = "0.58"
+workspace = true
 features = ["Win32_Globalization", "Win32_System_SystemInformation"]
 
 [build-dependencies]

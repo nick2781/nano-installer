@@ -215,8 +215,9 @@ No automated case reaches anything in this list, so a run in which everything pa
 it. Each item says why it is still open.
 </Aside>
 
-- **Windows 7 SP1.** The compatibility claims need a clean machine on the minimum supported version,
-  Windows 7 SP1 x64. This project has no environment for one. See [production status](/project/status/).
+- **Windows 7 SP1 automated regression.** The minimum supported version, Windows 7 SP1 x64, has
+  been verified manually in a disposable QEMU virtual machine, but hosted CI offers no Windows 7
+  runner, so it is not re-run automatically on every commit. See [production status](/project/status/).
 - **Whether a glyph reads correctly.** A rendering check can tell that text was drawn in the colour and
   position the layout asked for. It cannot tell whether the sentence is legible. The snapshot review
   script hands that question to a local vision model, or to a person.
