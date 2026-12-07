@@ -14,7 +14,8 @@ name = "nano-installer-gui-x64"
 path = "src/main.rs"
 
 [dependencies]
-eframe.workspace = true
+gpui-kit.workspace = true
+image.workspace = true
 nano-installer-core = { path = "../nano-installer-core" }
 rfd.workspace = true
 

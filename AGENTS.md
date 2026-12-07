@@ -4,7 +4,7 @@
 
 - `crates/nano-installer-core`: shared bundle, XML layout, and Win32 runtime code; builder-only modules (`builder`, `config`, `icon`, `manifest`, `msi`, `version`, and `zip`) are gated behind the default `builder` feature.
 - `crates/nano-installer-cli`: `nano-installer-native-x64.exe` project builder.
-- `crates/nano-installer-gui`: Windows 10+ visual project builder; the only crate allowed to use eframe/egui.
+- `crates/nano-installer-gui`: Windows 10 (build 1803+) visual project builder powered by `gpui-kit`.
 - `crates/nano-installer-plugin-sample`: reference Rust DLL plugin validating `include/nano_plugin.h`.
 - `crates/nano-installer-stub-lzma`: 7z/LZMA installer runtime only (`nano-installer-core` with `default-features = false`).
 - `crates/nano-installer-stub-zlib`: ZIP/Deflate installer runtime only (`nano-installer-core` with `default-features = false`).
@@ -34,7 +34,7 @@ All published executables target `x86_64-pc-windows-msvc` (Windows 10 build 1803
 - Changes under `crates/**` or `scripts/build.ps1` require rebuilding the builder and all three stubs before rebuilding a setup.
 - Changes limited to `examples/**` require only an example setup rebuild.
 - Keep LZMA out of the ZIP and uninstaller crates, ZIP out of the LZMA and uninstaller crates, and archive dependencies out of the uninstaller.
-- Keep eframe, egui, winit and the graphics backends in `nano-installer-gui`; they must not enter core, CLI, or stubs.
+- Keep `gpui-kit` GUI dependencies isolated from `nano-installer-cli`; do not reintroduce `eframe`, `egui`, or `winit`.
 - Keep raw stubs free of icons and product resources; the builder injects them into generated executables only.
 - Do not edit or commit generated files under `target/` or example `dist/` directories.
 

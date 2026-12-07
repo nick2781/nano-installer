@@ -10,7 +10,9 @@ pub fn embed_tool_icon(
     description: &str,
     original_file_name: &str,
 ) {
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
+    if !cfg!(target_os = "windows")
+        || std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
+    {
         return;
     }
     let icon_path = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join(icon_file_name);

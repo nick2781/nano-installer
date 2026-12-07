@@ -1,21 +1,20 @@
 # Native Win32 builder and runtime stubs
 
-This x64/Unicode runtime targets Windows 7 SP1 and later. It uses only:
+This x64/Unicode runtime targets Windows 10 (build 1803+) and later. It currently uses:
 
 - a Unicode Win32 window and message loop;
 - Windows Imaging Component (WIC) for PNG decoding;
 - GDI alpha blending for bitmap rendering;
 - a self-contained project bundle appended to the generated executable.
 
-It intentionally does not depend on eframe, egui, winit, glutin, OpenGL,
-Taffy, or the Rust image crate. `roxmltree`, `serde_json`, and `rhai` cover layout parsing,
+It intentionally does not depend on eframe, egui, winit, glutin, or OpenGL. `roxmltree`, `serde_json`, and `rhai` cover layout parsing,
 configuration, and project script execution.
 
 ```text
 crates/
-├── nano-installer-core/          # shared bundle, builder, and Win32 layout runtime
+├── nano-installer-core/          # shared bundle, builder, and Windows 10+ runtime
 ├── nano-installer-cli/           # nano-installer-native-x64.exe
-├── nano-installer-gui/           # Windows 10+ eframe/egui frontend
+├── nano-installer-gui/           # Windows 10 (build 1803+) gpui-kit visual builder frontend
 ├── nano-installer-plugin-sample/ # reference DLL plugin for include/nano_plugin.h
 ├── nano-installer-stub-lzma/     # lzma-stub-native.exe
 ├── nano-installer-stub-zlib/     # zlib-stub-native.exe
