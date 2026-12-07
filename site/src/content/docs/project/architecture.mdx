@@ -186,8 +186,8 @@ without running those actions, so it distributes nothing by itself.
 ## Tooling
 
 `nano-installer-cli` and `nano-installer-gui` are thin frontends over the same core inspection and
-build APIs, while argument parsing and the eframe UI stay outside core, so the GUI's egui, eframe,
-and winit dependencies never reach a stub or the setup you ship.
+build APIs, while argument parsing and the `gpui-kit` builder UI stay outside core, so the GUI's
+presentation layer never bloats `nano-installer-cli`.
 
 The builder generates the manifest from `install.require_admin` and `ui.dpi_aware`, so your setup
 asks Windows for the rights it needs and tells the shell it scales its own pixels. Windows reads the

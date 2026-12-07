@@ -91,7 +91,7 @@ small fix.
   ANSI artifact.
 - **The crate boundaries.** LZMA stays out of the ZIP stub and the uninstaller, and ZIP stays out of
   the LZMA stub and the uninstaller, while archive dependencies stay out of the uninstaller.
-  `eframe`, `egui`, `winit` and the graphics backends live in `nano-installer-gui` and nowhere else.
+  `gpui-kit` visual builder code stays out of `nano-installer-cli`, and do not reintroduce `eframe`, `egui`, or `winit`.
 - **The plugin ABI.** `include/nano_plugin.h` is a promise to people outside this repository. The
   host structure only ever grows, so `struct_size` and `abi_version` are its first two fields and
   always will be; the three parameters of a plugin function never change.

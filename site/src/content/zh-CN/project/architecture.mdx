@@ -143,8 +143,7 @@ bundle，里面装着 layouts、assets、locales、scripts 与应用文件，最
 ## 工具链
 
 `nano-installer-cli` 和 `nano-installer-gui` 都是薄前端，共用 core 里同一套检查与构建 API，而参数
-解析和 eframe 界面代码留在 core 之外，所以 GUI 的 egui、eframe、winit 依赖不会进入任何运行时或
-安装包。
+解析和基于 `gpui-kit` 的可视化构建器界面留在 core 之外，不会进入 `nano-installer-cli`。
 
 `install.require_admin` 与 `ui.dpi_aware` 决定清单文件怎么写：安装包靠这份清单向 Windows 申请需要的
 权限，也靠它告诉系统窗口自行缩放。Windows 在进程启动之前就会读取清单，所以这两项必须写成资源，
