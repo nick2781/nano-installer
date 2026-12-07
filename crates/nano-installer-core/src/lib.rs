@@ -50,8 +50,7 @@ use windows::Win32::Graphics::Imaging::{
 };
 use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
-    COINIT_APARTMENTTHREADED,
+    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
 };
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData,
@@ -991,14 +990,6 @@ impl Insets {
     }
 }
 
-struct ComGuard;
-
-impl Drop for ComGuard {
-    fn drop(&mut self) {
-        unsafe { CoUninitialize() };
-    }
-}
-
 pub fn show_runtime_error(error: &anyhow::Error) {
     show_notice(&format!("Native runtime failed:\n{error:#}"));
 }
@@ -1153,13 +1144,22 @@ fn self_delete_current_image() {
     };
     let script =
         std::env::temp_dir().join(format!("nano-installer-cleanup-{}.cmd", std::process::id()));
+    let escaped = exe.display().to_string().replace('%', "%%");
+    // Bound retries so a file locked by antivirus or permissions cannot leave
+    // a hidden cmd.exe spinning forever until reboot.
     let body = format!(
         "@echo off\r\n\
+         set /a tries=0\r\n\
          :wait\r\n\
          del /f /q \"{image}\" >nul 2>&1\r\n\
-         if exist \"{image}\" (ping -n 2 127.0.0.1 >nul 2>&1 & goto wait)\r\n\
+         if not exist \"{image}\" goto done\r\n\
+         set /a tries+=1\r\n\
+         if %tries% geq 60 goto done\r\n\
+         ping -n 2 127.0.0.1 >nul 2>&1\r\n\
+         goto wait\r\n\
+         :done\r\n\
          del /f /q \"%~f0\" >nul 2>&1\r\n",
-        image = exe.display()
+        image = escaped
     );
     if std::fs::write(&script, body).is_err() {
         return;
@@ -2933,7 +2933,11 @@ fn read_bundle_footer(file: &mut std::fs::File, length: u64) -> Result<Option<(u
     file.seek(SeekFrom::Start(window_start))?;
     file.read_exact(&mut tail)?;
     // Backwards, because the footer that describes this bundle is the last one
-    // in the file, whatever an integrator has appended behind it.
+    // in the file, whatever an integrator has appended behind it. If trailing
+    // bytes happen to contain `NATVEND1` without pointing to a valid
+    // `BUNDLE_MAGIC` header, keep scanning backwards before reporting failure.
+    let mut saw_invalid_footer = false;
+    let mut magic = [0u8; 8];
     for magic_at in (8..=tail.len() - 8).rev() {
         if &tail[magic_at..magic_at + 8] != FOOTER_MAGIC {
             continue;
@@ -2941,10 +2945,21 @@ fn read_bundle_footer(file: &mut std::fs::File, length: u64) -> Result<Option<(u
         let size = u64::from_le_bytes(tail[magic_at - 8..magic_at].try_into()?);
         // checked arithmetic: a corrupt footer can carry a size that runs past
         // the start of the file.
-        let start = (window_start + magic_at as u64 - 8)
-            .checked_sub(size)
-            .context("invalid native bundle size")?;
-        return Ok(Some((start, size)));
+        let Some(start) = (window_start + magic_at as u64 - 8).checked_sub(size) else {
+            saw_invalid_footer = true;
+            continue;
+        };
+        if size >= BUNDLE_MAGIC.len() as u64
+            && file.seek(SeekFrom::Start(start)).is_ok()
+            && file.read_exact(&mut magic).is_ok()
+            && &magic == BUNDLE_MAGIC
+        {
+            return Ok(Some((start, size)));
+        }
+        saw_invalid_footer = true;
+    }
+    if saw_invalid_footer {
+        bail!("invalid native bundle size");
     }
     Ok(None)
 }
@@ -7329,9 +7344,8 @@ fn push_layer(
 }
 
 fn decode_image(encoded: &[u8]) -> Result<NativeImage> {
+    let _guard = shell::ComGuard::try_init_apartment()?;
     unsafe {
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
-        let _guard = ComGuard;
         let factory: IWICImagingFactory =
             CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)?;
         let stream = factory.CreateStream()?;
@@ -9797,9 +9811,8 @@ fn open_link(target: &str) -> Result<()> {
 
 /// Shows the shell folder picker and returns the chosen directory.
 fn pick_directory() -> Result<Option<String>> {
+    let _guard = shell::ComGuard::try_init_apartment()?;
     unsafe {
-        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
-        let _guard = ComGuard;
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
             .context("failed to create the folder picker")?;
         let options = dialog.GetOptions().unwrap_or_default();
@@ -10763,6 +10776,10 @@ mod tests {
 
         let mut signed = std::fs::read(&image)?;
         signed.extend_from_slice(&[0x5Au8; 1024]);
+        // Even if trailing bytes contain a decoy footer marker with an invalid
+        // length, scanning continues backwards to the real bundle.
+        signed.extend_from_slice(&u64::MAX.to_le_bytes());
+        signed.extend_from_slice(FOOTER_MAGIC);
         std::fs::write(&image, signed)?;
 
         let index = BundleIndex::read(&image)?.context("the bundle is behind the signature")?;

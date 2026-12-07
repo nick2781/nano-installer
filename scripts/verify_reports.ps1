@@ -68,6 +68,13 @@ $caseNames = @($catalog.Keys | Sort-Object)
 if ($caseNames.Count -eq 0) {
     throw "No cases were read out of the sources, so this check cannot build a report with one"
 }
+$escapedPipeCase = "a_name_too_long_for_a_short_name_carries_one_the_file_system_can_keep"
+if ($catalog.ContainsKey($escapedPipeCase)) {
+    $escapedDoc = $catalog[$escapedPipeCase].Doc
+    if (-not $escapedDoc.Contains("short name|long name") -or -not $escapedDoc.Contains("every time")) {
+        $failures += "escaped pipe cell for $escapedPipeCase was truncated: $escapedDoc"
+    }
+}
 $caseName = $caseNames[0]
 $caseRow = Get-CaseRow -Catalog $catalog -Path "report_check::$caseName" -Result "FAILED" -Note ""
 

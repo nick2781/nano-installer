@@ -178,7 +178,12 @@ fn guarded(body: impl FnOnce() -> i32) -> i32 {
 }
 
 unsafe extern "system" fn host_push(host: *mut c_void, value: *const u16) -> i32 {
+    if host.is_null() {
+        return FAILED;
+    }
     guarded(|| {
+        // SAFETY: `host` is non-null and points to the live `HostState` created
+        // for the duration of `Library::call`.
         let state = unsafe { &mut *(host as *mut HostState) };
         let text = unsafe { read_wide(value) };
         state.values.push(text);
@@ -187,7 +192,11 @@ unsafe extern "system" fn host_push(host: *mut c_void, value: *const u16) -> i32
 }
 
 unsafe extern "system" fn host_log(host: *mut c_void, level: i32, message: *const u16) {
+    if host.is_null() {
+        return;
+    }
     let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: `host` is non-null and points to the live `HostState`.
         let state = unsafe { &mut *(host as *mut HostState) };
         let text = unsafe { read_wide(message) };
         state.services.log(level, &text);
@@ -195,7 +204,11 @@ unsafe extern "system" fn host_log(host: *mut c_void, level: i32, message: *cons
 }
 
 unsafe extern "system" fn host_window(host: *mut c_void) -> *mut c_void {
+    if host.is_null() {
+        return std::ptr::null_mut();
+    }
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: `host` is non-null and points to the live `HostState`.
         let state = unsafe { &mut *(host as *mut HostState) };
         state.services.window()
     })) {
@@ -205,7 +218,11 @@ unsafe extern "system" fn host_window(host: *mut c_void) -> *mut c_void {
 }
 
 unsafe extern "system" fn host_cancelled(host: *mut c_void) -> i32 {
+    if host.is_null() {
+        return 0;
+    }
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: `host` is non-null and points to the live `HostState`.
         let state = unsafe { &mut *(host as *mut HostState) };
         state.services.cancelled()
     })) {
@@ -215,7 +232,11 @@ unsafe extern "system" fn host_cancelled(host: *mut c_void) -> i32 {
 }
 
 unsafe extern "system" fn host_install_dir(host: *mut c_void) -> *const u16 {
+    if host.is_null() {
+        return std::ptr::null();
+    }
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: `host` is non-null and points to the live `HostState`.
         let state = unsafe { &mut *(host as *mut HostState) };
         state.directory = wide(&state.services.install_dir());
         state.directory.as_ptr()
@@ -230,7 +251,11 @@ unsafe extern "system" fn host_write_file(
     path: *const u16,
     text: *const u16,
 ) -> i32 {
+    if host.is_null() {
+        return FAILED;
+    }
     guarded(|| {
+        // SAFETY: `host` is non-null and points to the live `HostState`.
         let state = unsafe { &mut *(host as *mut HostState) };
         let path = unsafe { read_wide(path) };
         let text = unsafe { read_wide(text) };
@@ -248,7 +273,11 @@ unsafe extern "system" fn host_write_registry(
     kind: *const u16,
     value: *const u16,
 ) -> i32 {
+    if host.is_null() {
+        return FAILED;
+    }
     guarded(|| {
+        // SAFETY: `host` is non-null and points to the live `HostState`.
         let state = unsafe { &mut *(host as *mut HostState) };
         let key = unsafe { read_wide(key) };
         let name = unsafe { read_wide(name) };
@@ -262,7 +291,11 @@ unsafe extern "system" fn host_write_registry(
 }
 
 unsafe extern "system" fn host_error_text(host: *mut c_void) -> *const u16 {
+    if host.is_null() {
+        return std::ptr::null();
+    }
     match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // SAFETY: `host` is non-null and points to the live `HostState`.
         let state = unsafe { &mut *(host as *mut HostState) };
         state.failure.as_ptr()
     })) {

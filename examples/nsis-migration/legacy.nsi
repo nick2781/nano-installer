@@ -3,7 +3,7 @@
 ; `docs\`, `samples\` or icon next to it, and it installs nothing. Its job is to
 ; carry one of every construct a real NSIS installer uses, so that
 ; scripts/check_nsi_migration.ps1 has something to classify and a reader can see
-; each construct next to the row it maps to in docs/en/MIGRATION_FROM_NSIS.md.
+; each construct next to the row it maps to in site/src/content/docs/guides/migrating-from-nsis.mdx.
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
