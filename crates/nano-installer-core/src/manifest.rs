@@ -148,11 +148,19 @@ mod tests {
     /// when it starts the process, so a test proves the bytes really landed.
     fn manifest_in_image(path: &Path) -> Option<String> {
         use std::os::windows::ffi::OsStrExt;
+        use windows::Win32::Foundation::{FreeLibrary, HMODULE};
         use windows::Win32::System::LibraryLoader::{
             FindResourceW, LOAD_LIBRARY_AS_DATAFILE, LoadLibraryExW, LoadResource, LockResource,
             SizeofResource,
         };
         use windows::core::PCWSTR;
+
+        struct ModuleGuard(HMODULE);
+        impl Drop for ModuleGuard {
+            fn drop(&mut self) {
+                let _ = unsafe { FreeLibrary(self.0) };
+            }
+        }
 
         let wide: Vec<u16> = path
             .as_os_str()
@@ -160,22 +168,24 @@ mod tests {
             .chain(std::iter::once(0))
             .collect();
         unsafe {
-            let module = LoadLibraryExW(
-                PCWSTR::from_raw(wide.as_ptr()),
-                None,
-                LOAD_LIBRARY_AS_DATAFILE,
-            )
-            .ok()?;
+            let module = ModuleGuard(
+                LoadLibraryExW(
+                    PCWSTR::from_raw(wide.as_ptr()),
+                    None,
+                    LOAD_LIBRARY_AS_DATAFILE,
+                )
+                .ok()?,
+            );
             let resource = FindResourceW(
-                module,
+                module.0,
                 resource_id(MANIFEST_RESOURCE_ID),
                 resource_id(RT_MANIFEST),
             );
             if resource.is_invalid() {
                 return None;
             }
-            let size = SizeofResource(module, resource);
-            let handle = LoadResource(module, resource).ok()?;
+            let size = SizeofResource(module.0, resource);
+            let handle = LoadResource(module.0, resource).ok()?;
             let pointer = LockResource(handle);
             if pointer.is_null() || size == 0 {
                 return None;

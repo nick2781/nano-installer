@@ -44,11 +44,12 @@ static int32_t length_of(const wchar_t *value)
     return length;
 }
 
-/* Whether this host speaks an ABI this plugin knows. */
+/* Whether this host speaks an ABI this plugin knows.
+   Always validate struct_size before reading any later fields. */
 static int understood(const nano_plugin_host *host)
 {
-    return host != NULL && host->abi_version == NANO_PLUGIN_ABI_VERSION &&
-           host->struct_size >= (uint32_t)sizeof(nano_plugin_host);
+    return host != NULL && host->struct_size >= (uint32_t)sizeof(nano_plugin_host) &&
+           host->abi_version == NANO_PLUGIN_ABI_VERSION;
 }
 
 static int32_t push(nano_plugin_host *host, const wchar_t *value)
@@ -77,6 +78,10 @@ static void format_number(wchar_t *buffer, int32_t size, long long value)
     unsigned long long magnitude = negative ? (unsigned long long)(-(value + 1)) + 1ULL
                                             : (unsigned long long)value;
 
+    if (buffer == NULL || size <= 0) {
+        return;
+    }
+
     if (magnitude == 0) {
         digits[used++] = L'0';
     }
@@ -96,7 +101,7 @@ static void format_number(wchar_t *buffer, int32_t size, long long value)
 /* A number a script passed, or zero when it did not pass one. */
 static long long number_of(const wchar_t *value)
 {
-    long long total = 0;
+    unsigned long long total = 0;
     int negative = 0;
     int32_t index = 0;
 
@@ -108,9 +113,9 @@ static long long number_of(const wchar_t *value)
         index = 1;
     }
     for (; value[index] >= L'0' && value[index] <= L'9'; index++) {
-        total = total * 10 + (value[index] - L'0');
+        total = total * 10ULL + (unsigned long long)(value[index] - L'0');
     }
-    return negative ? -total : total;
+    return negative ? -(long long)total : (long long)total;
 }
 
 /* sample-c::Hello -- one value back, which is what most calls answer with. */
