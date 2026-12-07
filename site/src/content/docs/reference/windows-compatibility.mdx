@@ -1,22 +1,18 @@
 ---
 title: Windows compatibility
-description: The APIs the runtime relies on for Windows 7 SP1 x64 and later, and how to repeat the acceptance run on a real machine.
+description: The Windows 10 (build 1803+) x64 baseline, stable Rust target, system APIs, and acceptance checklist.
 sidebar:
   order: 1300
 ---
 
-Everything you ship targets `x86_64-win7-windows-msvc`, and the minimum supported system is Windows 7
-SP1 x64. That means there is no 32-bit build, and no ANSI build to keep in step.
+Everything you ship targets `x86_64-pc-windows-msvc` on stable Rust, and the minimum supported system
+is Windows 10 (build 1803+) x64 (matching GPUI's Windows baseline). That means there is no 32-bit
+build, no ANSI build, and no Windows 7 compatibility layer to maintain.
 
-The visual builder, `nano-installer-gui-x64.exe`, runs on Windows 10 x64 and later, because it uses
-eframe/egui. It only creates installers, though, and the setup it produces is still built for that
-minimum version.
-
-That minimum version has been verified on a real machine. The run used a build 7601 virtual machine and
-a setup the current builder produced. Every build also checks the PE imports, which proves that nothing
-a setup calls was added after Windows 7, while the run on the machine proves those calls work. What the
-run reached, and what it missed, is in [Production status](/project/status/); to walk the same ground
-yourself, see [Running the acceptance](#running-the-acceptance).
+The visual builder (`nano-installer-gui-x64.exe`), the CLI builder, and the installer/uninstaller
+runtimes all share this same Windows 10 (build 1803+) x64 baseline. Every generated setup and
+uninstaller also embeds a Windows 10/11 `<supportedOS>` compatibility manifest and `PerMonitorV2`
+DPI awareness declaration.
 
 ## What the runtime relies on
 
@@ -31,50 +27,28 @@ yourself, see [Running the acceptance](#running-the-acceptance).
   project supports shipped it long before Windows 7.
 - IMM32, for the IME composition and candidate windows of a text field. Windows 7 ships it.
 - WinHTTP, to download a dependency a project asks for. Over https it prefers TLS 1.2/1.3 (falling
-  back to TLS 1.2 on Windows 7) and disallows HTTPS-to-HTTP downgrade redirects.
+  back to TLS 1.2 on Windows 10 builds before TLS 1.3 support) and disallows HTTPS-to-HTTP downgrade
+  redirects.
 
-<Aside type="caution" title="TLS 1.2 needs a system update on Windows 7 SP1">
-TLS 1.2 also needs the system's own schannel on Windows 7 SP1, which means update KB3140245 or later.
-Without that update the download fails rather than falling back to plain text.
-</Aside>
-
-Release builds use the pinned `nightly-2026-02-25` toolchain, `rust-src`,
-`-Z build-std=std,panic_abort`, a statically linked CRT, and `panic=abort`.
+Release builds use stable Rust (`x86_64-pc-windows-msvc`), a statically linked CRT (`+crt-static`),
+MSVC `/OPT:ICF=3`, and `panic=abort`.
 
 ## How compatibility is checked
 
-Every build checks the PE imports of the builder, the three runtimes, and each setup you generate. If
-an API that only Windows 8 or Windows 10 has appears, the build fails, which proves these files do not
-statically depend on a newer system.
-
-A static check cannot prove an installer works, so the project also ran one on a real machine. On build
-7601 that run reached PNG decoding, text rendering, mouse input, window behaviour, extraction,
-installation and uninstallation, including window dragging, minimizing and restoring, and an uninstall
-that clears the whole installation directory; the item-by-item results are in [Production status](/project/status/).
-
-<Aside type="caution" title="Not covered by that run">
-The QEMU run now covers minimizing and restoring and the cursor shape probe. It still does not cover
-multi-monitor scaling or installing and removing a service. The screen reader item got as far as the
-accessibility information, which read the same as on Windows 11. NVDA 2023.3 does install on this
-Windows 7 SP1 machine, but every real start of it terminates that virtual machine, which has no audio
-device, so item 8 needs a machine with a sound card or a person listening beside it.
-</Aside>
-
-<Aside type="note" title="Updates the target machine needs">
-Target machines should have update KB3033929 (SHA-2 code signing support) installed, and a machine whose
-project downloads a dependency also needs KB3140245 or later.
-</Aside>
+Every setup build audits the generated executable and its embedded uninstaller with
+`scripts/audit_application_manifest.ps1` and `scripts/audit_embedded_uninstaller.ps1`, verifying
+requested execution level, `PerMonitorV2` DPI awareness, embedded `VERSIONINFO`, and SHA-256
+integrity. End-to-end installation, upgrade, and uninstallation run on Windows CI (`windows-2025-vs2026`).
 
 ## Running the acceptance
 
 The paragraphs above state the requirement; this is how to meet it. The point is to leave evidence
 somebody can check, not a memory.
 
-**Prepare.** Find a clean Windows 7 SP1 x64 machine or virtual machine, build 7601, with update
-KB3033929 installed. The run installs software, so take a checkpoint first. If the project downloads a
-dependency, the machine also needs KB3140245 or later, or that step is recorded as not reached.
-Building the setup needs no toolchain: take the builder and the three runtimes from a release, as the
-[quick start](/quick-start/) describes, put them in one folder, and point the builder at the project.
+**Prepare.** Find a clean Windows 10 (build 1803+) or Windows 11 x64 machine or virtual machine. The
+run installs software, so take a checkpoint first. Building the setup needs no toolchain: take the
+builder and the three runtimes from a release, as the [quick start](/quick-start/) describes, put them
+in one folder, and point the builder at the project.
 
 ```powershell
 .\nano-installer-native-x64.exe build --project <your project>

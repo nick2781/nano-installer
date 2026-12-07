@@ -1,9 +1,9 @@
 version: 2
 
 updates:
-  # Dependencies are pinned by Cargo.lock and by the nightly toolchain CI builds with, so these
+  # Dependencies are pinned by Cargo.lock and built with stable Rust, so these
   # pull requests are a reminder rather than an automatic bump. An archive or Win32 crate moves
-  # only after it has been built against the Windows 7 baseline and the whole suite is green,
+  # only after it has been built against the Windows 10 (1803+) baseline and the whole suite is green,
   # which is a person's decision and not a merge button.
   - package-ecosystem: cargo
     directory: "/"

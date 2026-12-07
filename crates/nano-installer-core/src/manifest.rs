@@ -79,6 +79,11 @@ impl ManifestSettings {
                 .to_string(),
             r#"    </dependentAssembly>"#.to_string(),
             r#"  </dependency>"#.to_string(),
+            r#"  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">"#.to_string(),
+            r#"    <application>"#.to_string(),
+            r#"      <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>"#.to_string(),
+            r#"    </application>"#.to_string(),
+            r#"  </compatibility>"#.to_string(),
             r#"  <application xmlns="urn:schemas-microsoft-com:asm.v3">"#.to_string(),
             r#"    <windowsSettings>"#.to_string(),
             format!(
@@ -243,6 +248,7 @@ mod tests {
         assert!(loud.require_admin);
         assert!(!loud.dpi_aware);
         let xml = loud.xml();
+        assert!(xml.contains("<supportedOS Id=\"{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}\"/>"));
         assert!(xml.contains("level=\"requireAdministrator\""));
         assert!(xml.contains(">false</dpiAware>"));
         assert!(xml.contains(">unaware</dpiAwareness>"));
