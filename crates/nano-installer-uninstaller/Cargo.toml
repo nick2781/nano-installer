@@ -14,4 +14,4 @@ name = "uninst-stub-native"
 path = "src/main.rs"
 
 [dependencies]
-nano-installer-core = { path = "../nano-installer-core" }
+nano-installer-core = { path = "../nano-installer-core", default-features = false }

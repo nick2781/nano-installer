@@ -20,6 +20,7 @@
 
 ### 修复
 
+- 命令行构建器新增 `inspect --project <目录>` 子命令、`--help`/`-h` 与 `--version`/`-V`，并拒绝缺少路径值或把下一个开关当成路径的参数写法；安装包和卸载程序现在支持将 `--silent` 放在命令行任意位置（不再强制作为第一个参数）；ZIP 解压后端显式拒绝符号链接条目。
 - 依赖与脚本文件下载收紧了传输安全与边界处理：禁止 HTTPS 重定向降级到明文 HTTP，优先协商 TLS 1.2/1.3（Windows 7 上自动回退到 TLS 1.2，不再启用已废弃的 TLS 1.0/1.1），设置连接与读取超时，`Content-Length` 改为按 64 位整数解析以支持超过 4 GiB 的文件，URL 解析补充支持 IPv6 地址与不带斜杠的查询串并拒绝带 `#` 片段的地址。
 - 卸载收尾的自删脚本增加了重试次数上限（最多 60 次）并对路径中的 `%` 做转义，避免文件被长期占用时后台 `cmd.exe` 进程无限空转。
 - 捆绑数据页脚回扫在遇到尾随数据中的伪 `NATVEND1` 标记时，会继续向前查找并核对起始魔数，而不是直接判定文件损坏。
@@ -89,6 +90,7 @@
   `docs/zh-CN/AGENTS.md`，含「啰嗦 / 电报体 / 目标」三版本对照——上一版标准只强调别啰嗦，有人据此把
   文档改成了电报体，这次把「句子要完整」写成了第一条。
 
+- 将 `crates/nano-installer-core/src/lib.rs` 中约 1,550 行纯构建期逻辑拆出到独立模块 `builder.rs`，并将 `zip` 与构建期模块（`builder`/`config`/`icon`/`manifest`/`msi`/`version`/`delta::build_update`）收进 `builder` feature；三个运行时 stub（`lzma`/`zlib`/`uninstaller`）禁用默认 feature 后，卸载程序与 LZMA 运行时的依赖树已彻底移除 `zip` 与 `flate2`，`scripts/build.ps1` 同步将构建器与三个运行时分两次编译，防止 Cargo 特性统一重新把 `builder` 特性带入运行时。
 - 修复 `scripts/report_data.ps1` 用 `$line.Split("|")` 拆分 Markdown 表格行时不认 `\|` 转义的已知问题，新增 `Split-MarkdownRow` 按未转义竖线拆分并还原 `\|`，同时在 `scripts/verify_reports.ps1` 补齐 `a_name_too_long_for_a_short_name_carries_one_the_file_system_can_keep` 完整描述的回归校验。
 - 统一工作区 `Cargo.toml`：`rust-version` 统一提升至 `1.95`，所有成员 crate 统一继承 `license.workspace` 与 `repository.workspace`，移除未使用的 `workspace.package.description`，并将 `windows` 与 `windows-core` 提升至 `[workspace.dependencies]`。
 - 同步 `.github/workflows/release.yml` 构建步骤，改用 `NanoStepCommand` 与 `Start-StepWatchdog`（与 `ci.yml` 对齐）；同步更新 `crates/nano-installer-core/README.md`、`include/nano_plugin.h`、`examples/nsis-migration/legacy.nsi` 及中英 `coverage.mdx` 中的过期表述。
