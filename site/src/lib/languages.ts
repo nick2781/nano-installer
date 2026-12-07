@@ -1,3 +1,4 @@
+import { entryRouteKey, stripBase, withBase } from "@cloudflare/nimbus-docs/runtime";
 import type { SidebarItem } from "@cloudflare/nimbus-docs/types";
 
 /**
@@ -66,4 +67,49 @@ export function forLanguage(
   return tree.filter((item) =>
     subtreeHrefs(item).some((href) => isInLanguage(href, prefix)),
   );
+}
+
+export interface LanguageAlternate {
+  collection: string;
+  lang: string;
+  label: string;
+  route: string;
+  href: string;
+}
+
+/**
+ * Paired routes for a page across the site's two documentation trees (`docs`
+ * and `zh-CN`). Shared by `LanguageSwitch` and `BaseLayout`'s `hreflang`
+ * links so both derive alternate URLs from one source of truth.
+ */
+export function languageAlternates(
+  collection: string | undefined,
+  entryId: string | undefined,
+  pathname: string,
+  baseUrl: string,
+): LanguageAlternate[] {
+  if (!collection || !(collection in MOUNT_PREFIX)) {
+    return [];
+  }
+  const ownPrefix = MOUNT_PREFIX[collection];
+  const served = stripBase(pathname, baseUrl).replace(/\/+$/, "");
+  const insideTree = entryId
+    ? entryRouteKey(entryId)
+    : ownPrefix && (served === ownPrefix || served.startsWith(`${ownPrefix}/`))
+      ? served.slice(ownPrefix.length).replace(/^\/+/, "")
+      : served.replace(/^\/+/, "");
+
+  return [
+    { collection: "zh-CN", label: "中文" },
+    { collection: "docs", label: "English" },
+  ].map((language) => {
+    const prefix = MOUNT_PREFIX[language.collection];
+    const route = insideTree === "" ? `${prefix}/` : `${prefix}/${insideTree}/`;
+    return {
+      ...language,
+      route,
+      href: withBase(route, baseUrl),
+      lang: localeFor(language.collection, "en"),
+    };
+  });
 }

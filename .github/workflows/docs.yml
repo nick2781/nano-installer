@@ -62,15 +62,12 @@ jobs:
         run: ./scripts/audit_docs_languages.ps1
 
       # The sidebar is the other half of the same question, and the one Nimbus
-      # cannot answer here. Its sidebar rules (`nimbus/sidebar-entry`,
-      # `nimbus/orphan-page`) are registered codes with no implementation at the
-      # version the site installs, and every authoring rule it does implement is
-      # handed `findMdxFiles()`, whose walk is `extensions: [".mdx"]` inside the
-      # packaged CLI -- while these pages are `.md`. So the sidebar is held to
-      # nothing upstream: neither direction, neither file. This audit is that
-      # rule -- every page listed once in its own language's groups, every row
-      # answering to a page, no page listed twice -- and it reads the config and
-      # the two content trees only, so it runs before the build costs anything.
+      # cannot answer here: its sidebar rules (`nimbus/sidebar-entry`,
+      # `nimbus/orphan-page`) have no implementation at the version the site
+      # installs. This audit is that rule -- every page listed once in its own
+      # language's groups, every row answering to a page, no page listed twice
+      # -- and it reads the config and the two content trees only, so it runs
+      # before the build costs anything.
       - name: Audit the sidebar
         shell: pwsh
         run: ./scripts/audit_docs_sidebar.ps1
@@ -117,15 +114,19 @@ jobs:
         working-directory: site
         run: pnpm build
 
-      # `nimbus/internal-link` is an error above, and it is implemented -- but it
-      # is handed `findMdxFiles()`, whose walk is `extensions: [".mdx"]`, so a
-      # link between two `.md` pages is not what fails the build: authoring rules
-      # are not run by `astro build` at all, and the CLI never opens one of these
-      # pages. This reads what the build wrote -- every `<a href>` on every page,
-      # the file it lands on and the id it points at, with both sides decoded so a
-      # Chinese anchor is compared as itself -- and it runs here because an anchor
-      # only exists once the heading has been rendered. It is the last gate before
-      # the site becomes the artifact below.
+      - name: Typecheck the site
+        working-directory: site
+        run: pnpm typecheck
+
+      - name: Lint documentation authoring rules
+        working-directory: site
+        run: pnpm lint:docs
+
+      # `nimbus/internal-link` runs above, while this audit reads the built
+      # HTML output in `site/dist`: every `<a href>` on every page, the file it
+      # lands on and the id it points at, with both sides decoded so a Chinese
+      # anchor is compared as itself. It runs after the build because heading
+      # anchors exist only once rendered.
       - name: Audit the links in the built site
         shell: pwsh
         run: ./scripts/audit_docs_links.ps1
