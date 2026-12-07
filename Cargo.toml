@@ -36,7 +36,7 @@ rhai = { version = "1.24", default-features = false, features = ["std", "only_i6
 gpui-kit = { version = "0.13.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
 rfd = { version = "0.18.0", default-features = false }
 windows = "0.58"
-windows-core = "0.58"
+windows-core = "0.62"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
