@@ -457,6 +457,7 @@ impl Drop for Library {
 /// file not being a valid Win32 application, which tells an author nothing about
 /// which half was wrong. The PE header says it plainly, and this runs at build
 /// time as well, so a project learns before it ships.
+#[cfg(any(feature = "builder", test))]
 pub fn check_x64_dll(name: &str, bytes: &[u8]) -> Result<()> {
     let short = |what: &str| -> anyhow::Error {
         anyhow::anyhow!("{name} is not a DLL this runtime can load: {what}")

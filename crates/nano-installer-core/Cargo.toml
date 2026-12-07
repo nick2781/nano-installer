@@ -13,6 +13,10 @@ description = "Shared native bundle and Win32 runtime for nano-installer"
 name = "nano_installer_core"
 path = "src/lib.rs"
 
+[features]
+default = ["builder"]
+builder = ["dep:zip"]
+
 [dependencies]
 anyhow.workspace = true
 roxmltree.workspace = true
@@ -20,7 +24,9 @@ serde_json.workspace = true
 rhai.workspace = true
 # An update package carries only the files that changed, and the builder
 # writes them itself so a project does not have to archive anything by hand.
-zip.workspace = true
+# Kept optional behind `builder` so runtime stubs and the uninstaller stay
+# free of archive writer dependencies.
+zip = { workspace = true, optional = true }
 # The `implement` macro the accessibility object is built with writes its own
 # paths against `windows_core`, so that crate has to be nameable here.
 windows-core.workspace = true
