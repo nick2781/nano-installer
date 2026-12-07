@@ -56,22 +56,30 @@ try {
             [string]$OutputDir,
             [string]$Label
         )
-        $stderrFile = Join-Path $smokeRoot "$Label-stderr.txt"
-        $stdoutFile = Join-Path $smokeRoot "$Label-stdout.txt"
-        $proc = Start-Process -FilePath $Executable `
-            -ArgumentList "--extract `"$Archive`" `"$OutputDir`"" `
-            -NoNewWindow `
-            -RedirectStandardOutput $stdoutFile `
-            -RedirectStandardError $stderrFile `
-            -PassThru
-        if (-not $proc.WaitForExit(60000)) {
-            try { $proc.Kill() } catch {}
-            $errText = if (Test-Path -LiteralPath $stderrFile) { Get-Content -LiteralPath $stderrFile -Raw } else { "" }
-            throw "$Label stub extraction timed out after 60s. stderr: $errText"
-        }
-        if ($proc.ExitCode -ne 0) {
-            $errText = if (Test-Path -LiteralPath $stderrFile) { Get-Content -LiteralPath $stderrFile -Raw } else { "" }
-            throw "$Label stub extraction failed with exit code $($proc.ExitCode). stderr: $errText"
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $Executable
+        $psi.Arguments = "--extract `"$Archive`" `"$OutputDir`""
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.CreateNoWindow = $true
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        try {
+            $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+            $stderrTask = $proc.StandardError.ReadToEndAsync()
+            if (-not $proc.WaitForExit(60000)) {
+                try { $proc.Kill() } catch {}
+                throw "$Label stub extraction timed out after 60s"
+            }
+            # Parameterless WaitForExit flushes redirected streams and populates ExitCode on PS 5.1.
+            $proc.WaitForExit()
+            $errText = $stderrTask.Result
+            $null = $stdoutTask.Result
+            if ($proc.ExitCode -ne 0) {
+                throw "$Label stub extraction failed with exit code $($proc.ExitCode). stderr: $errText"
+            }
+        } finally {
+            $proc.Dispose()
         }
     }
 
