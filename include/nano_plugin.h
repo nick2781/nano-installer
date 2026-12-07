@@ -26,7 +26,7 @@
         appended to `nano_plugin_host`, and the three parameters of a plugin
         function never change.
 
-    This file is the specification; docs/{en,zh-CN}/PLUGIN_API.md is the same
+    This file is the specification; site/src/content/{docs,zh-CN}/guides/plugins.mdx is the same
     contract written out, with an example and the failure modes.
 
     Not in this ABI, deliberately: no plugin can add a script primitive, replace

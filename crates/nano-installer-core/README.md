@@ -7,18 +7,19 @@ This x64/Unicode runtime targets Windows 7 SP1 and later. It uses only:
 - GDI alpha blending for bitmap rendering;
 - a self-contained project bundle appended to the generated executable.
 
-It intentionally does not depend on `nano-installer-lib`, eframe, egui, winit, glutin, OpenGL,
+It intentionally does not depend on eframe, egui, winit, glutin, OpenGL,
 Taffy, or the Rust image crate. `roxmltree`, `serde_json`, and `rhai` cover layout parsing,
 configuration, and project script execution.
 
 ```text
 crates/
-├── nano-installer-core/       # shared bundle and Win32 layout runtime
-├── nano-installer-cli/        # nano-installer-native-x64.exe
-├── nano-installer-gui/        # Windows 10+ eframe/egui frontend
-├── nano-installer-stub-lzma/  # lzma-stub-native.exe
-├── nano-installer-stub-zlib/  # zlib-stub-native.exe
-└── nano-installer-uninstaller/# uninst-stub-native.exe
+├── nano-installer-core/          # shared bundle, builder, and Win32 layout runtime
+├── nano-installer-cli/           # nano-installer-native-x64.exe
+├── nano-installer-gui/           # Windows 10+ eframe/egui frontend
+├── nano-installer-plugin-sample/ # reference DLL plugin for include/nano_plugin.h
+├── nano-installer-stub-lzma/     # lzma-stub-native.exe
+├── nano-installer-stub-zlib/     # zlib-stub-native.exe
+└── nano-installer-uninstaller/   # uninst-stub-native.exe
 ```
 
 The builder detects ZIP versus 7z from the payload signature, then copies the corresponding sibling
@@ -51,10 +52,12 @@ uninstaller, and all four pass the PE import audit. The separate Windows 10+ GUI
 any of these artifacts. Per-binary sizes are measured from `target/release/` after each build and are
 tracked as release metrics rather than documented here.
 
-## Next slice
+## Current status
 
 The backend executables extract real 7z and ZIP archives for the install action. Core records
-deployed files, shortcuts, and autostart entries in a manifest, backs up replaced files for rollback,
-and writes an uninstall registry key; the uninstaller removes only tracked files. A project that
-ships `scripts/install.rhai` or `scripts/uninstall.rhai` runs those scripts through fixed primitives
-instead of the built-in steps. Cancellation, automatic UAC, and code signing remain open.
+deployed files, directories, shortcuts, services, and autostart entries in a manifest, backs up
+replaced files for rollback, writes an uninstall registry key, supports task cancellation, injects
+application manifests (UAC and DPI awareness), wraps setups in MSI packages, and executes
+`scripts/install.rhai`, `scripts/uninstall.rhai`, and `scripts/pages.rhai` through fixed primitives.
+Repository release artifacts remain unsigned; product pipelines sign outputs through
+`finalize.installer`, `finalize.uninstaller`, and `finalize.package`.

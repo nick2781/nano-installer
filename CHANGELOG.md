@@ -18,6 +18,13 @@
 
 ## [未发布]
 
+### 修复
+
+- 依赖与脚本文件下载收紧了传输安全与边界处理：禁止 HTTPS 重定向降级到明文 HTTP，优先协商 TLS 1.2/1.3（Windows 7 上自动回退到 TLS 1.2，不再启用已废弃的 TLS 1.0/1.1），设置连接与读取超时，`Content-Length` 改为按 64 位整数解析以支持超过 4 GiB 的文件，URL 解析补充支持 IPv6 地址与不带斜杠的查询串并拒绝带 `#` 片段的地址。
+- 卸载收尾的自删脚本增加了重试次数上限（最多 60 次）并对路径中的 `%` 做转义，避免文件被长期占用时后台 `cmd.exe` 进程无限空转。
+- 捆绑数据页脚回扫在遇到尾随数据中的伪 `NATVEND1` 标记时，会继续向前查找并核对起始魔数，而不是直接判定文件损坏。
+- 补齐插件宿主回调的空指针防御，修正示例插件在检查 `struct_size` 之前解引用宿主表的风险，并修正 COM 初始化守卫仅在 `CoInitializeEx` 成功时才配对调用 `CoUninitialize`、消除外壳目录查询在异常路径上的内存泄漏。
+
 ### 改进
 
 - 最低支持的版本上又补做了三项实机观察。按住窗口自己的背景拖动，窗口会跟着走，矩形从 left 600 / top 295
@@ -82,9 +89,9 @@
   `docs/zh-CN/AGENTS.md`，含「啰嗦 / 电报体 / 目标」三版本对照——上一版标准只强调别啰嗦，有人据此把
   文档改成了电报体，这次把「句子要完整」写成了第一条。
 
-- 已知未修：`scripts/report_data.ps1` 用 `$line.Split("|")` 读用例表，不认 `\|` 转义，所以
-  `a_name_too_long_for_a_short_name_carries_one_the_file_system_can_keep` 那一格的说明在报告里会被
-  竖线截断；用例说明审计只看单元格非空，因此不会报，留待单独一轮修。
+- 修复 `scripts/report_data.ps1` 用 `$line.Split("|")` 拆分 Markdown 表格行时不认 `\|` 转义的已知问题，新增 `Split-MarkdownRow` 按未转义竖线拆分并还原 `\|`，同时在 `scripts/verify_reports.ps1` 补齐 `a_name_too_long_for_a_short_name_carries_one_the_file_system_can_keep` 完整描述的回归校验。
+- 统一工作区 `Cargo.toml`：`rust-version` 统一提升至 `1.95`，所有成员 crate 统一继承 `license.workspace` 与 `repository.workspace`，移除未使用的 `workspace.package.description`，并将 `windows` 与 `windows-core` 提升至 `[workspace.dependencies]`。
+- 同步 `.github/workflows/release.yml` 构建步骤，改用 `NanoStepCommand` 与 `Start-StepWatchdog`（与 `ci.yml` 对齐）；同步更新 `crates/nano-installer-core/README.md`、`include/nano_plugin.h`、`examples/nsis-migration/legacy.nsi` 及中英 `coverage.mdx` 中的过期表述。
 
 ## [2026.10.10]
 

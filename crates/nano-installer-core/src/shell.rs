@@ -21,23 +21,61 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::Shell::{SHGetKnownFolderPath, KF_FLAG_DEFAULT};
 
-struct ComGuard;
+/// Owns one `CoInitializeEx` reference on the current thread.
+///
+/// Only calls `CoUninitialize` when `CoInitializeEx` succeeded (`S_OK` or
+/// `S_FALSE`). When the thread is already initialized in another concurrency
+/// model (`RPC_E_CHANGED_MODE`), Microsoft's COM contract forbids calling
+/// `CoUninitialize`.
+pub(crate) struct ComGuard {
+    initialized: bool,
+}
+
+impl ComGuard {
+    /// Initializes COM in STA mode, balancing `CoUninitialize` only if it
+    /// succeeded.
+    pub(crate) fn init_apartment() -> Self {
+        let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        Self {
+            initialized: hr.is_ok(),
+        }
+    }
+
+    /// Initializes COM in STA mode and returns an error if initialization
+    /// failed (including `RPC_E_CHANGED_MODE`).
+    pub(crate) fn try_init_apartment() -> windows::core::Result<Self> {
+        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
+        Ok(Self { initialized: true })
+    }
+}
 
 impl Drop for ComGuard {
     fn drop(&mut self) {
-        unsafe { CoUninitialize() };
+        if self.initialized {
+            // SAFETY: Balanced with the successful `CoInitializeEx` in `Self`.
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
+/// Frees a COM task-allocated buffer on drop so early `?` returns never leak.
+struct CoTaskMemGuard(*mut core::ffi::c_void);
+
+impl Drop for CoTaskMemGuard {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: Pointer was returned by a Shell COM allocator (`SHGetKnownFolderPath`).
+            unsafe { CoTaskMemFree(Some(self.0)) };
+        }
     }
 }
 
 fn wide(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(std::iter::once(0)).collect()
+    crate::install::wide(value)
 }
 
 fn com() -> ComGuard {
-    unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-    }
-    ComGuard
+    ComGuard::init_apartment()
 }
 
 /// Owns a kernel handle so an early return still closes it.
@@ -118,8 +156,8 @@ pub(super) fn kill_processes(exe_name: &str) -> Result<u32> {
 pub(super) fn known_folder(folder: &windows::core::GUID) -> Result<PathBuf> {
     let raw: PWSTR = unsafe { SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, HANDLE::default()) }
         .context("failed to resolve a shell folder")?;
+    let _free = CoTaskMemGuard(raw.as_ptr().cast());
     let text = unsafe { raw.to_string() }.context("shell folder path is not Unicode")?;
-    unsafe { CoTaskMemFree(Some(raw.as_ptr().cast())) };
     Ok(PathBuf::from(text))
 }
 

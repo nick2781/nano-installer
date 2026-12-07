@@ -20,12 +20,11 @@ use windows::Win32::Foundation::GetLastError;
 use windows::Win32::Networking::WinHttp::{
     WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable,
     WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
-    WinHttpSetOption, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_FLAG_REFRESH, WINHTTP_FLAG_SECURE,
-    WINHTTP_FLAG_SECURE_PROTOCOL_TLS1, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_1,
-    WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2, WINHTTP_OPEN_REQUEST_FLAGS,
-    WINHTTP_OPTION_REDIRECT_POLICY, WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS,
-    WINHTTP_OPTION_SECURE_PROTOCOLS, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER,
-    WINHTTP_QUERY_STATUS_CODE,
+    WinHttpSetOption, WinHttpSetTimeouts, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_FLAG_REFRESH,
+    WINHTTP_FLAG_SECURE, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3,
+    WINHTTP_OPEN_REQUEST_FLAGS, WINHTTP_OPTION_REDIRECT_POLICY,
+    WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP, WINHTTP_OPTION_SECURE_PROTOCOLS,
+    WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
 };
 use windows::Win32::Security::Cryptography::{
     CryptAcquireContextW, CryptCreateHash, CryptDestroyHash, CryptGetHashParam, CryptHashData,
@@ -127,6 +126,10 @@ fn fetch(
         },
         "starting an HTTP session",
     )?;
+    // Bound synchronous WinHTTP operations so a stalled peer cannot hang the
+    // installer indefinitely and cancellation checkpoints stay reachable.
+    unsafe { WinHttpSetTimeouts(session.0, 30_000, 30_000, 30_000, 60_000) }
+        .map_err(|_| last_error("configuring HTTP timeouts"))?;
     let host = wide(&endpoint.host);
     let connection = Handle::open(
         unsafe { WinHttpConnect(session.0, PCWSTR(host.as_ptr()), endpoint.port, 0) },
@@ -154,8 +157,9 @@ fn fetch(
         &format!("preparing the request for {url}"),
     )?;
     // A release is normally announced behind a redirect, so the request follows
-    // one rather than reporting the server that answered first.
-    let policy = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS.to_ne_bytes();
+    // one rather than reporting the server that answered first, while refusing
+    // HTTPS-to-HTTP downgrades.
+    let policy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP.to_ne_bytes();
     unsafe {
         WinHttpSetOption(
             Some(request.0),
@@ -165,19 +169,28 @@ fn fetch(
     }
     .map_err(|_| last_error("setting the redirect policy"))?;
     if endpoint.secure {
-        // WinHTTP's own default on the older systems this product supports can
-        // leave out TLS 1.2, which is what most download hosts now require.
-        let protocols: u32 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1
-            | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_1
-            | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
-        unsafe {
+        // WinHTTP's own default on older systems can leave out TLS 1.2, while
+        // Windows 7 rejects the TLS 1.3 flag. Prefer TLS 1.2+1.3 and fall back
+        // to TLS 1.2 when the host OS does not recognize TLS 1.3.
+        let modern: u32 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
+        let modern_result = unsafe {
             WinHttpSetOption(
                 Some(request.0),
                 WINHTTP_OPTION_SECURE_PROTOCOLS,
-                Some(&protocols.to_ne_bytes()),
+                Some(&modern.to_ne_bytes()),
             )
+        };
+        if modern_result.is_err() {
+            let tls12: u32 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2;
+            unsafe {
+                WinHttpSetOption(
+                    Some(request.0),
+                    WINHTTP_OPTION_SECURE_PROTOCOLS,
+                    Some(&tls12.to_ne_bytes()),
+                )
+            }
+            .map_err(|_| last_error("enabling TLS 1.2"))?;
         }
-        .map_err(|_| last_error("enabling TLS"))?;
     }
     unsafe { WinHttpSendRequest(request.0, None, None, 0, 0, 0) }
         .map_err(|_| last_error(&format!("asking for {url}")))?;
@@ -188,10 +201,9 @@ fn fetch(
     if !(200..300).contains(&status) {
         bail!("{url} answered HTTP {status}");
     }
-    let announced = query_u32(request.0, WINHTTP_QUERY_CONTENT_LENGTH)
+    let announced = query_u64(request.0, WINHTTP_QUERY_CONTENT_LENGTH)
         .ok()
-        .filter(|length| *length > 0)
-        .map(u64::from);
+        .filter(|length| *length > 0);
 
     let mut file = std::fs::File::create(target)
         .with_context(|| format!("cannot write {}", target.display()))?;
@@ -249,32 +261,55 @@ struct Endpoint {
 }
 
 fn endpoint(url: &str) -> Result<Endpoint> {
+    if url.contains('#') {
+        bail!("{url} carries a fragment, which a download URL cannot send");
+    }
     let (secure, rest) = match url.split_once("://") {
         Some((scheme, rest)) if scheme.eq_ignore_ascii_case("https") => (true, rest),
         Some((scheme, rest)) if scheme.eq_ignore_ascii_case("http") => (false, rest),
         Some((scheme, _)) => bail!("{url} uses {scheme}, and a download can only be http or https"),
         None => bail!("{url} is not a URL"),
     };
-    let (authority, path) = match rest.find('/') {
-        Some(index) => (&rest[..index], &rest[index..]),
-        None => (rest, "/"),
+    let (authority, path) = match rest.find(['/', '?']) {
+        Some(index) if rest.as_bytes()[index] == b'/' => {
+            (&rest[..index], rest[index..].to_string())
+        }
+        Some(index) => (&rest[..index], format!("/{}", &rest[index..])),
+        None => (rest, "/".to_string()),
     };
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) => (
-            host,
-            port.parse::<u16>()
-                .with_context(|| format!("{url} does not carry a port number"))?,
-        ),
-        None => (authority, if secure { 443 } else { 80 }),
+    let default_port = if secure { 443 } else { 80 };
+    let (host, port) = if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((ipv6, remainder)) = after_open.split_once(']') else {
+            bail!("{url} has an unclosed IPv6 address");
+        };
+        let port = if remainder.is_empty() {
+            default_port
+        } else if let Some(port_text) = remainder.strip_prefix(':') {
+            port_text
+                .parse::<u16>()
+                .with_context(|| format!("{url} does not carry a port number"))?
+        } else {
+            bail!("{url} carries unexpected text after its IPv6 address");
+        };
+        (ipv6, port)
+    } else {
+        match authority.rsplit_once(':') {
+            Some((host, port)) => (
+                host,
+                port.parse::<u16>()
+                    .with_context(|| format!("{url} does not carry a port number"))?,
+            ),
+            None => (authority, default_port),
+        }
     };
-    if host.is_empty() {
-        bail!("{url} names no host");
+    if host.is_empty() || host.contains('@') || host.chars().any(char::is_whitespace) {
+        bail!("{url} names no valid host");
     }
     Ok(Endpoint {
         secure,
         host: host.to_string(),
         port,
-        path: path.to_string(),
+        path,
     })
 }
 
@@ -304,7 +339,7 @@ fn last_error(what: &str) -> anyhow::Error {
     anyhow::anyhow!("{what} failed (WinHTTP error {})", code.0)
 }
 
-/// Reads a numeric response header, which is how the status and the length come
+/// Reads a numeric response header, which is how the HTTP status code comes
 /// back.
 fn query_u32(request: *mut core::ffi::c_void, header: u32) -> Result<u32> {
     let mut value = 0u32;
@@ -320,6 +355,29 @@ fn query_u32(request: *mut core::ffi::c_void, header: u32) -> Result<u32> {
         )?;
     }
     Ok(value)
+}
+
+/// Reads a 64-bit numeric response header as text so values over 4 GiB (such
+/// as large `Content-Length` responses) do not overflow `u32` and still work
+/// on Windows 7.
+fn query_u64(request: *mut core::ffi::c_void, header: u32) -> Result<u64> {
+    let mut buffer = [0u16; 32];
+    let mut size = std::mem::size_of_val(&buffer) as u32;
+    unsafe {
+        WinHttpQueryHeaders(
+            request,
+            header,
+            PCWSTR::null(),
+            Some(buffer.as_mut_ptr().cast()),
+            &mut size,
+            std::ptr::null_mut(),
+        )?;
+    }
+    let units = ((size as usize) / std::mem::size_of::<u16>()).min(buffer.len());
+    let text = String::from_utf16_lossy(&buffer[..units]);
+    text.trim()
+        .parse::<u64>()
+        .with_context(|| format!("HTTP header is not an unsigned 64-bit integer: {text}"))
 }
 
 /// A running SHA-256, backed by the machine's own cryptographic provider.
@@ -415,6 +473,16 @@ mod tests {
         // The scheme is matched however it is written, because a project's
         // configuration is hand-written text.
         assert!(endpoint("HTTPS://example.test/x").expect("a URL").secure);
+
+        let ipv6 = endpoint("https://[::1]:8443/pkg.exe").expect("an IPv6 URL");
+        assert!(ipv6.secure);
+        assert_eq!(ipv6.host, "::1");
+        assert_eq!(ipv6.port, 8443);
+        assert_eq!(ipv6.path, "/pkg.exe");
+
+        let query_only = endpoint("https://example.test?v=1").expect("a query URL");
+        assert_eq!(query_only.host, "example.test");
+        assert_eq!(query_only.path, "/?v=1");
     }
 
     #[test]
@@ -424,6 +492,9 @@ mod tests {
             "example.test/app.zip",
             "https:///app.zip",
             "https://example.test:not-a-port/app.zip",
+            "https://[::1/app.zip",
+            "https://example.test/app.zip#section",
+            "https://user:pass@example.test/app.zip",
         ] {
             assert!(endpoint(url).is_err(), "{url} should be refused");
         }

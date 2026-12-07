@@ -69,6 +69,15 @@ function Get-CaseModule {
     return ($parts[0..($parts.Count - 2)] -join "::")
 }
 
+# Splits a Markdown table row on unescaped `|` so cells carrying `\|` keep
+# their full text instead of truncating at the literal bar.
+function Split-MarkdownRow {
+    param([string]$Line)
+
+    $parts = [regex]::Split($Line, '(?<!\\)\|')
+    return @($parts | Select-Object -Skip 1 | ForEach-Object { $_.Replace('\|', '|') })
+}
+
 function Get-TestCatalog {
     param([string]$RepoRoot, [string]$Language = "en-US")
 
@@ -84,7 +93,7 @@ function Get-TestCatalog {
             if (-not $line.StartsWith("|")) {
                 continue
             }
-            $cells = @($line.Split("|") | Select-Object -Skip 1)
+            $cells = Split-MarkdownRow -Line $line
             if ($cells.Count -lt 3) {
                 continue
             }
@@ -176,7 +185,7 @@ function Get-TestCatalog {
             if (-not $line.StartsWith("|")) {
                 continue
             }
-            $cells = @($line.Split("|") | Select-Object -Skip 1)
+            $cells = Split-MarkdownRow -Line $line
             if ($cells.Count -lt 3) {
                 continue
             }
@@ -235,7 +244,7 @@ function Get-TestLayerCatalog {
             if ($started) { break }
             continue
         }
-        $cells = @($line.Split("|") | Select-Object -Skip 1)
+        $cells = Split-MarkdownRow -Line $line
         if ($cells.Count -ne 5) {
             continue
         }
@@ -321,7 +330,7 @@ function Get-TestCoverage {
             $item = -1
             continue
         }
-        $cells = @($line.Split("|") | Select-Object -Skip 1)
+        $cells = Split-MarkdownRow -Line $line
         if ($cells.Count -ne 3) {
             continue
         }
