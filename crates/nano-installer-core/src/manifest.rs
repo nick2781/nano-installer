@@ -121,6 +121,18 @@ pub fn replace_exe_manifest(exe_path: &Path, settings: &ManifestSettings) -> Res
     unsafe {
         let handle = BeginUpdateResourceW(PCWSTR::from_raw(exe_path_wide.as_ptr()), false)
             .with_context(|| format!("failed to open PE resources: {}", exe_path.display()))?;
+        // Raw stubs carry a linker-embedded baseline manifest (language 0x0409)
+        // so standalone `--extract` runs can load ComCtl32 v6. Remove it before
+        // writing the project's authoritative neutral-language manifest so no
+        // duplicate RT_MANIFEST entry remains in the generated executable.
+        let _ = UpdateResourceW(
+            handle,
+            resource_id(RT_MANIFEST),
+            resource_id(MANIFEST_RESOURCE_ID),
+            0x0409,
+            None,
+            0,
+        );
         let update_result = UpdateResourceW(
             handle,
             resource_id(RT_MANIFEST),
