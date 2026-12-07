@@ -1,0 +1,26 @@
+{
+  "width": 560,
+  "height": 340,
+  "title": "@uninstall_title",
+  "padding": 24,
+  "gap": 16,
+  "body": [
+    {
+      "type": "heading",
+      "text": "@uninstalling_heading",
+      "size": "xl"
+    },
+    {
+      "type": "text",
+      "bind": "status",
+      "text": "@uninstalling_default_status",
+      "muted": true
+    },
+    {
+      "type": "progress",
+      "id": "uninstallProgress",
+      "bind": "progress",
+      "show_percent": true
+    }
+  ]
+}

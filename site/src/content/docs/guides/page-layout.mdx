@@ -11,8 +11,55 @@ Without roles, the wizard uses the second page for progress and the last page fo
 A single-page list reports its outcome in a message box. The [quick start](/quick-start/) contains
 complete install and uninstall layouts to build from.
 
-Layouts are mostly absolute positions, with flow containers where you need them. Only the attributes
-marked Supported below do anything.
+## Declarative JSON pages (`gpui-kit`)
+
+On Windows 10 (build 1803+) x64, wizard pages can be written as declarative `.json` files rendered
+natively with `gpui-kit` (hardware-accelerated Direct3D 11, AccessKit accessibility, and light/dark
+theme support). See `examples/gpui-modern/` for a complete install and uninstall example.
+
+Set `ui.renderer` (`"auto"` by default, `"gpui"`, or `"win32"`), `ui.theme` (`"system"`, `"light"`,
+or `"dark"`), and optional `ui.accent` (`"#RRGGBB"`) in `installer_config.json`. Any `.json` page
+automatically activates the `gpui-kit` runtime under `"auto"`.
+
+```json
+{
+  "width": 660,
+  "height": 440,
+  "title": "@app_title",
+  "padding": 24,
+  "gap": 16,
+  "body": [
+    { "type": "heading", "text": "@welcome_heading", "size": "xl" },
+    { "type": "text", "text": "@welcome_subtitle", "muted": true },
+    {
+      "type": "card",
+      "children": [
+        { "type": "input", "id": "editDir", "bind": "install_path", "label": "@install_dir_label", "required": true },
+        { "type": "checkbox", "id": "chkAgreement", "bind": "agreement", "label": "@accept_terms" }
+      ]
+    },
+    { "type": "spacer" },
+    {
+      "type": "row",
+      "justify": "end",
+      "gap": 8,
+      "children": [
+        { "type": "button", "label": "@cancel", "variant": "ghost", "action": "close_confirm" },
+        { "type": "button", "label": "@install_now", "variant": "primary", "action": "install", "requires": ["agreement"] }
+      ]
+    }
+  ]
+}
+```
+
+Supported JSON node types: `column`, `row`, `card`, `heading`, `text`, `image`, `button`, `input`,
+`checkbox`, `radio_group`, `select`, `progress`, `link`, `divider`, and `spacer`.
+
+## XML layouts (compatibility)
+
+XML layouts remain supported for existing projects (or rendered through `gpui-kit` when
+`ui.renderer` is set to `"gpui"`). Layouts are mostly absolute positions, with flow containers where
+you need them. Only the attributes marked Supported below do anything.
 
 ## Page
 

@@ -4007,8 +4007,10 @@ name = "nano-installer-core"
 version = "2026.10.10"
 dependencies = [
  "anyhow",
+ "gpui-kit",
  "rhai",
  "roxmltree",
+ "serde",
  "serde_json",
  "tempfile",
  "windows 0.58.0",

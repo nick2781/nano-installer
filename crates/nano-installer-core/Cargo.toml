@@ -16,12 +16,15 @@ path = "src/lib.rs"
 [features]
 default = ["builder"]
 builder = ["dep:zip"]
+gpui-ui = ["dep:gpui-kit"]
 
 [dependencies]
 anyhow.workspace = true
 roxmltree.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 rhai.workspace = true
+gpui-kit = { workspace = true, optional = true }
 # An update package carries only the files that changed, and the builder
 # writes them itself so a project does not have to archive anything by hand.
 # Kept optional behind `builder` so runtime stubs and the uninstaller stay

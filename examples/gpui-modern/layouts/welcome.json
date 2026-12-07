@@ -1,0 +1,125 @@
+{
+  "width": 660,
+  "height": 440,
+  "title": "@app_title",
+  "padding": 24,
+  "gap": 16,
+  "body": [
+    {
+      "type": "heading",
+      "text": "@welcome_heading",
+      "size": "xl"
+    },
+    {
+      "type": "text",
+      "text": "@welcome_subtitle",
+      "muted": true
+    },
+    {
+      "type": "card",
+      "padding": 16,
+      "gap": 12,
+      "children": [
+        {
+          "type": "row",
+          "gap": 8,
+          "align": "end",
+          "children": [
+            {
+              "type": "input",
+              "id": "editDir",
+              "bind": "install_path",
+              "label": "@install_dir_label",
+              "placeholder": "@install_dir_placeholder",
+              "required": true
+            },
+            {
+              "type": "button",
+              "id": "btnBrowse",
+              "label": "@browse",
+              "variant": "outline",
+              "action": "browse_install_path"
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "gap": 16,
+          "children": [
+            {
+              "type": "checkbox",
+              "id": "chkDesktop",
+              "bind": "desktop_shortcut",
+              "label": "@create_desktop_shortcut"
+            },
+            {
+              "type": "checkbox",
+              "id": "chkStartMenu",
+              "bind": "start_menu",
+              "label": "@create_start_menu"
+            }
+          ]
+        },
+        {
+          "type": "divider"
+        },
+        {
+          "type": "row",
+          "justify": "between",
+          "align": "center",
+          "children": [
+            {
+              "type": "checkbox",
+              "id": "chkAgreement",
+              "bind": "agreement",
+              "label": "@accept_terms",
+              "checked": true
+            },
+            {
+              "type": "link",
+              "label": "@view_terms",
+              "action": "open_url:terms"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "spacer"
+    },
+    {
+      "type": "row",
+      "justify": "between",
+      "align": "center",
+      "children": [
+        {
+          "type": "select",
+          "id": "language",
+          "bind": "language"
+        },
+        {
+          "type": "row",
+          "gap": 8,
+          "justify": "end",
+          "children": [
+            {
+              "type": "button",
+              "id": "btnCancel",
+              "label": "@cancel",
+              "variant": "ghost",
+              "action": "close_confirm"
+            },
+            {
+              "type": "button",
+              "id": "btnInstall",
+              "label": "@install_now",
+              "variant": "primary",
+              "action": "install",
+              "requires": ["agreement"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

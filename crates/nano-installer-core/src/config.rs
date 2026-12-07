@@ -73,7 +73,17 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("components", &["items"]),
     ("dependencies", &["items"]),
     ("localization", &["default_locale", "supported_locales"]),
-    ("ui", &["dpi_aware", "dpi_threshold", "dialog_layout"]),
+    (
+        "ui",
+        &[
+            "dpi_aware",
+            "dpi_threshold",
+            "dialog_layout",
+            "renderer",
+            "theme",
+            "accent",
+        ],
+    ),
     ("wizard", &["pages", "uninstall_pages"]),
     ("uninstall", &["data_paths"]),
     (
@@ -236,6 +246,31 @@ pub(super) fn audit(config: &Value) -> Result<()> {
                     audit_components(&path, entry, base_payload, &mut problems)
                 }
                 ("dependencies", "items") => audit_dependencies(&path, entry, &mut problems),
+                ("ui", "renderer") => {
+                    if !matches!(entry.as_str(), Some("auto" | "gpui" | "win32")) {
+                        problems.push(format!(
+                            "{path}: must be one of \"auto\", \"gpui\", or \"win32\""
+                        ));
+                    }
+                }
+                ("ui", "theme") => {
+                    if !matches!(entry.as_str(), Some("system" | "light" | "dark")) {
+                        problems.push(format!(
+                            "{path}: must be one of \"system\", \"light\", or \"dark\""
+                        ));
+                    }
+                }
+                ("ui", "accent") => {
+                    if entry
+                        .as_str()
+                        .and_then(|raw| crate::ui_schema::parse_hex_color(raw).ok())
+                        .is_none()
+                    {
+                        problems.push(format!(
+                            "{path}: must be a 6-digit hex color such as \"#009789\""
+                        ));
+                    }
+                }
                 ("finalize", "installer" | "uninstaller" | "package") => {
                     // A command that is not there would leave the author
                     // believing their setup is signed when it is not.

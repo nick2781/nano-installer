@@ -10,7 +10,54 @@ sidebar:
 报告完成。单页项目改用消息框报告结果。[快速开始](/zh-CN/quick-start/)包含可以直接构建的安装
 和卸载布局，适合作为起点。
 
-布局以绝对定位为主，需要时也可以用流式容器；只有下表里标着「已支持」的属性才生效。
+## 声明式 JSON 页面（`gpui-kit`）
+
+在 Windows 10（build 1803+）x64 基线上，你可以直接用声明式 `.json` 文件编写安装与卸载向导页，
+由内置的 `gpui-kit` 运行时原生渲染（Direct3D 11 硬件加速、AccessKit 无障碍支持、系统/浅色/深色
+主题与自定义品牌色）。完整示例见仓库内的 `examples/gpui-modern/`。
+
+在 `installer_config.json` 中可通过 `ui.renderer`（默认 `"auto"`，可选 `"gpui"` 或 `"win32"`）、
+`ui.theme`（`"system"`、`"light"` 或 `"dark"`）与 `ui.accent`（如 `"#009789"`）控制渲染器与外观。
+在 `"auto"` 模式下，只要首页布局为 `.json` 就会自动启用 `gpui-kit` 窗口。
+
+```json
+{
+  "width": 660,
+  "height": 440,
+  "title": "@app_title",
+  "padding": 24,
+  "gap": 16,
+  "body": [
+    { "type": "heading", "text": "@welcome_heading", "size": "xl" },
+    { "type": "text", "text": "@welcome_subtitle", "muted": true },
+    {
+      "type": "card",
+      "children": [
+        { "type": "input", "id": "editDir", "bind": "install_path", "label": "@install_dir_label", "required": true },
+        { "type": "checkbox", "id": "chkAgreement", "bind": "agreement", "label": "@accept_terms" }
+      ]
+    },
+    { "type": "spacer" },
+    {
+      "type": "row",
+      "justify": "end",
+      "gap": 8,
+      "children": [
+        { "type": "button", "label": "@cancel", "variant": "ghost", "action": "close_confirm" },
+        { "type": "button", "label": "@install_now", "variant": "primary", "action": "install", "requires": ["agreement"] }
+      ]
+    }
+  ]
+}
+```
+
+支持的 JSON 节点类型：`column`、`row`、`card`、`heading`、`text`、`image`、`button`、`input`、
+`checkbox`、`radio_group`、`select`、`progress`、`link`、`divider` 与 `spacer`。
+
+## XML 布局（兼容格式）
+
+既有项目的 XML 布局继续兼容（也可设置 `"ui": { "renderer": "gpui" }` 交由 `gpui-kit` 渲染）。
+XML 布局以绝对定位为主，需要时也可以用流式容器；只有下表里标着「已支持」的属性才生效。
 
 ## Page
 

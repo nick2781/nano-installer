@@ -138,6 +138,9 @@ build refuses two pages that answer to one id. `title` is the heading a report s
 | `ui.dpi_aware` | bool | Enable DPI awareness and layout scaling, defaults to `true` |
 | `ui.dpi_threshold` | integer | DPI at which `@2x` images are preferred, defaults to `144` |
 | `ui.dialog_layout` | string | Layout used for the confirmation dialog, defaults to `layouts/msgBox.xml` |
+| `ui.renderer` | string | Interactive UI renderer: `auto` (default — `gpui-kit` for `.json` pages, Win32 for `.xml`), `gpui`, or `win32` |
+| `ui.theme` | string | `gpui-kit` theme mode: `system` (default), `light`, or `dark` |
+| `ui.accent` | string | Optional 6-digit hex primary accent color for `gpui-kit`, e.g. `#009789` |
 
 The builder also writes `ui.dpi_aware` into the setup's application manifest file, so Windows knows
 the window scales itself instead of stretching a blurry bitmap of it. With it on, the manifest file

@@ -1,0 +1,35 @@
+{
+  "width": 560,
+  "height": 340,
+  "title": "@uninstall_title",
+  "padding": 24,
+  "gap": 16,
+  "body": [
+    {
+      "type": "heading",
+      "text": "@uninstall_finish_heading",
+      "size": "xl"
+    },
+    {
+      "type": "text",
+      "text": "@uninstall_finish_subtitle",
+      "muted": true
+    },
+    {
+      "type": "spacer"
+    },
+    {
+      "type": "row",
+      "justify": "end",
+      "children": [
+        {
+          "type": "button",
+          "id": "btnUninstallDone",
+          "label": "@finish_close",
+          "variant": "primary",
+          "action": "close"
+        }
+      ]
+    }
+  ]
+}

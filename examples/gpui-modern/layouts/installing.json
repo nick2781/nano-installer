@@ -1,0 +1,49 @@
+{
+  "width": 660,
+  "height": 440,
+  "title": "@app_title",
+  "padding": 24,
+  "gap": 16,
+  "body": [
+    {
+      "type": "heading",
+      "text": "@installing_heading",
+      "size": "xl"
+    },
+    {
+      "type": "text",
+      "bind": "status",
+      "text": "@installing_default_status",
+      "muted": true
+    },
+    {
+      "type": "card",
+      "padding": 16,
+      "gap": 12,
+      "children": [
+        {
+          "type": "progress",
+          "id": "installProgress",
+          "bind": "progress",
+          "show_percent": true
+        }
+      ]
+    },
+    {
+      "type": "spacer"
+    },
+    {
+      "type": "row",
+      "justify": "end",
+      "children": [
+        {
+          "type": "button",
+          "id": "btnCancelInstall",
+          "label": "@cancel",
+          "variant": "outline",
+          "action": "cancel"
+        }
+      ]
+    }
+  ]
+}

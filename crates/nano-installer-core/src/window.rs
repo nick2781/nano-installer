@@ -1313,6 +1313,9 @@ unsafe fn set_panel_visibility(window: HWND, id: String, visible: bool) -> Resul
 }
 
 pub(crate) fn rebuild_runtime_ui(state: &mut RuntimeState) -> Result<()> {
+    if state.gpui_mode {
+        return Ok(());
+    }
     state.ui = load_layout(
         &state.files,
         state.dpi,
@@ -1368,6 +1371,25 @@ fn dialog_labels() -> Result<(String, String, String)> {
 /// installer has to deliver carries the product's skin and stays with the
 /// installer window.
 pub(crate) fn open_notice_dialog(message: String) -> Result<()> {
+    let gpui = UI
+        .get()
+        .and_then(|state| state.lock().ok())
+        .is_some_and(|state| state.gpui_mode);
+    if gpui {
+        let (_, accept, _) = dialog_labels()?;
+        answer_pending_dialog(false);
+        let runtime = UI.get().context("native UI state is missing")?;
+        let mut state = runtime
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        state.interaction.dialog = Some(DialogState {
+            kind: DialogKind::Notice,
+            message,
+            accept_label: accept,
+            dismiss_label: String::new(),
+        });
+        return Ok(());
+    }
     let window = runtime_window()?;
     if window.0.is_null() {
         bail!("the installer window is not open yet");
@@ -1416,13 +1438,10 @@ pub(crate) fn ask_script_question(title: &str, message: &str) -> Option<bool> {
 /// the window: the card keeps painting and its buttons keep taking clicks while
 /// the task it belongs to stands still.
 fn script_dialog(kind: DialogKind, title: &str, message: &str) -> Option<bool> {
-    let window = runtime_window().ok().filter(|window| !window.0.is_null())?;
-    // A project that ships no layout for a dialog draws no card, and waiting for
-    // one that never appears would hang the task, so the caller keeps the system
-    // box it had before this dialog existed.
-    if !dialog_layout_present() {
-        return None;
-    }
+    let gpui = UI
+        .get()
+        .and_then(|state| state.lock().ok())
+        .is_some_and(|state| state.gpui_mode);
     let labels = script_dialog_labels(kind)?;
     // The layout carries one message label, so a title becomes its first line
     // rather than a control the project never declared.
@@ -1430,6 +1449,32 @@ fn script_dialog(kind: DialogKind, title: &str, message: &str) -> Option<bool> {
         "" => message.to_string(),
         title => format!("{title}\n\n{message}"),
     };
+    if gpui {
+        answer_pending_dialog(false);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        *DIALOG_REPLY.lock().ok()? = Some(sender);
+        if let Some(runtime) = UI.get()
+            && let Ok(mut state) = runtime.lock()
+        {
+            state.interaction.dialog = Some(DialogState {
+                kind,
+                message,
+                accept_label: labels.0,
+                dismiss_label: labels.1,
+            });
+        } else {
+            answer_pending_dialog(false);
+            return None;
+        }
+        return receiver.recv().ok();
+    }
+    let window = runtime_window().ok().filter(|window| !window.0.is_null())?;
+    // A project that ships no layout for a dialog draws no card, and waiting for
+    // one that never appears would hang the task, so the caller keeps the system
+    // box it had before this dialog existed.
+    if !dialog_layout_present() {
+        return None;
+    }
 
     // A question that is on screen when this one opens can no longer be
     // answered, so whoever asked it stops waiting rather than waiting forever.
@@ -1494,7 +1539,7 @@ fn script_dialog_labels(kind: DialogKind) -> Option<(String, String)> {
 }
 
 /// Hands `answer` to the script waiting on the open dialog, if any.
-fn answer_pending_dialog(answer: bool) {
+pub(crate) fn answer_pending_dialog(answer: bool) {
     let Ok(mut slot) = DIALOG_REPLY.lock() else {
         return;
     };
@@ -1537,7 +1582,7 @@ fn dialog_is_open() -> bool {
 }
 
 /// Opens a resolved URL in the user's default browser.
-fn open_link(target: &str) -> Result<()> {
+pub(crate) fn open_link(target: &str) -> Result<()> {
     let operation = w!("open");
     let file = HSTRING::from(target);
     let result = unsafe {
@@ -1559,7 +1604,7 @@ fn open_link(target: &str) -> Result<()> {
 }
 
 /// Shows the shell folder picker and returns the chosen directory.
-fn pick_directory() -> Result<Option<String>> {
+pub(crate) fn pick_directory() -> Result<Option<String>> {
     let _guard = shell::ComGuard::try_init_apartment()?;
     unsafe {
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
@@ -1587,7 +1632,7 @@ fn pick_directory() -> Result<Option<String>> {
 }
 
 /// Starts the application an install deployed, from its own directory.
-fn launch_installed_app() -> Result<()> {
+pub(crate) fn launch_installed_app() -> Result<()> {
     let app = {
         let state = UI
             .get()

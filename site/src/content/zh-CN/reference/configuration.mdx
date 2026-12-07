@@ -127,6 +127,9 @@ sidebar:
 | `ui.dpi_aware` | bool | 是否启用 DPI 感知和布局缩放，默认 `true` |
 | `ui.dpi_threshold` | integer | 达到这个 DPI 时优先用 `@2x` 图片，默认 `144` |
 | `ui.dialog_layout` | string | 确认框用的布局文件，默认 `layouts/msgBox.xml` |
+| `ui.renderer` | string | 交互界面渲染器：`auto`（默认——`.json` 页面走 `gpui-kit`，`.xml` 页面走 Win32）、`gpui` 或 `win32` |
+| `ui.theme` | string | `gpui-kit` 主题模式：`system`（默认）、`light` 或 `dark` |
+| `ui.accent` | string | 可选的 `gpui-kit` 品牌强调色（六位十六进制，如 `#009789`） |
 
 `ui.dpi_aware` 还会写进安装包的应用程序清单文件，这样 Windows 就知道窗口自己会缩放，不会把它当成一张
 位图拉伸。打开后，清单文件申请逐显示器感知：窗口拖到缩放比例不同的显示器上时，界面会按那块显示器重新
