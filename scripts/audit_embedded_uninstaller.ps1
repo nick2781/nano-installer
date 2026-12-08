@@ -85,6 +85,56 @@ try {
         $stream.Dispose()
     }
 
+    # Deduplicated setups store the embedded uninstaller as an NVPATCH1 self-patch
+    # referencing immutable sections of Setup.exe. Reconstruct the exact image and
+    # verify its recorded SHA-256 before inspecting VERSIONINFO and manifest.
+    $rawEntry = [IO.File]::ReadAllBytes($uninstallerPath)
+    if ($rawEntry.Length -ge 48 -and [Text.Encoding]::ASCII.GetString($rawEntry, 0, 8) -eq "NVPATCH1") {
+        $targetSize = [BitConverter]::ToUInt64($rawEntry, 8)
+        $expectedTargetHash = ($rawEntry[16..47] | ForEach-Object { $_.ToString("x2") }) -join ""
+        $reconstructedPath = Join-Path $auditDirectory ($ExpectedName + ".reconstructed")
+        $hostStream = [IO.File]::OpenRead($setupPath)
+        $outStream = [IO.File]::Create($reconstructedPath)
+        try {
+            $cursor = 48
+            $copyBuf = [byte[]]::new(65536)
+            while ($cursor -lt $rawEntry.Length) {
+                $opcode = $rawEntry[$cursor]
+                $cursor++
+                if ($opcode -eq 1) {
+                    $hostOffset = [BitConverter]::ToInt64($rawEntry, $cursor); $cursor += 8
+                    $copyLen = [BitConverter]::ToInt64($rawEntry, $cursor); $cursor += 8
+                    $null = $hostStream.Seek($hostOffset, [IO.SeekOrigin]::Begin)
+                    $rem = $copyLen
+                    while ($rem -gt 0) {
+                        $want = [int][Math]::Min($rem, $copyBuf.Length)
+                        $got = $hostStream.Read($copyBuf, 0, $want)
+                        if ($got -le 0) { throw "Unexpected EOF reading host image during self-patch decode" }
+                        $outStream.Write($copyBuf, 0, $got)
+                        $rem -= $got
+                    }
+                } elseif ($opcode -eq 2) {
+                    $litLen = [int][BitConverter]::ToInt64($rawEntry, $cursor); $cursor += 8
+                    $outStream.Write($rawEntry, $cursor, $litLen)
+                    $cursor += $litLen
+                } else {
+                    throw "Unsupported NVPATCH1 opcode: $opcode"
+                }
+            }
+            if ([UInt64]$outStream.Length -ne $targetSize) {
+                throw "Reconstructed uninstaller size mismatch: got $($outStream.Length), expected $targetSize"
+            }
+        } finally {
+            $outStream.Dispose()
+            $hostStream.Dispose()
+        }
+        $actualTargetHash = (Get-FileHash -LiteralPath $reconstructedPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($actualTargetHash -ne $expectedTargetHash) {
+            throw "Reconstructed uninstaller digest mismatch: recorded $expectedTargetHash, found $actualTargetHash"
+        }
+        Move-Item -LiteralPath $reconstructedPath -Destination $uninstallerPath -Force
+    }
+
     $metadata = (Get-Item -LiteralPath $uninstallerPath).VersionInfo
     if ($metadata.FileVersion -ne $ExpectedVersion -or $metadata.OriginalFilename -ne $ExpectedName) {
         throw "Embedded uninstaller VERSIONINFO does not match the project"

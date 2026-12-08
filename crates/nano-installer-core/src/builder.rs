@@ -443,15 +443,13 @@ pub fn build_project_with_progress(
             format_build_size(std::fs::metadata(&stub)?.len())
         ),
     });
-    let uninstaller_path =
-        find_native_stub("uninst-stub-native.exe", request.stub_directory.as_deref())?;
-    let raw_uninstaller_size = std::fs::metadata(&uninstaller_path)?.len();
+    let raw_stub_size = std::fs::metadata(&stub)?.len();
     progress(BuildEvent {
         stage: BuildStage::SelectingStub,
         message: format!(
-            "Uninstaller stub: {} ({})",
-            uninstaller_path.display(),
-            format_build_size(raw_uninstaller_size)
+            "Uninstaller stub: {} ({}; shared runtime)",
+            stub.display(),
+            format_build_size(raw_stub_size)
         ),
     });
     let uninstaller_name = config["output"]["uninstaller_name"]
@@ -477,23 +475,82 @@ pub fn build_project_with_progress(
         stage: BuildStage::Packing,
         message: "Packing project resources".to_string(),
     });
-    let uninstaller = build_uninstaller_executable(
-        &project,
-        &config,
-        &uninstaller_path,
-        uninstaller_name,
-        |message| {
+    // Build the uninstaller from the same runtime stub as the installer so
+    // immutable PE sections (.text/.rdata/.data) match byte-for-byte and can
+    // be deduplicated as a compact NVPATCH1 self-patch inside Setup.exe.
+    let uninstaller =
+        build_uninstaller_executable(&project, &config, &stub, uninstaller_name, |message| {
             progress(BuildEvent {
                 stage: BuildStage::Packing,
                 message,
             });
-        },
-    )?;
+        })?;
+    if let Some(parent) = output.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::copy(&stub, output)
+        .with_context(|| format!("failed to create {}", output.display()))?;
+    progress(BuildEvent {
+        stage: BuildStage::Packing,
+        message: format!("Copied installer stub to {}", output.display()),
+    });
+    let setup_pe_bytes = (|| -> Result<Vec<u8>> {
+        progress(BuildEvent {
+            stage: BuildStage::WritingResources,
+            message: "Writing icon and version resources".to_string(),
+        });
+        if let Some(configured_icon) = config["output"]["installer_icon"].as_str() {
+            let icon_path = project.join(configured_icon);
+            progress(BuildEvent {
+                stage: BuildStage::WritingResources,
+                message: format!("Applying installer icon: {}", icon_path.display()),
+            });
+            icon::replace_exe_icon(output, &icon_path)?;
+        }
+        progress(BuildEvent {
+            stage: BuildStage::WritingResources,
+            message: format!("Writing VERSIONINFO: {}", summary.file_version),
+        });
+        version::replace_exe_version_info(output, &version_info)?;
+        let manifest = manifest::ManifestSettings::from_config(&config);
+        progress(BuildEvent {
+            stage: BuildStage::WritingResources,
+            message: format!(
+                "Writing application manifest (elevation: {}, DPI aware: {})",
+                if manifest.require_admin {
+                    "requested"
+                } else {
+                    "as the user"
+                },
+                if manifest.dpi_aware { "yes" } else { "no" }
+            ),
+        });
+        manifest::replace_exe_manifest(output, &manifest)?;
+        std::fs::read(output).with_context(|| format!("failed to read {}", output.display()))
+    })();
+    let setup_pe_bytes = match setup_pe_bytes {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            let _ = std::fs::remove_file(output);
+            return Err(error);
+        }
+    };
     let embedded_uninstaller_name = format!("runtime/{uninstaller_name}");
+    let uninstaller_full_len = uninstaller.len() as u64;
+    let embedded_uninstaller = match crate::bundle::encode_self_patch(&setup_pe_bytes, &uninstaller)
+    {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            let _ = std::fs::remove_file(output);
+            return Err(error);
+        }
+    };
     progress(BuildEvent {
         stage: BuildStage::Packing,
         message: format!(
-            "Uninstaller target: {uninstaller_name}; embedding as {embedded_uninstaller_name}"
+            "Uninstaller target: {uninstaller_name}; embedding as {embedded_uninstaller_name} ({} -> {})",
+            format_build_size(uninstaller_full_len),
+            format_build_size(embedded_uninstaller.len() as u64)
         ),
     });
     progress(BuildEvent {
@@ -501,11 +558,12 @@ pub fn build_project_with_progress(
         message: "Bundled runtime install handler (runs only after the user clicks Install): staged payload extraction, uninstaller deployment, manifest and registry registration"
             .to_string(),
     });
-    let mut extras: Vec<(String, Vec<u8>)> = vec![(embedded_uninstaller_name.clone(), uninstaller)];
+    let mut extras: Vec<(String, Vec<u8>)> =
+        vec![(embedded_uninstaller_name.clone(), embedded_uninstaller)];
     if let Some(plan) = update_plan {
         extras.push((delta::UPDATE_PLAN.to_string(), plan));
     }
-    let bundle = pack_project_with_progress(
+    let bundle = match pack_project_with_progress(
         &project,
         extras,
         update_archive.as_deref(),
@@ -519,47 +577,13 @@ pub fn build_project_with_progress(
                 message,
             });
         },
-    )?;
-    if let Some(parent) = output.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::copy(&stub, output)
-        .with_context(|| format!("failed to create {}", output.display()))?;
-    progress(BuildEvent {
-        stage: BuildStage::Packing,
-        message: format!("Copied installer stub to {}", output.display()),
-    });
-    progress(BuildEvent {
-        stage: BuildStage::WritingResources,
-        message: "Writing icon and version resources".to_string(),
-    });
-    if let Some(configured_icon) = config["output"]["installer_icon"].as_str() {
-        let icon_path = project.join(configured_icon);
-        progress(BuildEvent {
-            stage: BuildStage::WritingResources,
-            message: format!("Applying installer icon: {}", icon_path.display()),
-        });
-        icon::replace_exe_icon(output, &icon_path)?;
-    }
-    progress(BuildEvent {
-        stage: BuildStage::WritingResources,
-        message: format!("Writing VERSIONINFO: {}", summary.file_version),
-    });
-    version::replace_exe_version_info(output, &version_info)?;
-    let manifest = manifest::ManifestSettings::from_config(&config);
-    progress(BuildEvent {
-        stage: BuildStage::WritingResources,
-        message: format!(
-            "Writing application manifest (elevation: {}, DPI aware: {})",
-            if manifest.require_admin {
-                "requested"
-            } else {
-                "as the user"
-            },
-            if manifest.dpi_aware { "yes" } else { "no" }
-        ),
-    });
-    manifest::replace_exe_manifest(output, &manifest)?;
+    ) {
+        Ok(bundle) => bundle,
+        Err(error) => {
+            let _ = std::fs::remove_file(output);
+            return Err(error);
+        }
+    };
     let mut file = OpenOptions::new().append(true).open(output)?;
     progress(BuildEvent {
         stage: BuildStage::WritingResources,
@@ -762,8 +786,12 @@ fn build_uninstaller_executable(
     // The uninstaller shows its own pages and the dialog, and no others, so it
     // carries the pictures those name rather than the whole assets directory.
     let contents = uninstaller_bundle_contents(project, config)?;
+    let mode_marker = vec![(
+        crate::bundle::RUNTIME_MODE_ENTRY.to_string(),
+        crate::bundle::RUNTIME_MODE_UNINSTALL.to_vec(),
+    )];
     let bundle =
-        pack_project_with_progress(project, Vec::new(), None, false, contents, |message| {
+        pack_project_with_progress(project, mode_marker, None, false, contents, |message| {
             progress(format!("Uninstaller bundle: {message}"));
         })?;
     let temporary = TemporaryExecutable::copy_from(stub)?;

@@ -772,7 +772,22 @@ fn mark_silent(flag: bool) {
     SILENT.store(flag, std::sync::atomic::Ordering::Release);
 }
 
+fn current_bundle_requests_uninstall() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let Ok(Some(bundle)) = BundleIndex::read(&exe) else {
+        return false;
+    };
+    bundle
+        .read_file(bundle::RUNTIME_MODE_ENTRY)
+        .is_ok_and(|value| value == bundle::RUNTIME_MODE_UNINSTALL)
+}
+
 pub fn run_installer_runtime() -> Result<()> {
+    if current_bundle_requests_uninstall() {
+        return run_uninstaller_runtime();
+    }
     let arguments: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     if let Some(position) = arguments
         .iter()
@@ -787,7 +802,7 @@ pub fn run_installer_runtime() -> Result<()> {
 }
 
 /// The argument that turns the uninstaller into the post-uninstall cleaner.
-pub(crate) const CLEANUP_FLAG: &str = "--cleanup";
+pub const CLEANUP_FLAG: &str = "--cleanup";
 
 pub fn run_uninstaller_runtime() -> Result<()> {
     // A finished uninstall leaves a copy of this executable in the temporary

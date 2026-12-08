@@ -377,6 +377,8 @@ Rust doc comment，再退回用例名。
 | `the_language_menu_answers_to_the_keyboard` | 用例在真窗口里用键盘走一遍语言菜单。点一下控件把菜单展开，当前语言那一行标着记号。按一次下箭头，高亮落到下一行，而当前语言那行上的记号还在。按 Escape，菜单收起，页面回到展开之前的样子，一个像素都没变。再展开、再按下箭头、按 Enter，页面上的那句话换成另一种语言写的，除那句话和这个控件，别处都没有被重画。 |
 | `the_log_keeps_the_lines_the_view_scrolled_past` | 日志留着视图滚过去的那些行：保存日志写下的，和全部复制复制的是同一份文本。导出的应该是整份日志，而不是面板一次能显示的那几行。用例把它填到远超一屏，检查每一行都还在、措辞没变、时间戳还是自己那个。 |
 | `the_manifest_reaches_a_real_executable` | 把清单写进一个真实的 PE 映像再读回来，内容与写进去的一致。管理员权限级别和 DPI 相关的两个元素都在，整份 XML 仍然能被解析，Windows 也不会因为清单坏了而拒绝加载这个映像。 |
+| `self_patch_deduplicates_matching_pe_sections_and_survives_header_signing` | 将内嵌卸载程序编码为基于宿主 `Setup.exe` PE 的 `NVPATCH1` 自补丁，去重共享代码/数据段并大幅缩小补丁体积，即使 `Setup.exe` 在构建后因签名修改前 4 KiB PE 头页，仍能逐字节还原出完整的卸载程序。 |
+| `self_patch_rejects_corrupted_target_digest` | 当宿主 PE 中被 `NVPATCH1` 自补丁引用的区段字节被篡改时，目标 SHA-256 校验立即拒绝，不会静默部署损坏的卸载程序。 |
 | `the_migrated_example_matches_the_schema` | 从 NSIS 迁过来的那份示例也要过这张表：读指南的人是照着它搬的，配置里留一个构建器根本不读的键，就等于教人写了一个没人理会的设置。 |
 | `the_package_installs_and_removes_the_product_in_the_order_it_declares` | 这条用例查的是 `InstallExecuteSequence` 里的次序。旧版本先被收走，再跑 `InstallInitialize`。装产品的动作排在两者之后、`InstallFinalize` 之前，卸产品的动作在 `InstallFiles` 之后。装的动作只在不是卸载时跑，卸的动作只在卸载、且包知道产品在哪时跑。 |
 | `the_package_path_follows_the_setup_until_it_is_named` | MSI 路径默认跟着输出 exe 走（同名 `.msi`），换一个输出 exe 就跟着换。你自己敲过包路径之后，它就不再跟，免得覆盖掉你写下的那个文件。换开另一个工程时，它重新跟着新工程的输出走，上个工程那个名字不会跟过来。 |

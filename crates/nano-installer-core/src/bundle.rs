@@ -15,6 +15,24 @@ use crate::net;
 
 pub(crate) const BUNDLE_MAGIC: &[u8; 8] = b"NATVRS01";
 pub(crate) const FOOTER_MAGIC: &[u8; 8] = b"NATVEND1";
+/// Magic header identifying a self-patching bundle entry that reconstructs an
+/// embedded executable (such as `uninst.exe`) by copying matching immutable
+/// sections from the enclosing setup executable.
+pub(crate) const SELF_PATCH_MAGIC: &[u8; 8] = b"NVPATCH1";
+/// Bundle entry naming the execution mode for dual-mode stubs.
+pub(crate) const RUNTIME_MODE_ENTRY: &str = "runtime/mode";
+/// Value stored in `RUNTIME_MODE_ENTRY` when a stub runs as an uninstaller.
+pub(crate) const RUNTIME_MODE_UNINSTALL: &[u8] = b"uninstall";
+const SELF_PATCH_OP_COPY: u8 = 1;
+const SELF_PATCH_OP_LITERAL: u8 = 2;
+/// Skip the first 4 KiB PE header page when referencing host bytes so
+/// post-build Authenticode signing of `Setup.exe` (which mutates PE CheckSum
+/// and the Security DataDirectory) never invalidates copied section blocks.
+#[cfg(any(feature = "builder", test))]
+const SELF_PATCH_HEADER_SKIP: usize = 4096;
+#[cfg(any(feature = "builder", test))]
+const SELF_PATCH_BLOCK: usize = 512;
+const SELF_PATCH_MAX_TARGET: u64 = 256 * 1024 * 1024;
 /// Version 2 carries a SHA-256 beside every entry, so a setup whose bundle was
 /// damaged after the build refuses the damaged entry instead of deploying it.
 /// Version 1 entries have no digest and are refused as unsupported.
@@ -77,6 +95,9 @@ impl BundleIndex {
         let mut contents = vec![0u8; entry.size as usize];
         file.read_exact(&mut contents)?;
         check_entry_digest(name, &entry.digest, &net::sha256_bytes(&contents)?)?;
+        if contents.starts_with(SELF_PATCH_MAGIC) {
+            return decode_self_patch(&self.exe, &contents);
+        }
         Ok(contents)
     }
 
@@ -353,4 +374,274 @@ pub(crate) fn parse_bundle(data: &[u8]) -> Result<HashMap<String, Vec<u8>>> {
         files.insert(name, contents);
     }
     Ok(files)
+}
+
+#[cfg(any(feature = "builder", test))]
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for &byte in bytes {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+/// Encodes `target` (typically a finalized `uninst.exe`) as a compact
+/// `NVPATCH1` self-patch referencing immutable PE sections (`4096..`) of
+/// `host_pe` (`Setup.exe` prior to bundle append).
+///
+/// Falls back to returning `target` verbatim when the host is too small or the
+/// encoded patch would not save space.
+#[cfg(any(feature = "builder", test))]
+pub(crate) fn encode_self_patch(host_pe: &[u8], target: &[u8]) -> Result<Vec<u8>> {
+    if host_pe.len() < SELF_PATCH_HEADER_SKIP + SELF_PATCH_BLOCK || target.is_empty() {
+        return Ok(target.to_vec());
+    }
+
+    let mut block_index: HashMap<u64, usize> =
+        HashMap::with_capacity((host_pe.len() - SELF_PATCH_HEADER_SKIP) / SELF_PATCH_BLOCK);
+    let mut offset = SELF_PATCH_HEADER_SKIP;
+    while offset + SELF_PATCH_BLOCK <= host_pe.len() {
+        let hash = fnv1a_64(&host_pe[offset..offset + SELF_PATCH_BLOCK]);
+        block_index.entry(hash).or_insert(offset);
+        offset += SELF_PATCH_BLOCK;
+    }
+
+    enum PatchOp {
+        Copy { host_offset: u64, len: u64 },
+        Literal(usize, usize),
+    }
+
+    let mut ops: Vec<PatchOp> = Vec::new();
+    let mut literal_start: Option<usize> = None;
+    let mut pos = 0usize;
+
+    while pos < target.len() {
+        let matched = if pos + SELF_PATCH_BLOCK <= target.len() {
+            let hash = fnv1a_64(&target[pos..pos + SELF_PATCH_BLOCK]);
+            block_index.get(&hash).copied().and_then(|host_off| {
+                if host_pe[host_off..host_off + SELF_PATCH_BLOCK]
+                    == target[pos..pos + SELF_PATCH_BLOCK]
+                {
+                    let mut len = SELF_PATCH_BLOCK;
+                    while pos + len < target.len()
+                        && host_off + len < host_pe.len()
+                        && host_pe[host_off + len] == target[pos + len]
+                    {
+                        len += 1;
+                    }
+                    Some((host_off, len))
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        };
+
+        if let Some((host_off, len)) = matched {
+            if let Some(start) = literal_start.take() {
+                ops.push(PatchOp::Literal(start, pos));
+            }
+            match ops.last_mut() {
+                Some(PatchOp::Copy {
+                    host_offset: prev_off,
+                    len: prev_len,
+                }) if *prev_off + *prev_len == host_off as u64 => {
+                    *prev_len += len as u64;
+                }
+                _ => ops.push(PatchOp::Copy {
+                    host_offset: host_off as u64,
+                    len: len as u64,
+                }),
+            }
+            pos += len;
+        } else {
+            literal_start.get_or_insert(pos);
+            let rem = SELF_PATCH_BLOCK - (pos % SELF_PATCH_BLOCK);
+            pos += rem.min(target.len() - pos);
+        }
+    }
+    if let Some(start) = literal_start.take() {
+        ops.push(PatchOp::Literal(start, target.len()));
+    }
+
+    let target_digest = net::sha256_bytes(target)?;
+    let mut out = Vec::with_capacity(48 + ops.len() * 17);
+    out.extend_from_slice(SELF_PATCH_MAGIC);
+    out.extend_from_slice(&(target.len() as u64).to_le_bytes());
+    out.extend_from_slice(&target_digest);
+    for op in ops {
+        match op {
+            PatchOp::Copy { host_offset, len } => {
+                out.push(SELF_PATCH_OP_COPY);
+                out.extend_from_slice(&host_offset.to_le_bytes());
+                out.extend_from_slice(&len.to_le_bytes());
+            }
+            PatchOp::Literal(start, end) => {
+                out.push(SELF_PATCH_OP_LITERAL);
+                out.extend_from_slice(&((end - start) as u64).to_le_bytes());
+                out.extend_from_slice(&target[start..end]);
+            }
+        }
+    }
+
+    if out.len() >= target.len() {
+        return Ok(target.to_vec());
+    }
+    Ok(out)
+}
+
+/// Reconstructs an executable from an `NVPATCH1` self-patch and the enclosing
+/// `host_exe`, verifying the reconstructed bytes against the recorded SHA-256.
+pub(crate) fn decode_self_patch(host_exe: &Path, patch: &[u8]) -> Result<Vec<u8>> {
+    if patch.len() < 48 || &patch[..8] != SELF_PATCH_MAGIC {
+        bail!("invalid self-patch header");
+    }
+    let target_size = u64::from_le_bytes(patch[8..16].try_into()?);
+    if target_size > SELF_PATCH_MAX_TARGET {
+        bail!("self-patch target size exceeds safety limit: {target_size}");
+    }
+    let expected_digest: [u8; BUNDLE_DIGEST] = patch[16..48].try_into()?;
+
+    let mut host = std::fs::File::open(host_exe)
+        .with_context(|| format!("failed to open host image {}", host_exe.display()))?;
+    let host_len = host.metadata()?.len();
+    let mut output = Vec::with_capacity(target_size as usize);
+    let mut cursor = 48usize;
+
+    while cursor < patch.len() {
+        let opcode = patch[cursor];
+        cursor += 1;
+        match opcode {
+            SELF_PATCH_OP_COPY => {
+                if cursor + 16 > patch.len() {
+                    bail!("truncated self-patch copy instruction");
+                }
+                let host_offset = u64::from_le_bytes(patch[cursor..cursor + 8].try_into()?);
+                let len = u64::from_le_bytes(patch[cursor + 8..cursor + 16].try_into()?);
+                cursor += 16;
+                let end = host_offset
+                    .checked_add(len)
+                    .context("self-patch host offset overflow")?;
+                if end > host_len {
+                    bail!("self-patch copy range exceeds host image");
+                }
+                if (output.len() as u64)
+                    .checked_add(len)
+                    .is_none_or(|total| total > target_size)
+                {
+                    bail!("self-patch copy exceeds declared target size");
+                }
+                let start_len = output.len();
+                output.resize(start_len + len as usize, 0);
+                host.seek(SeekFrom::Start(host_offset))?;
+                host.read_exact(&mut output[start_len..])?;
+            }
+            SELF_PATCH_OP_LITERAL => {
+                if cursor + 8 > patch.len() {
+                    bail!("truncated self-patch literal instruction");
+                }
+                let len = u64::from_le_bytes(patch[cursor..cursor + 8].try_into()?) as usize;
+                cursor += 8;
+                let end = cursor
+                    .checked_add(len)
+                    .context("self-patch literal length overflow")?;
+                if end > patch.len() {
+                    bail!("truncated self-patch literal payload");
+                }
+                if (output.len() as u64)
+                    .checked_add(len as u64)
+                    .is_none_or(|total| total > target_size)
+                {
+                    bail!("self-patch literal exceeds declared target size");
+                }
+                output.extend_from_slice(&patch[cursor..end]);
+                cursor = end;
+            }
+            other => bail!("unsupported self-patch opcode: {other}"),
+        }
+    }
+
+    if output.len() as u64 != target_size {
+        bail!(
+            "self-patch reconstructed {} bytes, expected {target_size}",
+            output.len()
+        );
+    }
+    check_entry_digest(
+        "reconstructed uninstaller",
+        &expected_digest,
+        &net::sha256_bytes(&output)?,
+    )?;
+    Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn self_patch_deduplicates_matching_pe_sections_and_survives_header_signing() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let host_path = dir.path().join("setup.exe");
+
+        // Simulate a 64 KiB PE image: 4 KiB headers + 56 KiB immutable code/data + 4 KiB resources.
+        let mut host_pe = vec![0u8; 64 * 1024];
+        for (i, byte) in host_pe.iter_mut().enumerate() {
+            *byte = ((i.wrapping_mul(31) ^ (i >> 3)) & 0xFF) as u8;
+        }
+
+        // Uninstaller shares the 56 KiB code/data region, has its own header, resources, and bundle.
+        let mut target = host_pe.clone();
+        target[..1024].fill(0xAA);
+        target[60 * 1024..].fill(0xBB);
+        target.extend_from_slice(b"uninstaller-bundle-and-authenticode-signature");
+
+        let patch = encode_self_patch(&host_pe, &target)?;
+        assert!(patch.starts_with(SELF_PATCH_MAGIC));
+        assert!(
+            patch.len() < target.len() / 4,
+            "expected compact self-patch, got {} bytes for {} byte target",
+            patch.len(),
+            target.len()
+        );
+
+        // Mutate Setup.exe's PE header page (simulating Authenticode CheckSum + Security directory)
+        // and append trailing bundle/signature bytes behind it.
+        let mut signed_host = host_pe.clone();
+        signed_host[88..92].copy_from_slice(&[0xDE, 0xAD, 0xBE, 0xEF]);
+        signed_host[168..176].copy_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
+        signed_host.extend_from_slice(b"installer-bundle-and-signature");
+        std::fs::write(&host_path, &signed_host)?;
+
+        let reconstructed = decode_self_patch(&host_path, &patch)?;
+        assert_eq!(reconstructed, target);
+        Ok(())
+    }
+
+    #[test]
+    fn self_patch_rejects_corrupted_target_digest() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let host_path = dir.path().join("setup.exe");
+
+        let mut host_pe = vec![0u8; 32 * 1024];
+        for (i, byte) in host_pe.iter_mut().enumerate() {
+            *byte = ((i.wrapping_mul(17) ^ (i >> 4)) & 0xFF) as u8;
+        }
+        let mut target = host_pe.clone();
+        target[..512].fill(0xCC);
+        let patch = encode_self_patch(&host_pe, &target)?;
+        assert!(patch.starts_with(SELF_PATCH_MAGIC));
+
+        // Corrupt a byte inside the copied code section of the host image.
+        let mut damaged_host = host_pe;
+        damaged_host[8192] ^= 0xFF;
+        std::fs::write(&host_path, &damaged_host)?;
+
+        let error = decode_self_patch(&host_path, &patch)
+            .expect_err("corrupted host section must fail target SHA-256 verification");
+        assert!(error.to_string().contains("damaged"), "{error:#}");
+        Ok(())
+    }
 }
