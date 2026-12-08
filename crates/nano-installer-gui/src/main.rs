@@ -1902,9 +1902,9 @@ mod tests {
                 "title": "@title",
                 "width": 680,
                 "height": 440,
-                "children": [
+                "body": [
                     { "type": "heading", "text": "@title" },
-                    { "type": "button", "id": "start", "text": "@install", "variant": "primary", "action": "start_install" }
+                    { "type": "button", "id": "start", "label": "@install", "variant": "primary", "action": "install" }
                 ]
             }"#,
         )

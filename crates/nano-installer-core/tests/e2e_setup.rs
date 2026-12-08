@@ -1830,10 +1830,10 @@ fn a_declarative_json_gpui_project_installs_and_uninstalls() -> anyhow::Result<(
             "title": "@title",
             "width": 680,
             "height": 440,
-            "children": [
+            "body": [
                 { "type": "heading", "text": "@title" },
-                { "type": "text_input", "id": "install_path", "placeholder": "C:\\Program Files\\E2eProbe" },
-                { "type": "button", "id": "start", "text": "@install", "variant": "primary", "action": "start_install" }
+                { "type": "input", "id": "editDir", "bind": "install_path", "placeholder": "C:\\Program Files\\E2eProbe" },
+                { "type": "button", "id": "start", "label": "@install", "variant": "primary", "action": "install" }
             ]
         }"#,
     )?;
@@ -1843,9 +1843,9 @@ fn a_declarative_json_gpui_project_installs_and_uninstalls() -> anyhow::Result<(
             "title": "@title",
             "width": 680,
             "height": 440,
-            "children": [
+            "body": [
                 { "type": "heading", "text": "@installing" },
-                { "type": "progress", "id": "progress_bar" }
+                { "type": "progress", "id": "progress_bar", "bind": "progress" }
             ]
         }"#,
     )?;
@@ -1855,9 +1855,9 @@ fn a_declarative_json_gpui_project_installs_and_uninstalls() -> anyhow::Result<(
             "title": "@title",
             "width": 680,
             "height": 440,
-            "children": [
+            "body": [
                 { "type": "heading", "text": "@done" },
-                { "type": "button", "id": "close", "text": "@close", "variant": "primary", "action": "close" }
+                { "type": "button", "id": "close", "label": "@close", "variant": "primary", "action": "close" }
             ]
         }"#,
     )?;
@@ -1867,9 +1867,9 @@ fn a_declarative_json_gpui_project_installs_and_uninstalls() -> anyhow::Result<(
             "title": "@title",
             "width": 680,
             "height": 440,
-            "children": [
+            "body": [
                 { "type": "heading", "text": "@uninstall" },
-                { "type": "button", "id": "remove", "text": "@uninstall", "variant": "danger", "action": "start_uninstall" }
+                { "type": "button", "id": "remove", "label": "@uninstall", "variant": "danger", "action": "uninstall" }
             ]
         }"#,
     )?;
