@@ -2,13 +2,14 @@
 
 ## Project Layout
 
-- `crates/nano-installer-core`: shared bundle, XML layout, and Win32 runtime code; builder-only modules (`builder`, `config`, `icon`, `manifest`, `msi`, `version`, and `zip`) are gated behind the default `builder` feature.
+- `crates/nano-installer-core`: shared bundle, declarative JSON (`ui_schema`) & XML layout, `gpui-kit` runtime (`gpui-ui` feature), and Win32 runtime code; builder-only modules (`builder`, `config`, `icon`, `manifest`, `msi`, `version`, and `zip`) are gated behind the default `builder` feature.
 - `crates/nano-installer-cli`: `nano-installer-native-x64.exe` project builder.
 - `crates/nano-installer-gui`: Windows 10 (build 1803+) visual project builder powered by `gpui-kit`.
 - `crates/nano-installer-plugin-sample`: reference Rust DLL plugin validating `include/nano_plugin.h`.
-- `crates/nano-installer-stub-lzma`: 7z/LZMA installer runtime only (`nano-installer-core` with `default-features = false`).
-- `crates/nano-installer-stub-zlib`: ZIP/Deflate installer runtime only (`nano-installer-core` with `default-features = false`).
-- `crates/nano-installer-uninstaller`: uninstaller runtime without archive backends (`nano-installer-core` with `default-features = false`).
+- `crates/nano-installer-stub-lzma`: 7z/LZMA installer runtime only (`nano-installer-core` with `default-features = false, features = ["gpui-ui"]`).
+- `crates/nano-installer-stub-zlib`: ZIP/Deflate installer runtime only (`nano-installer-core` with `default-features = false, features = ["gpui-ui"]`).
+- `crates/nano-installer-uninstaller`: uninstaller runtime without archive backends (`nano-installer-core` with `default-features = false, features = ["gpui-ui"]`).
+- `examples/gpui-modern`: modern declarative JSON (`gpui-kit`) installer/uninstaller example.
 - `examples/TapTap`: validation project; its branded resources belong to 易玩（上海）网络科技有限公司 and are not MIT-licensed.
 - `docs`: the documentation map, one file per language (`AGENTS.md`, `zh-CN/AGENTS.md`).
 - `scripts`: the release build, the audits a change passes, and the PE compatibility checks.
@@ -43,7 +44,7 @@ All published executables target `x86_64-pc-windows-msvc` (Windows 10 build 1803
 `main` is the release line, and it takes no direct push.
 
 - Branch first: a commit pushed straight to `main` is refused.
-- Reach it through a pull request whose head passes both suite jobs, `Native Win7+ Build` and `Setup End to End`.
+- Reach it through a pull request whose head passes the CI jobs: `Native Win10+ Test`, `Native Win10+ Build Tools`, `Native Win10+ Build Stubs`, and `Setup End to End`.
 - `main` can be neither force-pushed nor deleted.
 
 None of this is bypassable; the rules are in [`CONTRIBUTING.md`](CONTRIBUTING.md).

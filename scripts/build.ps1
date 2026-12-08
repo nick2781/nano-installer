@@ -3,8 +3,21 @@ param(
     [string]$Toolchain = "stable",
     [string]$Output,
     # Also write the installer package an estate deploys around the setup.
-    [switch]$Msi
+    [switch]$Msi,
+    # Build only the CLI builder and visual GUI (used for parallel CI jobs).
+    [switch]$OnlyTools,
+    # Build only the three runtime stubs and run backend smoke tests.
+    [switch]$OnlyStubs
 )
+
+if ($OnlyTools -and $OnlyStubs) {
+    throw "-OnlyTools and -OnlyStubs cannot be combined"
+}
+if (($OnlyTools -or $OnlyStubs) -and $Project) {
+    throw "-Project requires a full build without -OnlyTools or -OnlyStubs"
+}
+$buildTools = -not $OnlyStubs
+$buildStubs = -not $OnlyTools
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
@@ -12,8 +25,6 @@ Set-StrictMode -Version Latest
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $targetTriple = "x86_64-pc-windows-msvc"
 $cargoRelease = Join-Path $repoRoot "target/$targetTriple/release"
-$guiTargetRoot = Join-Path $repoRoot "target/gui-build"
-$guiCargoRelease = Join-Path $guiTargetRoot "gui"
 $publishRelease = Join-Path $repoRoot "target/release"
 $publishStubs = Join-Path $publishRelease "stubs"
 if ($Output -and -not $Project) {
@@ -50,44 +61,33 @@ try {
     # version resources in the built binaries telling the same story.
     & (Join-Path $PSScriptRoot "release_version.ps1") -Version $workspaceVersion
 
-    # The runtime is embedded in every setup a project ships, so its size is part
-    # of the release. Two things buy it here: the linker's identical-code folding,
-    # which the MSVC linker does not do at this level by default; and `crt-static`,
-    # which has to be repeated because RUSTFLAGS replaces the flags
-    # .cargo/config.toml sets for this target rather than adding to them.
-    $previousRustFlags = $env:RUSTFLAGS
-    try {
-        $env:RUSTFLAGS = "-C target-feature=+crt-static -C link-arg=/OPT:ICF=3"
-        # Build the CLI builder separately from the three runtime stubs so
-        # Cargo does not unify `nano-installer-core`'s `builder` feature (and
-        # its `zip`/MSI dependencies) into the LZMA stub or uninstaller.
-        Invoke-Checked {
-            & rustup run $Toolchain cargo build --locked --release `
-                --target $targetTriple `
-                -p nano-installer-native-cli
-        } "Win10+ native builder build"
-        Invoke-Checked {
-            & rustup run $Toolchain cargo build --locked --release `
-                --target $targetTriple `
-                -p nano-installer-stub-lzma `
-                -p nano-installer-stub-zlib `
-                -p nano-installer-uninstaller
-        } "Win10+ native stubs build"
-    } finally {
-        $env:RUSTFLAGS = $previousRustFlags
-    }
-
+    # Keep a single uniform RUSTFLAGS across builder, GUI, and runtime stubs so
+    # Cargo shares compiled gpui-kit and Win32 dependency artifacts instead of
+    # rebuilding them per crate. Avoid /OPT:ICF=3 because aggressive COMDAT
+    # folding breaks inventory/.CRT$XCU static initializers in gpui-kit.
     $previousRustFlags = $env:RUSTFLAGS
     try {
         $env:RUSTFLAGS = "-C target-feature=+crt-static"
-        # `release` is size-first for the runtime a project ships; the visual
-        # builder is a desktop application instead, and `z` costs it more than it
-        # saves, so it is built with a profile of its own.
-        Invoke-Checked {
-            & rustup run $Toolchain cargo build --locked --profile gui `
-                --target-dir $guiTargetRoot `
-                -p nano-installer-gui
-        } "Windows 10+ GUI build"
+        # Build the CLI builder and visual GUI separately from the three runtime
+        # stubs so Cargo does not unify `nano-installer-core`'s `builder` feature
+        # (and its `zip`/MSI dependencies) into the LZMA stub or uninstaller.
+        if ($buildTools) {
+            Invoke-Checked {
+                & rustup run $Toolchain cargo build --locked --release `
+                    --target $targetTriple `
+                    -p nano-installer-native-cli `
+                    -p nano-installer-gui
+            } "Win10+ native builder and GUI build"
+        }
+        if ($buildStubs) {
+            Invoke-Checked {
+                & rustup run $Toolchain cargo build --locked --release `
+                    --target $targetTriple `
+                    -p nano-installer-stub-lzma `
+                    -p nano-installer-stub-zlib `
+                    -p nano-installer-uninstaller
+            } "Win10+ native stubs build"
+        }
     } finally {
         $env:RUSTFLAGS = $previousRustFlags
     }
@@ -96,22 +96,25 @@ try {
         Remove-Item -LiteralPath $publishRelease -Recurse -Force
     }
     New-Item -ItemType Directory -Force -Path $publishStubs | Out-Null
-    Copy-Item -LiteralPath (Join-Path $cargoRelease "nano-installer-native-x64.exe") `
-        -Destination (Join-Path $publishRelease "nano-installer-native-x64.exe") -Force
-    Copy-Item -LiteralPath (Join-Path $guiCargoRelease "nano-installer-gui-x64.exe") `
-        -Destination (Join-Path $publishRelease "nano-installer-gui-x64.exe") -Force
-    foreach ($name in @(
-        "lzma-stub-native.exe",
-        "zlib-stub-native.exe",
-        "uninst-stub-native.exe"
-    )) {
-        Copy-Item -LiteralPath (Join-Path $cargoRelease $name) `
-            -Destination (Join-Path $publishStubs $name) -Force
+    if ($buildTools) {
+        Copy-Item -LiteralPath (Join-Path $cargoRelease "nano-installer-native-x64.exe") `
+            -Destination (Join-Path $publishRelease "nano-installer-native-x64.exe") -Force
+        Copy-Item -LiteralPath (Join-Path $cargoRelease "nano-installer-gui-x64.exe") `
+            -Destination (Join-Path $publishRelease "nano-installer-gui-x64.exe") -Force
+    }
+    if ($buildStubs) {
+        foreach ($name in @(
+            "lzma-stub-native.exe",
+            "zlib-stub-native.exe",
+            "uninst-stub-native.exe"
+        )) {
+            Copy-Item -LiteralPath (Join-Path $cargoRelease $name) `
+                -Destination (Join-Path $publishStubs $name) -Force
+        }
+        & (Join-Path $PSScriptRoot "smoke_backends.ps1") -StubsDirectory $publishStubs
     }
 
     $builder = Join-Path $publishRelease "nano-installer-native-x64.exe"
-
-    & (Join-Path $PSScriptRoot "smoke_backends.ps1") -StubsDirectory $publishStubs
 
     if ($Project) {
         $projectPath = if ([System.IO.Path]::IsPathRooted($Project)) {

@@ -150,12 +150,21 @@ fn workspace_root() -> PathBuf {
 /// any executable, which is enough for the builder to embed and for the bundle
 /// to be read back.
 fn stub_directory(require_real_stubs: bool) -> Option<PathBuf> {
-    let debug = workspace_root().join("target/debug");
     let names = [
         "lzma-stub-native.exe",
         "zlib-stub-native.exe",
         "uninst-stub-native.exe",
     ];
+    if let Some(custom) =
+        std::env::var_os("NANO_INSTALLER_E2E_STUBS_DIR").filter(|value| !value.is_empty())
+    {
+        let dir = PathBuf::from(custom);
+        if names.iter().all(|name| dir.join(name).is_file()) {
+            return Some(dir);
+        }
+        return None;
+    }
+    let debug = workspace_root().join("target/debug");
     if names.iter().all(|name| debug.join(name).is_file()) {
         return Some(debug);
     }

@@ -1,0 +1,43 @@
+{
+  "width": 660,
+  "height": 440,
+  "title": "@app_title",
+  "padding": 24,
+  "gap": 16,
+  "body": [
+    {
+      "type": "heading",
+      "text": "@finish_heading",
+      "size": "xl"
+    },
+    {
+      "type": "text",
+      "text": "@finish_subtitle",
+      "muted": true
+    },
+    {
+      "type": "spacer"
+    },
+    {
+      "type": "row",
+      "justify": "end",
+      "gap": 8,
+      "children": [
+        {
+          "type": "button",
+          "id": "btnClose",
+          "label": "@finish_close",
+          "variant": "outline",
+          "action": "close"
+        },
+        {
+          "type": "button",
+          "id": "btnLaunch",
+          "label": "@launch_now",
+          "variant": "primary",
+          "action": "launch_app"
+        }
+      ]
+    }
+  ]
+}

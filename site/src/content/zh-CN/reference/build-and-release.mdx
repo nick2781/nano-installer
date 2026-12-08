@@ -68,7 +68,7 @@ target/release/
 构建之前就跑。push 的运行一律是整套，而派发的运行只有在没有自带 target 时才算整套。
 
 这一点写在受它影响的 job 名字里：`suite_command` 非空时，`ci.yml` 把那个 job 叫
-`Native Win7+ Build (narrowed)`。提交上的工作流文件还没有这个标记时，它上面的派发运行一概不算，
+`Native Win10+ Test (narrowed)`。提交上的工作流文件还没有这个标记时，它上面的派发运行一概不算，
 因为事后分不清这两种。这在这里不是形式，因为本仓库的运行经常被下一次推送取代，所以某个提交的最后
 一句往往是 cancelled，而不是结论。
 

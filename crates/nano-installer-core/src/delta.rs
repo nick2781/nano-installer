@@ -352,7 +352,8 @@ pub(crate) fn build_update(
     Ok((plan, summary))
 }
 
-/// Expands an archive with the runtime stub that matches its format.
+/// Expands an archive for delta comparison: ZIP archives are read directly
+/// in-process through `zip`, while 7z archives delegate to the LZMA runtime stub.
 #[cfg(feature = "builder")]
 fn expand(
     archive: &Path,
@@ -360,8 +361,11 @@ fn expand(
     destination: &Path,
     stub_directory: Option<&Path>,
 ) -> Result<()> {
-    let stub = super::builder::find_native_stub(format.stub_name(), stub_directory)?;
     std::fs::create_dir_all(destination)?;
+    if format == PayloadFormat::Zip {
+        return extract_zip_in_process(archive, destination);
+    }
+    let stub = super::builder::find_native_stub(format.stub_name(), stub_directory)?;
     let output = Command::new(&stub)
         .arg("--extract")
         .arg(archive)
@@ -369,11 +373,53 @@ fn expand(
         .output()
         .with_context(|| format!("failed to run {}", stub.display()))?;
     if !output.status.success() {
-        bail!(
-            "failed to read {}: {}",
-            archive.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let detail = if stderr.is_empty() {
+            format!("exit status {}", output.status)
+        } else {
+            stderr
+        };
+        bail!("failed to read {}: {detail}", archive.display());
+    }
+    Ok(())
+}
+
+#[cfg(feature = "builder")]
+fn extract_zip_in_process(archive: &Path, destination: &Path) -> Result<()> {
+    let file = std::fs::File::open(archive)
+        .with_context(|| format!("failed to open {}", archive.display()))?;
+    let mut reader = zip::ZipArchive::new(file)
+        .with_context(|| format!("failed to read ZIP {}", archive.display()))?;
+    for index in 0..reader.len() {
+        let mut entry = reader.by_index(index).context("failed to read ZIP entry")?;
+        let name = entry.name().context("failed to decode ZIP entry name")?;
+        anyhow::ensure!(
+            !entry.is_symlink(),
+            "unsafe ZIP entry path (symlink not allowed): {name}"
         );
+        anyhow::ensure!(
+            !Path::new(name.as_ref())
+                .components()
+                .any(|component| matches!(
+                    component,
+                    std::path::Component::Prefix(_) | std::path::Component::RootDir
+                )),
+            "unsafe ZIP entry path: {name}"
+        );
+        let relative = entry
+            .enclosed_name()
+            .with_context(|| format!("unsafe ZIP entry path: {name}"))?;
+        let target = destination.join(relative);
+        if entry.is_dir() {
+            std::fs::create_dir_all(&target)?;
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let mut writer = std::io::BufWriter::new(std::fs::File::create(&target)?);
+        std::io::copy(&mut entry, &mut writer)?;
+        writer.flush()?;
     }
     Ok(())
 }

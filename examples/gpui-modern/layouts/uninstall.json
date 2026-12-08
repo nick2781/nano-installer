@@ -1,0 +1,50 @@
+{
+  "width": 560,
+  "height": 340,
+  "title": "@uninstall_title",
+  "padding": 24,
+  "gap": 16,
+  "body": [
+    {
+      "type": "heading",
+      "text": "@uninstall_heading",
+      "size": "xl"
+    },
+    {
+      "type": "text",
+      "text": "@uninstall_subtitle",
+      "muted": true
+    },
+    {
+      "type": "checkbox",
+      "id": "chkRemoveUserData",
+      "bind": "remove_user_data",
+      "label": "@remove_user_data",
+      "checked": false
+    },
+    {
+      "type": "spacer"
+    },
+    {
+      "type": "row",
+      "justify": "end",
+      "gap": 8,
+      "children": [
+        {
+          "type": "button",
+          "id": "btnCancelUninstall",
+          "label": "@cancel",
+          "variant": "outline",
+          "action": "close"
+        },
+        {
+          "type": "button",
+          "id": "btnConfirmUninstall",
+          "label": "@uninstall_now",
+          "variant": "danger",
+          "action": "uninstall"
+        }
+      ]
+    }
+  ]
+}

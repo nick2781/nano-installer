@@ -418,3 +418,7 @@ Rust doc comment，再退回用例名。
 | `word_keys_stop_at_the_boundaries_they_delete` | Ctrl+Backspace 和 Ctrl+Delete 在词的边界停下。一次删一个名字或一段分隔符。分隔符一次只吃掉自己，末尾的空白先跳过。光标到了头或尾就不再删。 |
 | `zip_backend_rejects_invalid_archive` | zip 后端遇到不是压缩包的文件时解压失败，而不是写出半份东西。 |
 | `zip_backend_rejects_paths_outside_destination` | ZIP 后端在写文件之前拒绝越过目标目录的上级路径、绝对路径和盘符前缀。用例覆盖两种斜线写法，目标目录内外都没有条目被写出。 |
+| `json_page_spec_parses_and_collects_locale_keys` | 声明式 JSON 页面布局可解析为强类型的 `gpui-kit` 节点树，提取全部 `@key` 翻译键供构建期校验，并拒绝未定义的未知字段。 |
+| `ui_settings_selects_gpui_renderer_for_json_layouts_and_validates_theme` | `ui.renderer`、`ui.theme` 与 `ui.accent` 对 `.json` 页面自动启用 `gpui-kit` 运行时，支持为 `.xml` 页面显式切换 `gpui` 渲染器，校验六位十六进制主题色并拒绝非法取值。 |
+| `json_page_spec_seeds_interaction_defaults_from_config` | 从 JSON 页面初始化交互状态时，按 `installer_config.json` 默认值填充规范键（`editDir`、`chkDesktop`、`chkAgreement`）以及单选/下拉的默认选项。 |
+| `xml_layout_converts_into_gpui_page_spec` | 现有 XML 页面布局可无损转换为 `gpui-kit` 的 `PageSpec`，保留窗口尺寸、输入框、复选框、进度条、动作及 `@key` 翻译引用。 |

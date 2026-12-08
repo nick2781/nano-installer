@@ -32,7 +32,8 @@ param(
     [string]$Report = "target/e2e-report.txt",
     [switch]$RequireDesktop,
     [string]$Language = "zh-CN",
-    [int]$SuiteDeadlineMinutes = 15
+    [int]$SuiteDeadlineMinutes = 15,
+    [string]$StubsDirectory = ""
 )
 
 Set-StrictMode -Version Latest
@@ -322,10 +323,36 @@ $elevated = Get-ReportPhrase -Text $text -Key $(if (Test-Elevated) { "elevated.y
 # and ends it once its deadline has passed. A step is finished when its output
 # closes, and a step that never answers never closes it, so nothing inside the
 # step can end it -- not the deadline below, not the runner's own timeouts.
+$resolvedStubsDir = ""
+if ($StubsDirectory) {
+    $candidate = $StubsDirectory
+    if (-not [System.IO.Path]::IsPathRooted($candidate)) {
+        $candidate = Join-Path $repoRoot $candidate
+    }
+    $requiredStubs = @("lzma-stub-native.exe", "zlib-stub-native.exe", "uninst-stub-native.exe")
+    $missingStubs = @($requiredStubs | Where-Object { -not (Test-Path -LiteralPath (Join-Path $candidate $_) -PathType Leaf) })
+    if ($missingStubs.Count -gt 0) {
+        throw "Prebuilt stubs directory '$candidate' is missing: $($missingStubs -join ', ')"
+    }
+    $resolvedStubsDir = (Resolve-Path -LiteralPath $candidate).ProviderPath
+    $env:NANO_INSTALLER_E2E_STUBS_DIR = $resolvedStubsDir
+    $requirements = "$requirements NANO_INSTALLER_E2E_STUBS_DIR=$resolvedStubsDir"
+    $stubCommand = "prebuilt stubs from $resolvedStubsDir"
+}
+
 Start-StepWatchdog -Minutes ($SuiteDeadlineMinutes + 4)
 
-Write-Output (Get-ReportPhrase -Text $text -Key "console.buildingstubs")
-$stubs = Invoke-NativeStep $stubCommand -DeadlineMinutes $SuiteDeadlineMinutes
+if ($resolvedStubsDir) {
+    Write-Output "Using prebuilt runtime stubs from $resolvedStubsDir"
+    $stubs = [pscustomobject]@{
+        ExitCode = 0
+        Output   = @("Using prebuilt runtime stubs from $resolvedStubsDir")
+    }
+}
+else {
+    Write-Output (Get-ReportPhrase -Text $text -Key "console.buildingstubs")
+    $stubs = Invoke-NativeStep $stubCommand -DeadlineMinutes $SuiteDeadlineMinutes
+}
 
 $plugins = $null
 if ($stubs.ExitCode -eq 0) {

@@ -19,6 +19,7 @@ pub fn embed_tool_icon(
     std::fs::write(&icon_path, make_tool_icon(brand_png)).expect("write nano-installer tool icon");
     let mut resource = winres::WindowsResource::new();
     resource
+        .set_manifest(include_str!("windows_stub_manifest.xml"))
         .set_icon(icon_path.to_str().unwrap())
         .set("ProductName", "nano-installer")
         .set("FileDescription", description)
@@ -31,6 +32,7 @@ pub fn embed_tool_icon(
         );
     resource.compile().expect("embed nano-installer tool resources");
     println!("cargo:rerun-if-changed=../../build-support/windows_tool_icon.rs");
+    println!("cargo:rerun-if-changed=../../build-support/windows_stub_manifest.xml");
     println!("cargo:rerun-if-changed={brand_png_path}");
 }
 

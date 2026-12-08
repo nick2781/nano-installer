@@ -14,7 +14,7 @@ name = "uninst-stub-native"
 path = "src/main.rs"
 
 [dependencies]
-nano-installer-core = { path = "../nano-installer-core", default-features = false }
+nano-installer-core = { path = "../nano-installer-core", default-features = false, features = ["gpui-ui"] }
 
 [lints]
 workspace = true

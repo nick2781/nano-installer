@@ -84,18 +84,18 @@ jobs:
             done
           done
 
-  native-win7-build:
+  native-win10-test:
     # The job says whether it was narrowed, because the release gate has to tell
     # a dispatched run of the whole suite from one that was given targets of its
     # own -- and a `suite_command` is exactly that difference. A push run has no
     # input and so is never narrowed. See `scripts/audit_release_evidence.ps1`.
-    name: Native Win7+ Build${{ inputs.suite_command && ' (narrowed)' || '' }}
+    name: Native Win10+ Test${{ inputs.suite_command && ' (narrowed)' || '' }}
     needs: supersede
     # The same image the release job builds on, named for the same reason: what
     # this job audits has to be what a release would build, and both have to move
     # together. `windows-latest` is this image today.
     runs-on: windows-2025-vs2026
-    timeout-minutes: 60
+    timeout-minutes: 45
     # The suite posts each phase as a commit status, so a run that was cancelled
     # while wedged still says which command it stopped on. The job's own checks
     # still read the repository.
@@ -134,7 +134,8 @@ jobs:
           # tree nobody has interrupted. It is bumped again whenever the suite
           # changes how it builds: the run after a bump is the cold one, and a
           # cold run is the case the suite has to survive.
-          key: ci-v4
+          key: test-v6
+          cache-on-failure: true
 
       # Runs first and on its own so a script that would be decoded with the
       # ANSI code page fails clearly instead of surfacing as corrupted text in
@@ -315,53 +316,15 @@ jobs:
             target/test-report.txt
             target/test-report.html
 
-      # Builds the builder, the three stubs, and the GUI. It deliberately
-      # does not build a setup from examples/TapTap: that example payload is
-      # not tracked. Setup-level validation runs in setup-end-to-end below,
-      # against a fixture the suite writes itself.
-      #
-      # This build links, so it gets the same treatment as the suite above: its
-      # output goes into a file the step prints when the build is done, and the
-      # build runs in a process with a console of its own, because a process the
-      # build starts and leaves behind -- the linker's telemetry helper -- inherits
-      # whatever it was given, and one that inherits this step's output holds the
-      # step open for as long as the job lasts. Its deadline is longer than a warm
-      # build needs, so a build that hangs fails the step with the last of its
-      # output rather than hanging for as long as the agent is willing to wait.
-      - name: Build Win10+ toolchain
-        shell: powershell
-        run: |
-          . .\scripts\step_job.ps1
-          New-Item -ItemType Directory -Force -Path target | Out-Null
-          # A build that stops answering ends anyway: this is outside the step and
-          # ends it once its own deadline has passed.
-          Start-StepWatchdog -Minutes 34
-          # The launcher in scripts/step_job.ps1 creates the process with none of
-          # this step's handles and no console at all, so a helper the
-          # linker leaves behind cannot hold this step's output open after the
-          # build has ended: a step is finished when its output closes.
-          $handle = [NanoStepCommand]::Start(
-            "cmd.exe /c `"powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 > target\build.log 2>&1`"",
-            (Get-Location).ProviderPath)
-          if (-not [NanoStepCommand]::Wait($handle, 30 * 60 * 1000)) {
-            Write-Output "the build did not end within 30 minute(s); what it wrote so far follows"
-            Get-Content -LiteralPath target\build.log -Tail 60
-            foreach ($line in (& taskkill /PID ([NanoStepCommand]::Id($handle)) /T /F 2>&1)) { Write-Output "  | $line" }
-            [NanoStepCommand]::Release($handle)
-            exit 1
-          }
-          $code = [NanoStepCommand]::ExitCode($handle)
-          [NanoStepCommand]::Release($handle)
-          Get-Content -LiteralPath target\build.log
-          exit $code
-
-  setup-end-to-end:
-    name: Setup End to End
+  native-win10-build-tools:
+    name: Native Win10+ Build Tools
     needs: supersede
-    # The same image as the build job: this is where a setup is actually
-    # installed, so it is the last place an image change should arrive unnoticed.
     runs-on: windows-2025-vs2026
-    timeout-minutes: 60
+    timeout-minutes: 30
+    env:
+      # PR CI skips cross-crate LTO for speed; release.yml retains ThinLTO for
+      # published binaries.
+      CARGO_PROFILE_RELEASE_LTO: "off"
 
     steps:
       - name: Checkout
@@ -382,26 +345,140 @@ jobs:
       - name: Restore Cargo cache
         uses: Swatinem/rust-cache@v2
         with:
-          # A run that is cancelled never saves the cache, and the runs that
-          # wedged were cancelled one after another; a cache a half-finished save
-          # left behind is one the next run unpacks into `target/` and builds on.
-          # This key throws the old ones away once, so the next run works from a
-          # tree nobody has interrupted. It is bumped again whenever the suite
-          # changes how it builds: the run after a bump is the cold one, and a
-          # cold run is the case the suite has to survive.
-          key: ci-v4
+          key: tools-v7
+          cache-on-failure: true
+
+      - name: Build Win10+ CLI and GUI
+        shell: powershell
+        run: |
+          . .\scripts\step_job.ps1
+          New-Item -ItemType Directory -Force -Path target | Out-Null
+          Start-StepWatchdog -Minutes 24
+          $handle = [NanoStepCommand]::Start(
+            "cmd.exe /c `"powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -OnlyTools > target\build-tools.log 2>&1`"",
+            (Get-Location).ProviderPath)
+          if (-not [NanoStepCommand]::Wait($handle, 20 * 60 * 1000)) {
+            Write-Output "the tools build did not end within 20 minute(s); what it wrote so far follows"
+            Get-Content -LiteralPath target\build-tools.log -Tail 60
+            foreach ($line in (& taskkill /PID ([NanoStepCommand]::Id($handle)) /T /F 2>&1)) { Write-Output "  | $line" }
+            [NanoStepCommand]::Release($handle)
+            exit 1
+          }
+          $code = [NanoStepCommand]::ExitCode($handle)
+          [NanoStepCommand]::Release($handle)
+          Get-Content -LiteralPath target\build-tools.log
+          exit $code
+
+  native-win10-build-stubs:
+    name: Native Win10+ Build Stubs
+    needs: supersede
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "off"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - name: Configure MSVC tools
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: stubs-v7
+          cache-on-failure: true
+
+      - name: Build and smoke-test Win10+ runtime stubs
+        shell: powershell
+        run: |
+          . .\scripts\step_job.ps1
+          New-Item -ItemType Directory -Force -Path target | Out-Null
+          Start-StepWatchdog -Minutes 24
+          $handle = [NanoStepCommand]::Start(
+            "cmd.exe /c `"powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build.ps1 -OnlyStubs > target\build-stubs.log 2>&1`"",
+            (Get-Location).ProviderPath)
+          if (-not [NanoStepCommand]::Wait($handle, 20 * 60 * 1000)) {
+            Write-Output "the stubs build did not end within 20 minute(s); what it wrote so far follows"
+            Get-Content -LiteralPath target\build-stubs.log -Tail 60
+            foreach ($line in (& taskkill /PID ([NanoStepCommand]::Id($handle)) /T /F 2>&1)) { Write-Output "  | $line" }
+            [NanoStepCommand]::Release($handle)
+            exit 1
+          }
+          $code = [NanoStepCommand]::ExitCode($handle)
+          [NanoStepCommand]::Release($handle)
+          Get-Content -LiteralPath target\build-stubs.log
+          exit $code
+
+      - name: Upload built runtime stubs for E2E
+        uses: actions/upload-artifact@v7
+        with:
+          name: win10-runtime-stubs
+          retention-days: 1
+          path: |
+            target/release/stubs/lzma-stub-native.exe
+            target/release/stubs/zlib-stub-native.exe
+            target/release/stubs/uninst-stub-native.exe
+
+  setup-end-to-end:
+    name: Setup End to End
+    needs: [supersede, native-win10-build-stubs]
+    # The same image as the build job: this is where a setup is actually
+    # installed, so it is the last place an image change should arrive unnoticed.
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          lfs: true
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable
+
+      - name: Configure MSVC tools
+        uses: TheMrMilchmann/setup-msvc-dev@v4
+        with:
+          arch: x64
+
+      - name: Restore Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          # Reusing the prebuilt stubs from `Native Win10+ Build Stubs` avoids
+          # compiling the gpui-kit dependency tree a fourth time in debug mode.
+          key: e2e-v6
+          cache-on-failure: true
+
+      - name: Download built runtime stubs
+        uses: actions/download-artifact@v8
+        with:
+          name: win10-runtime-stubs
+          path: target/e2e-prebuilt-stubs
 
       # The suite writes its own project, builds a setup, runs it, and then runs
       # the uninstaller it deployed. It installs below the temporary directory
       # and registers under a per-case HKCU key, so it needs no product payload
       # and touches nothing outside the machine it runs on.
       #
-      # One script builds the runtimes the suite embeds, runs it with the skip
-      # turned into a failure, and writes the two reports the artifact below
-      # holds, so what a reader looks at afterwards is what this job ran.
+      # Passing the prebuilt stripped stubs from `Native Win10+ Build Stubs`
+      # exercises the real release runtime binaries while skipping redundant
+      # debug stub compilation and heavy debug-binary I/O.
       - name: Build a setup, install it, and uninstall it
         shell: powershell
-        run: .\scripts\run_e2e_setup.ps1
+        run: .\scripts\run_e2e_setup.ps1 -StubsDirectory target\e2e-prebuilt-stubs
 
       - name: Upload the suite report
         if: always()

@@ -10,6 +10,8 @@ mod config;
 mod contrast;
 mod delta;
 mod dependency;
+#[cfg(feature = "gpui-ui")]
+mod gpui_runtime;
 #[cfg(feature = "builder")]
 mod icon;
 mod install;
@@ -26,6 +28,7 @@ mod script;
 mod service;
 mod shell;
 mod text_edit;
+mod ui_schema;
 #[cfg(feature = "builder")]
 mod version;
 mod window;
@@ -159,6 +162,41 @@ struct RuntimeUi {
     product_name: String,
 }
 
+impl RuntimeUi {
+    #[cfg(feature = "gpui-ui")]
+    fn minimal(product_name: String, width: i32, height: i32) -> Self {
+        Self {
+            width,
+            height,
+            corner_radius: 0,
+            caption_height: 0,
+            layers: Vec::new(),
+            texts: Vec::new(),
+            overlay_layers: Vec::new(),
+            overlay_texts: Vec::new(),
+            actions: Vec::new(),
+            text_hits: Vec::new(),
+            hover_regions: Vec::new(),
+            focus_regions: Vec::new(),
+            live_regions: Vec::new(),
+            scroll_views: Vec::new(),
+            text_inputs: Vec::new(),
+            caret: None,
+            caret_rect: None,
+            selection: Vec::new(),
+            caret_drawn: false,
+            menu: None,
+            close_confirm_message: "Are you sure you want to cancel?".to_string(),
+            dialog_accept_label: "OK".to_string(),
+            dialog_dismiss_label: "Cancel".to_string(),
+            dialog_yes_label: "Yes".to_string(),
+            dialog_no_label: "No".to_string(),
+            dialog: None,
+            product_name,
+        }
+    }
+}
+
 /// The option list a `Select` draws while its menu is open.
 ///
 /// Rows are values rather than nodes: keyboard navigation walks this list,
@@ -223,6 +261,8 @@ struct RuntimeState {
     interaction: InteractionState,
     mode: RuntimeMode,
     ui: RuntimeUi,
+    /// Whether the interactive window is hosted by `gpui-kit` instead of Win32 GDI.
+    gpui_mode: bool,
     /// The window the runtime paints into, so worker threads can report back.
     window: isize,
     /// Size the window was last placed at. A page change that brings a different
@@ -674,8 +714,11 @@ pub(crate) fn show_notice(message: &str) {
     if silent_mode() {
         return;
     }
-    if let Ok(window) = runtime_window()
-        && !window.0.is_null()
+    let gpui = UI
+        .get()
+        .and_then(|state| state.lock().ok())
+        .is_some_and(|state| state.gpui_mode);
+    if (gpui || runtime_window().is_ok_and(|window| !window.0.is_null()))
         && open_notice_dialog(message.to_string()).is_ok()
     {
         return;
@@ -898,6 +941,47 @@ fn run_embedded(bundle: BundleIndex, mode: RuntimeMode) -> Result<()> {
     let (dpi_settings, dpi) = configure_dpi(&files)?;
     let locale = initial_locale(&files)?;
     let interaction = initial_interaction(&files, mode)?;
+    let config: serde_json::Value = serde_json::from_slice(
+        files
+            .get("installer_config.json")
+            .context("installer_config.json missing from native bundle")?,
+    )?;
+    let first_layout = runtime_layout_path_at(&config, mode, 0)?;
+    #[cfg(feature = "gpui-ui")]
+    if ui_schema::should_use_gpui_renderer(&config, first_layout) {
+        let settings = ui_schema::UiSettings::from_config(&config)?;
+        let raw_page = files
+            .get(first_layout)
+            .with_context(|| format!("missing page layout: {first_layout}"))?;
+        let first_spec = if ui_schema::is_json_layout(first_layout) {
+            ui_schema::parse_page_spec(raw_page)?
+        } else {
+            ui_schema::xml_to_page_spec(std::str::from_utf8(raw_page)?)?
+        };
+        let width = first_spec.resolved_width();
+        let height = first_spec.resolved_height();
+        let ui = RuntimeUi::minimal(product_name(&files), width as i32, height as i32);
+        UI.set(Mutex::new(RuntimeState {
+            files,
+            page_hook,
+            dpi,
+            dpi_settings,
+            contrast: None,
+            locale,
+            open_select: None,
+            interaction,
+            mode,
+            ui,
+            gpui_mode: true,
+            window: 0,
+            window_size: (width as i32, height as i32),
+            installed_app: None,
+            announced_live: None,
+        }))
+        .map_err(|_| anyhow::anyhow!("native UI was already initialized"))?;
+        return gpui_runtime::run_gpui_window(settings, width, height);
+    }
+    let _ = first_layout;
     // The machine is asked once here, and again whenever it says the setting
     // changed: a page is a picture, so it only follows a new scheme when it is
     // laid out again.
@@ -919,6 +1003,7 @@ fn run_embedded(bundle: BundleIndex, mode: RuntimeMode) -> Result<()> {
         interaction,
         mode,
         ui,
+        gpui_mode: false,
         window: 0,
         window_size: (0, 0),
         installed_app: None,
@@ -963,10 +1048,15 @@ fn initial_interaction(
     let mut interaction = InteractionState::default();
     for index in 0..runtime_page_count(&config, mode) {
         let layout_path = runtime_layout_path_at(&config, mode, index)?;
-        let Some(xml) = files.get(layout_path) else {
+        let Some(raw) = files.get(layout_path) else {
             continue;
         };
-        let document = roxmltree::Document::parse(std::str::from_utf8(xml)?)?;
+        if ui_schema::is_json_layout(layout_path) {
+            let spec = ui_schema::parse_page_spec(raw)?;
+            ui_schema::seed_interaction_from_spec(&spec, &config, &mut interaction);
+            continue;
+        }
+        let document = roxmltree::Document::parse(std::str::from_utf8(raw)?)?;
         for checkbox in document
             .descendants()
             .filter(|node| node.has_tag_name("Checkbox"))

@@ -1133,10 +1133,22 @@ fn required_locale_keys(project: &Path, config: &serde_json::Value) -> Result<Ha
             .unwrap_or("layouts"),
     );
     let mut layouts = Vec::new();
-    collect_xml_paths(&layouts_dir, &mut layouts)?;
+    collect_layout_paths(&layouts_dir, &mut layouts)?;
     layouts.sort();
     let mut keys = HashSet::new();
     for path in layouts {
+        if path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
+        {
+            let bytes = std::fs::read(&path)
+                .with_context(|| format!("cannot read layout: {}", path.display()))?;
+            let spec = crate::ui_schema::parse_page_spec(&bytes)
+                .with_context(|| format!("invalid layout: {}", path.display()))?;
+            crate::ui_schema::collect_locale_keys_from_spec(&spec, &mut keys);
+            continue;
+        }
         let xml = std::fs::read_to_string(&path)
             .with_context(|| format!("cannot read layout: {}", path.display()))?;
         let document = roxmltree::Document::parse(&xml)
@@ -1152,15 +1164,17 @@ fn required_locale_keys(project: &Path, config: &serde_json::Value) -> Result<Ha
     Ok(keys)
 }
 
-fn collect_xml_paths(directory: &Path, paths: &mut Vec<PathBuf>) -> Result<()> {
+fn collect_layout_paths(directory: &Path, paths: &mut Vec<PathBuf>) -> Result<()> {
     for entry in std::fs::read_dir(directory)? {
         let path = entry?.path();
         if path.is_dir() {
-            collect_xml_paths(&path, paths)?;
+            collect_layout_paths(&path, paths)?;
         } else if path
             .extension()
             .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("xml"))
+            .is_some_and(|extension| {
+                extension.eq_ignore_ascii_case("xml") || extension.eq_ignore_ascii_case("json")
+            })
         {
             paths.push(path);
         }

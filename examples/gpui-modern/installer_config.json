@@ -1,0 +1,96 @@
+{
+  "project": {
+    "name": "Nano Modern Demo",
+    "version": "1.0.0",
+    "file_version": "1.0.0.0",
+    "publisher": "nano-installer",
+    "copyright": "MIT",
+    "output_name": "NanoModernDemo"
+  },
+  "output": {
+    "installer_name": "NanoModernDemo_Setup.exe",
+    "uninstaller_name": "uninst.exe"
+  },
+  "install": {
+    "exe_name": "demo.exe",
+    "default_path": "%LOCALAPPDATA%\\NanoModernDemo",
+    "required_space_mb": 20,
+    "require_admin": false
+  },
+  "registry": {
+    "uninstall_key": "HKCU\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\NanoModernDemo"
+  },
+  "shortcuts": {
+    "desktop_shortcut": true,
+    "desktop_default": true,
+    "start_menu": true,
+    "start_menu_folder": "Nano Modern Demo"
+  },
+  "localization": {
+    "default_locale": "zh-CN",
+    "supported_locales": [
+      "zh-CN",
+      "en-US"
+    ]
+  },
+  "links": {
+    "terms": "https://github.com/nick2781/nano-installer",
+    "privacy": "https://github.com/nick2781/nano-installer"
+  },
+  "resources": {
+    "layouts_dir": "layouts",
+    "assets_dir": "assets",
+    "locales_dir": "locales",
+    "payload_file": "payload/app.zip"
+  },
+  "ui": {
+    "renderer": "gpui",
+    "theme": "system",
+    "accent": "#009789",
+    "dpi_aware": true
+  },
+  "wizard": {
+    "pages": [
+      {
+        "id": "welcome",
+        "layout": "layouts/welcome.json",
+        "title": "Install"
+      },
+      {
+        "id": "installing",
+        "layout": "layouts/installing.json",
+        "title": "Installing",
+        "role": "progress"
+      },
+      {
+        "id": "finish",
+        "layout": "layouts/finish.json",
+        "title": "Finished",
+        "role": "finish"
+      }
+    ],
+    "uninstall_pages": [
+      {
+        "id": "uninstall_confirm",
+        "layout": "layouts/uninstall.json",
+        "title": "Uninstall"
+      },
+      {
+        "id": "uninstall_progress",
+        "layout": "layouts/uninstalling.json",
+        "title": "Uninstalling",
+        "role": "progress"
+      },
+      {
+        "id": "uninstall_finish",
+        "layout": "layouts/uninstall_finish.json",
+        "title": "Uninstalled",
+        "role": "finish"
+      }
+    ]
+  },
+  "advanced": {
+    "silent_mode_support": true,
+    "uninstall_mode_support": true
+  }
+}

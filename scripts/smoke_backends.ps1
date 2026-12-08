@@ -49,16 +49,44 @@ try {
     }
     Compress-Archive -Path (Join-Path $input "*") -DestinationPath $archiveZip
 
-    $lzma = Start-Process -FilePath $lzmaStub `
-        -ArgumentList "--extract `"$archive7z`" `"$lzmaOutput`"" -Wait -PassThru
-    if ($lzma.ExitCode -ne 0) {
-        throw "LZMA stub extraction failed with exit code $($lzma.ExitCode)"
+    function Invoke-StubExtract {
+        param(
+            [string]$Executable,
+            [string]$Archive,
+            [string]$OutputDir,
+            [string]$Label
+        )
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $Executable
+        $psi.Arguments = "--extract `"$Archive`" `"$OutputDir`""
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.CreateNoWindow = $true
+        $proc = [System.Diagnostics.Process]::Start($psi)
+        try {
+            $stdoutTask = $proc.StandardOutput.ReadToEndAsync()
+            $stderrTask = $proc.StandardError.ReadToEndAsync()
+            if (-not $proc.WaitForExit(60000)) {
+                try { $proc.Kill() } catch {}
+                throw "$Label stub extraction timed out after 60s"
+            }
+            # Parameterless WaitForExit flushes redirected streams and populates ExitCode on PS 5.1.
+            $proc.WaitForExit()
+            $errText = $stderrTask.Result
+            $null = $stdoutTask.Result
+            if ($proc.ExitCode -ne 0) {
+                throw "$Label stub extraction failed with exit code $($proc.ExitCode). stderr: $errText"
+            }
+        } finally {
+            $proc.Dispose()
+        }
     }
-    $zlib = Start-Process -FilePath $zlibStub `
-        -ArgumentList "--extract `"$archiveZip`" `"$zlibOutput`"" -Wait -PassThru
-    if ($zlib.ExitCode -ne 0) {
-        throw "zlib stub extraction failed with exit code $($zlib.ExitCode)"
-    }
+
+    Write-Output "Running LZMA stub extraction smoke test..."
+    Invoke-StubExtract -Executable $lzmaStub -Archive $archive7z -OutputDir $lzmaOutput -Label "LZMA"
+    Write-Output "Running zlib stub extraction smoke test..."
+    Invoke-StubExtract -Executable $zlibStub -Archive $archiveZip -OutputDir $zlibOutput -Label "zlib"
 
     foreach ($relative in @("root.txt", "nested\data.bin")) {
         $sourceHash = (Get-FileHash (Join-Path $input $relative) -Algorithm SHA256).Hash
