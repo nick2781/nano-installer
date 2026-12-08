@@ -961,7 +961,7 @@ fn code_page_holds(code_page: u16, text: &str) -> bool {
         return true;
     }
     let wide: Vec<u16> = text.encode_utf16().collect();
-    let mut substituted = windows::Win32::Foundation::BOOL(0);
+    let mut substituted = windows::core::BOOL(0);
     let written = unsafe {
         WideCharToMultiByte(
             u32::from(code_page),
@@ -1433,7 +1433,7 @@ mod tests {
                         MsiRecordGetStringW(
                             record,
                             field,
-                            windows::core::PWSTR::from_raw(buffer.as_mut_ptr()),
+                            Some(windows::core::PWSTR::from_raw(buffer.as_mut_ptr())),
                             Some(&mut length as *mut u32),
                         )
                     },
@@ -1484,7 +1484,7 @@ mod tests {
                 &mut kind,
                 &mut number,
                 None,
-                windows::core::PWSTR::from_raw(buffer.as_mut_ptr()),
+                Some(windows::core::PWSTR::from_raw(buffer.as_mut_ptr())),
                 Some(&mut length as *mut u32),
             )
         };

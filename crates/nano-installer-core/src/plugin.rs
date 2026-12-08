@@ -26,7 +26,7 @@ use anyhow::{Context, Result, bail};
 use std::collections::HashMap;
 use std::ffi::{CString, c_void};
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::{FreeLibrary, HANDLE, HMODULE};
+use windows::Win32::Foundation::{FreeLibrary, HMODULE};
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW,
 };
@@ -356,7 +356,7 @@ impl Library {
         let module = unsafe {
             LoadLibraryExW(
                 windows::core::PCWSTR(name.as_ptr()),
-                HANDLE::default(),
+                None,
                 LOAD_WITH_ALTERED_SEARCH_PATH,
             )
         }

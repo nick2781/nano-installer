@@ -731,7 +731,7 @@ pub(crate) fn show_notice(message: &str) {
         .unwrap_or_else(|| HSTRING::from("nano-installer"));
     unsafe {
         let _ = MessageBoxW(
-            runtime_window().unwrap_or_default(),
+            runtime_window().ok(),
             &message,
             &title,
             MB_OK | MB_ICONERROR,
@@ -1178,7 +1178,7 @@ fn system_dpi() -> u32 {
         if dc.is_invalid() {
             return BASE_DPI;
         }
-        let dpi = GetDeviceCaps(dc, LOGPIXELSX);
+        let dpi = GetDeviceCaps(Some(dc), LOGPIXELSX);
         let _ = ReleaseDC(None, dc);
         u32::try_from(dpi)
             .ok()
@@ -1522,7 +1522,12 @@ fn update_runtime(change: impl FnOnce(&mut RuntimeState) -> Result<()>) -> Resul
     };
     if window != 0 {
         unsafe {
-            let _ = PostMessageW(HWND(window as *mut _), WM_APP_REFRESH, None, None);
+            let _ = PostMessageW(
+                Some(HWND(window as *mut _)),
+                WM_APP_REFRESH,
+                windows::Win32::Foundation::WPARAM(0),
+                windows::Win32::Foundation::LPARAM(0),
+            );
         }
     }
     Ok(())

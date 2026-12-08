@@ -147,7 +147,7 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
         // because the alternative is a question nothing can draw.
         let result = unsafe {
             windows::Win32::UI::WindowsAndMessaging::MessageBoxW(
-                crate::runtime_window().unwrap_or_default(),
+                crate::runtime_window().ok(),
                 &windows::core::HSTRING::from(message),
                 &windows::core::HSTRING::from(title),
                 windows::Win32::UI::WindowsAndMessaging::MB_YESNO
@@ -271,7 +271,7 @@ fn message_box(
     }
     unsafe {
         windows::Win32::UI::WindowsAndMessaging::MessageBoxW(
-            crate::runtime_window().unwrap_or_default(),
+            crate::runtime_window().ok(),
             &windows::core::HSTRING::from(message),
             &windows::core::HSTRING::from(title),
             windows::Win32::UI::WindowsAndMessaging::MB_OK | icon,

@@ -63,7 +63,7 @@ pub(crate) fn run_window(client_width: i32, client_height: i32) -> Result<()> {
         let class_name = w!("NanoInstallerNativeRuntime");
         // The builder injects the project icon as RT_GROUP_ICON resource ID 1.
         // Raw stubs remain resource-free when executed on their own.
-        let project_icon = LoadIconW(instance, win32_resource_id(1)).unwrap_or_default();
+        let project_icon = LoadIconW(Some(instance), win32_resource_id(1)).unwrap_or_default();
         let window_class = WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
             style: CS_HREDRAW | CS_VREDRAW,
@@ -76,7 +76,7 @@ pub(crate) fn run_window(client_width: i32, client_height: i32) -> Result<()> {
             ..Default::default()
         };
         if RegisterClassExW(&window_class) == 0 {
-            return Err(windows::core::Error::from_win32().into());
+            return Err(windows::core::Error::from_thread().into());
         }
         let style = WS_POPUP;
         // The window is placed once it exists, so it can be centred on the
@@ -95,21 +95,21 @@ pub(crate) fn run_window(client_width: i32, client_height: i32) -> Result<()> {
             client_height,
             None,
             None,
-            instance,
+            Some(instance),
             None,
         )?;
         center_window(window);
         let _ = SendMessageW(
             window,
             WM_SETICON,
-            WPARAM(ICON_BIG as usize),
-            LPARAM(project_icon.0 as isize),
+            Some(WPARAM(ICON_BIG as usize)),
+            Some(LPARAM(project_icon.0 as isize)),
         );
         let _ = SendMessageW(
             window,
             WM_SETICON,
-            WPARAM(ICON_SMALL as usize),
-            LPARAM(project_icon.0 as isize),
+            Some(WPARAM(ICON_SMALL as usize)),
+            Some(LPARAM(project_icon.0 as isize)),
         );
         // Worker threads post progress updates back to this window.
         if let Some(state) = UI.get()
@@ -129,8 +129,8 @@ pub(crate) fn run_window(client_width: i32, client_height: i32) -> Result<()> {
             SendMessageW(
                 window,
                 WM_DPICHANGED,
-                WPARAM(packed),
-                LPARAM(suggestion as isize),
+                Some(WPARAM(packed)),
+                Some(LPARAM(suggestion as isize)),
             );
         }
         let mut message = MSG::default();
@@ -184,7 +184,7 @@ unsafe fn place_window(window: HWND, left: i32, top: i32, width: i32, height: i3
     unsafe {
         let _ = SetWindowPos(
             window,
-            HWND_TOP,
+            Some(HWND_TOP),
             left,
             top,
             width,
@@ -211,7 +211,7 @@ unsafe fn apply_window_shape(window: HWND, width: i32, height: i32, radius: i32)
         };
         if !region.is_invalid() {
             // The window owns the region from here, so it must not be deleted.
-            let _ = SetWindowRgn(window, region, true);
+            let _ = SetWindowRgn(window, Some(region), true);
         }
     }
 }
@@ -259,7 +259,7 @@ unsafe fn handle_dpi_changed(window: HWND, dpi: u32, suggested: *const RECT) {
             clamped_bounds(work, left, top, width, height)
         };
         place_window(window, left, top, width, height);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
     }
 }
@@ -288,7 +288,7 @@ unsafe fn refresh_contrast(window: HWND) {
             return;
         }
         drop(state);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
     }
 }
@@ -449,8 +449,8 @@ unsafe extern "system" fn window_proc(
                         let _ = SendMessageW(
                             window,
                             WM_NCLBUTTONDOWN,
-                            WPARAM(HTCAPTION as usize),
-                            LPARAM(((point.y << 16) | (point.x & 0xFFFF)) as isize),
+                            Some(WPARAM(HTCAPTION as usize)),
+                            Some(LPARAM(((point.y << 16) | (point.x & 0xFFFF)) as isize)),
                         );
                     }
                 }
@@ -508,7 +508,7 @@ unsafe extern "system" fn window_proc(
                         IDC_ARROW
                     };
                     if let Ok(handle) = LoadCursorW(None, cursor) {
-                        let _ = SetCursor(handle);
+                        let _ = SetCursor(Some(handle));
                     }
                 }
                 LRESULT(1)
@@ -601,7 +601,7 @@ unsafe extern "system" fn window_proc(
                 // and this is where a client is told: the announcement belongs on
                 // the thread that owns the window, next to the repaint it goes with.
                 accessibility::announce_live(window);
-                let _ = InvalidateRect(window, None, false);
+                let _ = InvalidateRect(Some(window), None, false);
                 // A worker may have moved the caret, and an input method is only
                 // repositioned from the thread that owns the window.
                 place_ime_windows(window);
@@ -812,7 +812,7 @@ unsafe fn set_hovered_control(window: HWND, id: Option<String>) -> Result<()> {
         state.interaction.hovered_control = id;
         rebuild_runtime_ui(&mut state)?;
         drop(state);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }
@@ -830,7 +830,7 @@ unsafe fn set_pressed_control(window: HWND, id: Option<String>) -> Result<()> {
         state.interaction.pressed_control = id;
         rebuild_runtime_ui(&mut state)?;
         drop(state);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }
@@ -852,7 +852,7 @@ pub(crate) unsafe fn set_focused_control(window: HWND, id: Option<String>) -> Re
         // A screen reader hears where the keyboard landed without asking, which is
         // what a user who cannot see the ring needs.
         accessibility::announce_focus(window);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }
@@ -1076,7 +1076,7 @@ unsafe fn move_menu_highlight(window: HWND, forward: bool) -> Result<()> {
         state.interaction.highlighted_option = Some(next);
         rebuild_runtime_ui(&mut state)?;
         drop(state);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }
@@ -1102,7 +1102,7 @@ unsafe fn set_open_select(window: HWND, select: Option<String>) -> Result<()> {
         state.interaction.highlighted_option = None;
         rebuild_runtime_ui(&mut state)?;
         drop(state);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }
@@ -1119,7 +1119,7 @@ unsafe fn select_language(window: HWND, locale: String) -> Result<()> {
         state.interaction.highlighted_option = None;
         rebuild_runtime_ui(&mut state)?;
         drop(state);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }
@@ -1146,7 +1146,7 @@ unsafe fn set_choice(window: HWND, id: String, value: String) -> Result<()> {
         // Every control that answers to the id -- a select, or a radio's whole
         // group -- is what changed, so each of them is announced.
         accessibility::announce_control(window, accessibility::ControlEvent::State, &id);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }
@@ -1170,7 +1170,7 @@ unsafe fn set_scroll_offset(window: HWND, id: String, offset: i32) -> Result<()>
         state.interaction.scroll_offsets.insert(id, offset);
         rebuild_runtime_ui(&mut state)?;
         drop(state);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }
@@ -1262,7 +1262,7 @@ unsafe fn set_checkbox_state(window: HWND, id: String, checked: bool) -> Result<
         drop(state);
         // A box a client cannot see is one it hears about instead.
         accessibility::announce_control(window, accessibility::ControlEvent::State, &id);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }
@@ -1290,7 +1290,7 @@ unsafe fn set_text_input_value(window: HWND, id: String, value: String) -> Resul
         // A field filled in by something other than typing -- the folder picker,
         // say -- has to say so, because no keystroke carries the change.
         accessibility::announce_control(window, accessibility::ControlEvent::Value, &id);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }
@@ -1306,7 +1306,7 @@ unsafe fn set_panel_visibility(window: HWND, id: String, visible: bool) -> Resul
         state.open_select = None;
         rebuild_runtime_ui(&mut state)?;
         drop(state);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }
@@ -1568,7 +1568,7 @@ unsafe fn set_dialog(window: HWND, dialog: Option<DialogState>) -> Result<()> {
         // The page is replaced by the question and comes back afterwards, so what a
         // client was told about is gone either way.
         accessibility::announce_page(window);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }

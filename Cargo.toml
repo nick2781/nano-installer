@@ -36,8 +36,8 @@ zip = { version = "9.0.0", default-features = false, features = ["deflate-flate2
 rhai = { version = "1.24", default-features = false, features = ["std", "only_i64", "no_module", "no_custom_syntax", "no_optimize", "no_time"] }
 gpui-kit = { version = "0.13.0", default-features = false, features = ["gpui-fast", "component", "assets"] }
 rfd = { version = "0.18.0", default-features = false }
-windows = "0.58"
-windows-core = "0.58"
+windows = "0.62"
+windows-core = "0.62"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

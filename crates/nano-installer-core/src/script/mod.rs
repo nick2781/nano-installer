@@ -1068,7 +1068,7 @@ mod tests {
             RegOpenKeyExW(
                 root,
                 PCWSTR(install::wide(&path).as_ptr()),
-                0,
+                Some(0),
                 KEY_QUERY_VALUE,
                 &mut handle,
             )

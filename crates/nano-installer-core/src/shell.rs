@@ -5,7 +5,7 @@ use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 use windows::core::{Interface, PCWSTR, PWSTR};
 
-use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, FALSE, HANDLE};
+use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HANDLE};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
     CoTaskMemFree, CoUninitialize, IPersistFile,
@@ -136,7 +136,7 @@ pub(super) fn kill_processes(exe_name: &str) -> Result<u32> {
         if !name.eq_ignore_ascii_case(exe_name) {
             return Ok(());
         }
-        match unsafe { OpenProcess(PROCESS_TERMINATE, FALSE, process_id) } {
+        match unsafe { OpenProcess(PROCESS_TERMINATE, false, process_id) } {
             Ok(process) => {
                 let process = OwnedHandle(process);
                 if unsafe { TerminateProcess(process.0, 1) }.is_ok() {
@@ -154,7 +154,7 @@ pub(super) fn kill_processes(exe_name: &str) -> Result<u32> {
 
 /// Resolves a `KNOWNFOLDERID` to a filesystem path.
 pub(super) fn known_folder(folder: &windows::core::GUID) -> Result<PathBuf> {
-    let raw: PWSTR = unsafe { SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, HANDLE::default()) }
+    let raw: PWSTR = unsafe { SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, None) }
         .context("failed to resolve a shell folder")?;
     let _free = CoTaskMemGuard(raw.as_ptr().cast());
     let text = unsafe { raw.to_string() }.context("shell folder path is not Unicode")?;

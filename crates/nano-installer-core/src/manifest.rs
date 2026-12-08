@@ -125,7 +125,7 @@ fn has_manifest_language(exe_path: &Path, language: u16) -> bool {
             return false;
         };
         let found = !FindResourceExW(
-            module,
+            Some(module),
             resource_id(RT_MANIFEST),
             resource_id(MANIFEST_RESOURCE_ID),
             language,
@@ -232,15 +232,15 @@ mod tests {
                 .ok()?,
             );
             let resource = FindResourceW(
-                module.0,
+                Some(module.0),
                 resource_id(MANIFEST_RESOURCE_ID),
                 resource_id(RT_MANIFEST),
             );
             if resource.is_invalid() {
                 return None;
             }
-            let size = SizeofResource(module.0, resource);
-            let handle = LoadResource(module.0, resource).ok()?;
+            let size = SizeofResource(Some(module.0), resource);
+            let handle = LoadResource(Some(module.0), resource).ok()?;
             let pointer = LockResource(handle);
             if pointer.is_null() || size == 0 {
                 return None;

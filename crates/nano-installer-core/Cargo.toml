@@ -38,8 +38,7 @@ windows-core.workspace = true
 workspace = true
 features = [
     # A screen reader asks the wizard what it is showing through `IAccessible`,
-    # which the runtime implements, so the COM side of the bindings is needed.
-    "implement",
+    # which the runtime implements via `windows_core::implement`.
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Imaging",
@@ -47,6 +46,7 @@ features = [
     "Win32_System_DataExchange",
     "Win32_System_Memory",
     "Win32_System_Ole",
+    "Win32_System_Variant",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
     # A service is a record the machine keeps, so a script that installs one
