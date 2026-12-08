@@ -33,7 +33,7 @@ use windows::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, DISPATCH_PROPERTYGET, DISPPARAMS,
     IDispatch,
 };
-use windows::Win32::System::Variant::VARIANT;
+use windows::Win32::System::Variant::{VARIANT, VT_BSTR};
 use windows::Win32::UI::Accessibility::{
     AccessibleObjectFromWindow, HWINEVENTHOOK, IAccessible, ROLE_SYSTEM_CHECKBUTTON,
     ROLE_SYSTEM_COMBOBOX, ROLE_SYSTEM_DIALOG, ROLE_SYSTEM_PROGRESSBAR, ROLE_SYSTEM_PUSHBUTTON,
@@ -57,7 +57,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WINEVENT_OUTOFCONTEXT, WM_CHAR, WM_CLOSE, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
     WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETCURSOR, WM_SETTINGCHANGE,
 };
-use windows::core::{BOOL, BSTR, GUID, Interface, PCWSTR};
+use windows::core::{BOOL, GUID, Interface, PCWSTR};
 
 /// Accessibility states, spelled here the way `oleacc.h` declares them: a state
 /// is a field of bits, and a case looks at one at a time.
@@ -6768,6 +6768,16 @@ fn late_binding(window: HWND) -> anyhow::Result<IDispatch> {
 /// then called: that is the whole of what late binding is. A member that takes no
 /// child is called with no argument at all rather than with one that means the
 /// window.
+fn variant_string(value: &VARIANT) -> anyhow::Result<String> {
+    let inner = unsafe { &value.Anonymous.Anonymous };
+    anyhow::ensure!(
+        inner.vt == VT_BSTR,
+        "expected VT_BSTR variant, got {:?}",
+        inner.vt
+    );
+    Ok(unsafe { inner.Anonymous.bstrVal.to_string() })
+}
+
 fn by_name(dispatch: &IDispatch, member: &str, id: Option<i32>) -> anyhow::Result<VARIANT> {
     let name: Vec<u16> = member.encode_utf16().chain(std::iter::once(0)).collect();
     let mut dispid = 0i32;
@@ -6835,7 +6845,7 @@ fn a_client_asking_by_name_is_told_the_same_page() -> anyhow::Result<()> {
     // The field is the first control: what it is called and what it is.
     let name = by_name(&dispatch, "accName", Some(1))?;
     assert_eq!(
-        BSTR::try_from(&name)?.to_string(),
+        variant_string(&name)?,
         accessible_name(&object, 1),
         "the name of the first control is not the one the interface gives"
     );
