@@ -98,6 +98,14 @@ pub struct ProjectSummary {
     pub require_admin: bool,
     /// Whether the generated setup scales its interface with the display DPI.
     pub dpi_aware: bool,
+    /// Resolved interactive UI renderer (`"gpui"` or `"win32"`).
+    pub ui_renderer: String,
+    /// Detected layout file format (`"json"`, `"xml"`, or `"mixed"`).
+    pub layout_format: String,
+    /// Configured `gpui-kit` theme mode (`"system"`, `"light"`, or `"dark"`).
+    pub ui_theme: String,
+    /// Optional `#RRGGBB` accent color configured under `ui.accent`.
+    pub ui_accent: Option<String>,
     pub warnings: Vec<String>,
 }
 
@@ -223,6 +231,27 @@ pub fn inspect_project(project: impl AsRef<Path>) -> Result<ProjectSummary> {
         .map(str::to_string);
     validate_project_paths(project, &config, installer_icon.as_deref())?;
     let manifest = manifest::ManifestSettings::from_config(&config);
+    let ui_settings = crate::ui_schema::UiSettings::from_config(&config)?;
+    let (layout_format, has_json_layout) = detect_project_layout_format(&config);
+    let ui_renderer = match ui_settings.renderer {
+        crate::ui_schema::UiRenderer::Gpui => "gpui",
+        crate::ui_schema::UiRenderer::Win32 => "win32",
+        crate::ui_schema::UiRenderer::Auto => {
+            if has_json_layout {
+                "gpui"
+            } else {
+                "win32"
+            }
+        }
+    }
+    .to_string();
+    let ui_theme = match ui_settings.theme {
+        crate::ui_schema::UiThemeMode::System => "system",
+        crate::ui_schema::UiThemeMode::Light => "light",
+        crate::ui_schema::UiThemeMode::Dark => "dark",
+    }
+    .to_string();
+    let ui_accent = ui_settings.accent.map(|rgb| format!("#{rgb:06X}"));
     let mut warnings = asset_scale_warnings(project, &config)?;
     warnings.extend(locale_scale_warnings(project, &config)?);
     warnings.sort();
@@ -243,8 +272,39 @@ pub fn inspect_project(project: impl AsRef<Path>) -> Result<ProjectSummary> {
         payload_format: declared_format,
         require_admin: manifest.require_admin,
         dpi_aware: manifest.dpi_aware,
+        ui_renderer,
+        layout_format,
+        ui_theme,
+        ui_accent,
         warnings,
     })
+}
+
+/// Detects whether a project's declared wizard layouts are JSON, XML, or mixed.
+fn detect_project_layout_format(config: &serde_json::Value) -> (String, bool) {
+    let mut has_json = false;
+    let mut has_xml = false;
+    for key in ["pages", "uninstall_pages"] {
+        for page in config["wizard"][key].as_array().into_iter().flatten() {
+            let Some(file) = page["layout"].as_str() else {
+                continue;
+            };
+            if Path::new(file)
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+            {
+                has_json = true;
+            } else {
+                has_xml = true;
+            }
+        }
+    }
+    let format = match (has_json, has_xml) {
+        (true, false) => "json",
+        (true, true) => "mixed",
+        _ => "xml",
+    };
+    (format.to_string(), has_json)
 }
 
 /// A directory a build writes into and removes when it ends.

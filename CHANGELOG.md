@@ -30,7 +30,7 @@
 ### 改进
 
 - 安装程序与卸载程序运行时新增基于 `gpui-kit` 的声明式 JSON 页面格式（`layouts/*.json`），支持 `ui.renderer`、`ui.theme`（`system`/`light`/`dark`）与 `ui.accent` 品牌色配置，并提供 `examples/gpui-modern/` 现代向导示例，同时保持现有 XML 布局与 `--silent` 静默模式兼容。
-- 可视化构建器 `nano-installer-gui` 从 `eframe`/`egui` 全面迁移至 `gpui-kit`，支持现代标题栏、浅色/深色主题切换、中英文切换、实时进度与分级日志视图。
+- 可视化构建器 `nano-installer-gui` 从 `eframe`/`egui` 全面迁移至 `gpui-kit`，支持现代标题栏、浅色/深色主题切换、中英文切换、实时进度与分级日志视图，并在项目摘要栏展示界面引擎（`GPUI Kit`/`Win32`）、布局格式（`JSON`/`XML`）与主题/强调色配置。
 - 最低受支持系统基线升级至 Windows 10（build 1803+）x64，统一工具链与目标为标准 Windows 10+ x64，并为生成的安装包与卸载程序清单补充 Windows 10/11 `<supportedOS>` 兼容声明（为全面迁移至 `gpui-kit` 界面奠定基础）。
 - 最低支持的版本上又补做了三项实机观察。按住窗口自己的背景拖动，窗口会跟着走，矩形从 left 600 / top 295
   变成 left 528 / top 343；自绘的最小化按钮能隐藏窗口，点任务栏项目后页面和状态都能还原；卸载之后机器上
@@ -95,6 +95,7 @@
   文档改成了电报体，这次把「句子要完整」写成了第一条。
 
 - 平台基线切换为 Windows 10（build 1803+）x64 与 Stable Rust（`x86_64-pc-windows-msvc`）：移除 `rust-toolchain.toml`、`ci.yml`、`release.yml` 与 `scripts/build.ps1` 中的 `nightly-2026-02-25` / `-Z build-std` / `-Cpanic=immediate-abort` / `audit_win7_imports.ps1` 依赖，保留 `Native Win7+ Build` check 名称以兼容分支保护规则，并将 `audit_embedded_uninstaller.ps1` 内嵌卸载程序上限放宽至 64 MiB 以衔接后续 `gpui-kit` 运行时迁移。
+- 同步将工作区 `windows` 与 `windows-core` 升级至 `0.62`（消除与 `gpui-kit` 并存的双份 `windows 0.58` 依赖）；拆分 CI 构建作业为并行的 `Native Win10+ Build Tools` 与 `Native Win10+ Build Stubs`，为所有 CI/Release 作业启用 `cache-on-failure: true`，关闭三方依赖 dev 调试符号并让 `Setup End to End` 直接复用预编译 release stub，同时补齐声明式 JSON（`gpui-kit`）项目的端到端安装/卸载回归用例。
 - 合并已通过 CI 验证的依赖升级：`eframe` 0.36.2 → 0.38.0、`rfd` 0.17.2 → 0.18.0、文档站 `astro` 7.3.1 → 7.4.7 / `zod` 4.6.5 → 4.6.7 / `fast-uri` 3.1.8 → 3.1.9、`sigstore/cosign-installer` 4.1.2 → 4.1.4，并在 `.github/dependabot.yml` 将 `windows` 与 `windows-core` 划入同一分组避免再次单升导致主版本不匹配；同步修复 `manifest.rs` 测试加载数据文件后的 `FreeLibrary` 释放、`icon.rs` 1-based 资源 ID 上限校验，以及 `examples/plugin-c/sample.c` 的 `struct_size` 先行校验与数值解析边界防护。
 - 完成 `crates/nano-installer-core/src/lib.rs` 剩余运行时模块拆解：将 XML 页面与流式布局引擎拆至 `layout.rs`、将 Win32 窗口宿主/`WndProc`/DPI 与高对比度刷新/交互与对话框处理拆至 `window.rs`（`lib.rs` 进一步收敛至约 1,430 行，累计缩减超 90%），并将 `run_window` 的 COM 生命周期统一纳入 `ComGuard`。
 - 继续拆解 `crates/nano-installer-core/src/lib.rs`：将 GDI/WIC 渲染与文本测量排版拆至 `render.rs`、将就地文本编辑/选区/IME/剪贴板逻辑拆至 `text_edit.rs`、并将单元测试拆至 `tests.rs`（`lib.rs` 从约 15,400 行降至约 6,300 行）；同时为 `draw_layer` 补齐 DIB 指针与像素缓冲长度守卫，为剪贴板读取补齐 `GlobalSize` 上界防护并完善关键 `unsafe` 边界注释。

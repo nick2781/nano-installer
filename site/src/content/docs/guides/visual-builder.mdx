@@ -49,10 +49,12 @@ The window follows a traditional build workbench layout. A standard menu bar sit
 project summary occupies the left. The main area shows the build log or the parameter page, and the
 bottom holds the build action and a status bar that is always visible.
 
-The left sidebar groups settings by purpose: configuration checks, version and setup language,
-packaging inputs, installation settings. Packaging inputs cover the payload, the matching runtime, the
-installer and uninstaller icons, and the uninstaller name. Installation settings cover whether the
-setup asks for administrator rights and which directory it installs into by default.
+The left sidebar groups settings by purpose: configuration checks, version and setup language, runtime UI,
+packaging inputs, and installation settings. Runtime UI reports the resolved presentation engine (`GPUI Kit` or
+`Win32`), layout format (`Declarative JSON`, `XML`, or `JSON + XML`), and theme mode plus custom accent color.
+Packaging inputs cover the payload, the matching runtime, the installer and uninstaller icons, and the
+uninstaller name. Installation settings cover whether the setup asks for administrator rights and which
+directory it installs into by default.
 
 When a path is too long for its box, it shows only the drive and the last segment; hover to see the
 full path.
