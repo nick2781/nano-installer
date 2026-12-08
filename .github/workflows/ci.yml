@@ -345,7 +345,7 @@ jobs:
       - name: Restore Cargo cache
         uses: Swatinem/rust-cache@v2
         with:
-          key: tools-v6
+          key: tools-v7
           cache-on-failure: true
 
       - name: Build Win10+ CLI and GUI
@@ -396,7 +396,7 @@ jobs:
       - name: Restore Cargo cache
         uses: Swatinem/rust-cache@v2
         with:
-          key: stubs-v6
+          key: stubs-v7
           cache-on-failure: true
 
       - name: Build and smoke-test Win10+ runtime stubs
