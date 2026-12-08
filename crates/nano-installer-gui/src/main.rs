@@ -176,6 +176,17 @@ fn tr(language: UiLanguage, key: &str) -> &str {
             "requires_admin_no" => "Not requested",
             "install_defaults" => "Installation",
             "default_install_path" => "Default folder",
+            "ui_renderer" => "UI renderer",
+            "layout_format" => "Layout format",
+            "ui_theme" => "Theme",
+            "renderer_gpui" => "GPUI Kit",
+            "renderer_win32" => "Win32",
+            "layout_json" => "Declarative JSON",
+            "layout_xml" => "XML",
+            "layout_mixed" => "JSON + XML",
+            "theme_system" => "System",
+            "theme_light" => "Light",
+            "theme_dark" => "Dark",
             _ => key,
         },
         UiLanguage::SimplifiedChinese => match key {
@@ -289,6 +300,17 @@ fn tr(language: UiLanguage, key: &str) -> &str {
             "requires_admin_no" => "不申请",
             "install_defaults" => "安装配置",
             "default_install_path" => "默认目录",
+            "ui_renderer" => "界面引擎",
+            "layout_format" => "布局格式",
+            "ui_theme" => "主题",
+            "renderer_gpui" => "GPUI Kit",
+            "renderer_win32" => "Win32",
+            "layout_json" => "声明式 JSON",
+            "layout_xml" => "XML",
+            "layout_mixed" => "JSON + XML",
+            "theme_system" => "跟随系统",
+            "theme_light" => "浅色",
+            "theme_dark" => "深色",
             _ => key,
         },
     }
@@ -1867,5 +1889,78 @@ mod tests {
         assert_eq!((icon.width, icon.height), (512, 512));
         assert_eq!(icon.rgba.len(), 512 * 512 * 4);
         assert_eq!(icon.rgba[3], 0);
+    }
+
+    /// Inspecting a declarative JSON project reports its GPUI renderer, layout
+    /// format, theme mode, and custom accent color in the visual builder summary.
+    #[test]
+    fn the_summary_reports_declarative_json_and_gpui_theme() {
+        let project = TestProject::create("gpui-json-summary");
+        std::fs::write(
+            project.path.join("layouts/welcome.json"),
+            r#"{
+                "title": "@title",
+                "width": 680,
+                "height": 440,
+                "body": [
+                    { "type": "heading", "text": "@title" },
+                    { "type": "button", "id": "start", "label": "@install", "variant": "primary", "action": "install" }
+                ]
+            }"#,
+        )
+        .expect("write JSON layout");
+        std::fs::write(
+            project.path.join("locales/en-US.json"),
+            r#"{ "title": "Modern App", "install": "Install" }"#,
+        )
+        .expect("write locale");
+        let config = r##"{
+            "project": {
+                "name": "ModernApp",
+                "version": "2026.10.10"
+            },
+            "output": {
+                "installer_name": "ModernApp_Setup.exe"
+            },
+            "resources": {
+                "payload_file": "payload/app.zip",
+                "layouts_dir": "layouts",
+                "assets_dir": "assets",
+                "locales_dir": "locales"
+            },
+            "localization": {
+                "default_locale": "en-US",
+                "supported_locales": ["en-US"]
+            },
+            "ui": {
+                "renderer": "gpui",
+                "theme": "dark",
+                "accent": "#0ea5e9"
+            },
+            "wizard": {
+                "pages": [
+                    { "id": "welcome", "layout": "layouts/welcome.json" }
+                ]
+            }
+        }"##;
+        std::fs::write(project.config_path(), config).expect("write config");
+
+        let mut app = headless_app();
+        app.language = UiLanguage::English;
+        app.project_dir = project.display();
+        app.validate_project();
+
+        let summary = app.summary.as_ref().unwrap_or_else(|| {
+            panic!(
+                "JSON project summary missing; validation_error={:?}",
+                app.validation_error
+            )
+        });
+        assert_eq!(summary.ui_renderer, "gpui");
+        assert_eq!(summary.layout_format, "json");
+        assert_eq!(summary.ui_theme, "dark");
+        assert_eq!(summary.ui_accent.as_deref(), Some("#0EA5E9"));
+        let snapshot = build_ui_snapshot(&app);
+        assert!(snapshot.sidebar_rows >= 16);
     }
 }

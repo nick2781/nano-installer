@@ -1814,6 +1814,135 @@ fn a_setup_with_a_signature_appended_still_installs() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A project authored with declarative JSON layouts and `gpui-kit` theme
+/// settings builds a real setup, installs its payload and uninstaller, and
+/// removes everything cleanly on uninstall.
+#[test]
+fn a_declarative_json_gpui_project_installs_and_uninstalls() -> anyhow::Result<()> {
+    let Some(fixture) = Fixture::new(PayloadFormat::Zip, true, true) else {
+        skip_missing_stubs()?;
+        return Ok(());
+    };
+    let layouts_dir = fixture.project.join("layouts");
+    std::fs::write(
+        layouts_dir.join("welcome.json"),
+        r#"{
+            "title": "@title",
+            "width": 680,
+            "height": 440,
+            "body": [
+                { "type": "heading", "text": "@title" },
+                { "type": "input", "id": "editDir", "bind": "install_path", "placeholder": "C:\\Program Files\\E2eProbe" },
+                { "type": "button", "id": "start", "label": "@install", "variant": "primary", "action": "install" }
+            ]
+        }"#,
+    )?;
+    std::fs::write(
+        layouts_dir.join("installing.json"),
+        r#"{
+            "title": "@title",
+            "width": 680,
+            "height": 440,
+            "body": [
+                { "type": "heading", "text": "@installing" },
+                { "type": "progress", "id": "progress_bar", "bind": "progress" }
+            ]
+        }"#,
+    )?;
+    std::fs::write(
+        layouts_dir.join("finish.json"),
+        r#"{
+            "title": "@title",
+            "width": 680,
+            "height": 440,
+            "body": [
+                { "type": "heading", "text": "@done" },
+                { "type": "button", "id": "close", "label": "@close", "variant": "primary", "action": "close" }
+            ]
+        }"#,
+    )?;
+    std::fs::write(
+        layouts_dir.join("uninstall.json"),
+        r#"{
+            "title": "@title",
+            "width": 680,
+            "height": 440,
+            "body": [
+                { "type": "heading", "text": "@uninstall" },
+                { "type": "button", "id": "remove", "label": "@uninstall", "variant": "danger", "action": "uninstall" }
+            ]
+        }"#,
+    )?;
+    std::fs::write(
+        fixture.project.join("locales/en-US.json"),
+        r#"{
+            "title": "Modern GPUI Probe",
+            "install": "Install",
+            "installing": "Installing...",
+            "done": "Complete",
+            "close": "Finish",
+            "uninstall": "Uninstall"
+        }"#,
+    )?;
+    fixture.edit_config(|config| {
+        config["ui"] = serde_json::json!({
+            "renderer": "gpui",
+            "theme": "dark",
+            "accent": "#0ea5e9",
+            "dpi_aware": true
+        });
+        config["wizard"] = serde_json::json!({
+            "pages": [
+                { "id": "welcome", "layout": "layouts/welcome.json" },
+                { "id": "installing", "layout": "layouts/installing.json" },
+                { "id": "finish", "layout": "layouts/finish.json" }
+            ],
+            "uninstall_pages": [
+                { "id": "uninstall", "layout": "layouts/uninstall.json" }
+            ]
+        });
+    })?;
+
+    let summary = nano_installer_core::inspect_project(&fixture.project)?;
+    assert_eq!(summary.ui_renderer, "gpui");
+    assert_eq!(summary.layout_format, "json");
+    assert_eq!(summary.ui_theme, "dark");
+    assert_eq!(summary.ui_accent.as_deref(), Some("#0EA5E9"));
+    fixture.build()?;
+
+    let install_output = fixture.install()?;
+    assert!(
+        install_output.status.success(),
+        "declarative JSON setup failed to install: {}",
+        String::from_utf8_lossy(&install_output.stderr)
+    );
+    assert!(
+        fixture.destination.join("E2eProbe.exe").is_file(),
+        "declarative JSON setup deployed no payload"
+    );
+    assert!(
+        fixture.read_uninstall_entry()?.is_some(),
+        "declarative JSON setup wrote no uninstall registration"
+    );
+
+    let uninstall_output = fixture.uninstall()?;
+    assert!(
+        uninstall_output.status.success(),
+        "declarative JSON uninstaller failed: {}",
+        String::from_utf8_lossy(&uninstall_output.stderr)
+    );
+    wait_for_removal(&fixture.destination);
+    assert!(
+        !fixture.destination.exists(),
+        "declarative JSON installation directory survived uninstall"
+    );
+    assert!(
+        fixture.read_uninstall_entry()?.is_none(),
+        "declarative JSON uninstall entry survived uninstall"
+    );
+    Ok(())
+}
+
 /// Appends a certificate table the way Authenticode does: a length, a revision
 /// and a type in front of the signature blob, all of it behind the bundle.
 ///

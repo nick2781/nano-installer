@@ -138,7 +138,7 @@ pub(crate) fn build_ui_snapshot(app: &BuilderApp) -> UiSnapshot {
     let highlighted = highlight_log(&log_text);
     let (sidebar_rows, warning_count) = match &app.summary {
         Some(summary) => (
-            13 + usize::from(app.last_inspected.is_some()),
+            16 + usize::from(app.last_inspected.is_some()),
             summary.warnings.len(),
         ),
         None => (0, 0),
@@ -561,6 +561,24 @@ impl BuilderView {
                 .as_deref()
                 .map(|path| compact_path(Path::new(path), 1))
                 .unwrap_or_else(|| self.app.text("not_configured").to_string());
+            let renderer_label = match summary.ui_renderer.as_str() {
+                "gpui" => self.app.text("renderer_gpui"),
+                _ => self.app.text("renderer_win32"),
+            };
+            let layout_label = match summary.layout_format.as_str() {
+                "json" => self.app.text("layout_json"),
+                "mixed" => self.app.text("layout_mixed"),
+                _ => self.app.text("layout_xml"),
+            };
+            let theme_base = match summary.ui_theme.as_str() {
+                "light" => self.app.text("theme_light"),
+                "dark" => self.app.text("theme_dark"),
+                _ => self.app.text("theme_system"),
+            };
+            let theme_value = match &summary.ui_accent {
+                Some(accent) => format!("{theme_base} ({accent})"),
+                None => theme_base.to_string(),
+            };
 
             details = details
                 .child(div().h(px(1.0)).bg(border).my_1())
@@ -577,6 +595,22 @@ impl BuilderView {
                 .child(Self::sidebar_row(
                     self.app.text("setup_locale"),
                     &summary.default_locale,
+                    muted,
+                ))
+                .child(div().h(px(1.0)).bg(border).my_1())
+                .child(Self::sidebar_row(
+                    self.app.text("ui_renderer"),
+                    renderer_label,
+                    muted,
+                ))
+                .child(Self::sidebar_row(
+                    self.app.text("layout_format"),
+                    layout_label,
+                    muted,
+                ))
+                .child(Self::sidebar_row(
+                    self.app.text("ui_theme"),
+                    &theme_value,
                     muted,
                 ))
                 .child(div().h(px(1.0)).bg(border).my_1())

@@ -178,6 +178,7 @@ Rust doc comment，再退回用例名。
 | `a_setup_stores_every_registry_type_its_script_names` | 安装包写下的每个注册表值，机器自己都认。`reg query` 每种类型各读回一份，也就是 `REG_SZ`、`REG_EXPAND_SZ`（引用按原样存着）、`REG_MULTI_SZ`、`REG_DWORD`、`REG_QWORD` 与 `REG_BINARY`。可展开的那条按 `%TEMP%` 展开后，与这台机器的临时目录一致，而带视图后缀的键名也建得出、读得到、删得掉。卸载再按清单文件把这六个值全部收回。脚本会写类型是一回事，用户机器上那个安装包真写下这些类型是另一回事。 |
 | `a_setup_runs_the_projects_own_install_and_uninstall_scripts` | 自带步骤的工程会把这些步骤带进安装包，由真实运行时执行。进程内的脚本用例直接驱动脚本驱动层，而这一层与工程目录之间还隔着两件事：把 `scripts/` 打进捆绑数据，再由 stub 找回来。少了其中任何一件的安装包，仍然能让那批进程内用例全部通过。 |
 | `a_setup_with_a_signature_appended_still_installs` | 被集成方签过名的安装包还是安装包。签名属于发布流水线，而不是构建器，Authenticode 会把证书表追加在构建写下的所有内容之后，页脚也在内。只看自己文件最后几个字节的运行时，会把这种包认成没有捆绑数据而拒绝安装，所以签过名的安装包必须扛得住。 |
+| `a_declarative_json_gpui_project_installs_and_uninstalls` | 使用声明式 JSON 布局与 `gpui-kit` 主题配置的项目能打包成真实安装包、正确报告渲染引擎/布局格式/主题元数据，并完成完整安装与干净卸载。 |
 | `a_setup_unpacks_the_tools_its_project_bundles` | 工程用 `resources.tools_dir` 打包的辅助程序确实进了安装包：安装时脚本从 `get_tools_dir()` 拿到的目录里，那个批处理文件逐字节和工程里的一致（安装包跑起来时，工程目录已经不在旁边了），而且能被 `run_command` 真的跑起来，返回它自己声明的退出码 7。 |
 | `a_setup_whose_payload_was_damaged_in_transit_installs_nothing` | 安装包自带的内容在送达路上被改过一个字节，这次安装就什么都不装。用例自己按页脚与索引找到应用文件条目的位置，翻掉它的第一个字节，而哈希的记录值不变。静默安装随即失败，点名那个条目报出摘要对不上。它连目标目录都没有建出来，而不是把对不上号的字节解开，留下一份装了一半的产品。 |
 | `a_setup_writes_the_log_of_its_run_where_a_windowless_run_asks_for_it` | 静默运行把整次运行写进 `--log` 指定的文件。日志里有产品名与版本、装到哪个目录，以及这台机器是什么，也就是是否管理员权限、Windows 版本、位数、语言，再加上脚本自己写下的每一行。脚本连写四十行，四十行都在，而向导内存里只留下最后三十二行。卸载用同一个开关，日志里写明这次是卸载，以及产品从哪个目录被删掉。 |
@@ -415,6 +416,7 @@ Rust doc comment，再退回用例名。
 | `value_sources_read_the_config_the_disk_and_the_running_step` | 三种取值来源都读得对。`config:` 走工程文件，并把数字按格式变成文字。`disk-free:` 问 Windows，那个输入框指向的卷还剩多少空间。认不出的来源和不存在的路径都解析不出值。 |
 | `vbox_stacks_children_vertically_with_padding_and_margins` | 纵向容器按顺序堆叠子项。内边距把内容框往里缩。标签紧跟 60 像素的 `Spacer`。`align-items="center"` 让标签在内容框里水平居中。按钮被 `margin-top` 推到标签下面，而不是压在上面，没有图的按钮也登记点击区域。 |
 | `window_icon_uses_the_brand_asset` | 构建器窗口的图标来自仓库里的品牌 PNG，解码成 512×512 的 RGBA 位图。 |
+| `the_summary_reports_declarative_json_and_gpui_theme` | 检查声明式 JSON 项目时，可视化构建器摘要正确呈现解析后的 GPUI 渲染引擎、JSON 布局格式、主题模式与规范化强调色。 |
 | `word_keys_stop_at_the_boundaries_they_delete` | Ctrl+Backspace 和 Ctrl+Delete 在词的边界停下。一次删一个名字或一段分隔符。分隔符一次只吃掉自己，末尾的空白先跳过。光标到了头或尾就不再删。 |
 | `zip_backend_rejects_invalid_archive` | zip 后端遇到不是压缩包的文件时解压失败，而不是写出半份东西。 |
 | `zip_backend_rejects_paths_outside_destination` | ZIP 后端在写文件之前拒绝越过目标目录的上级路径、绝对路径和盘符前缀。用例覆盖两种斜线写法，目标目录内外都没有条目被写出。 |
