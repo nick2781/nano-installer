@@ -42,6 +42,15 @@ windows-core = "0.58"
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 
+[profile.dev]
+# Keep file:line backtraces for workspace crates without generating gigabytes
+# of full PDB debuginfo for third-party dependencies (notably gpui-kit's 500+
+# crates), which otherwise bloats CI caches and slows MSVC linking.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 # ThinLTO with parallel codegen units keeps release link times fast across the
 # gpui-kit workspace while still stripping dead code and symbols for distribution.
