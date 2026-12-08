@@ -92,8 +92,22 @@ try {
         $env:RUSTFLAGS = $previousRustFlags
     }
 
-    if (Test-Path -LiteralPath $publishRelease) {
-        Remove-Item -LiteralPath $publishRelease -Recurse -Force
+    # Clean only previously staged outputs; never delete `target/release/` as a
+    # whole because Cargo stores host proc-macro and build-script artifacts
+    # under `target/release/{deps,build,.fingerprint}` for `--target` builds.
+    if (Test-Path -LiteralPath $publishStubs) {
+        Remove-Item -LiteralPath $publishStubs -Recurse -Force
+    }
+    if ($buildTools) {
+        foreach ($name in @(
+            "nano-installer-native-x64.exe",
+            "nano-installer-gui-x64.exe"
+        )) {
+            $existing = Join-Path $publishRelease $name
+            if (Test-Path -LiteralPath $existing) {
+                Remove-Item -LiteralPath $existing -Force
+            }
+        }
     }
     New-Item -ItemType Directory -Force -Path $publishStubs | Out-Null
     if ($buildTools) {

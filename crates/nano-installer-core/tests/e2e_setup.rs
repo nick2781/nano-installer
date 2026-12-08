@@ -6018,7 +6018,15 @@ fn accessible_hit(object: &IAccessible, x: i32, y: i32) -> Option<i32> {
 /// case onto another one.
 fn child_with_role(object: &IAccessible, role: u32) -> Option<i32> {
     let count = unsafe { object.accChildCount() }.ok()?;
-    (1..=count).find(|id| accessible_role(object, *id) == role)
+    // A page can drop a transient control (such as a validation hint) between
+    // `accChildCount` and `get_accRole`, so treat a stale child id as a miss
+    // rather than panicking mid-poll.
+    (1..=count).find(|id| {
+        unsafe { object.get_accRole(&child(*id)) }
+            .ok()
+            .and_then(|value| u32::try_from(&value).ok())
+            == Some(role)
+    })
 }
 
 /// What the page is telling the user about a value it will not accept, while it
