@@ -29,7 +29,7 @@
 
 ### 改进
 
-- 安装程序与卸载程序运行时新增基于 `gpui-kit` 的声明式 JSON 页面格式（`layouts/*.json`），支持 `ui.renderer`、`ui.theme`（`system`/`light`/`dark`）与 `ui.accent` 品牌色配置，并提供 `examples/gpui-modern/` 现代向导示例，同时保持现有 XML 布局与 `--silent` 静默模式兼容。
+- 安装程序与卸载程序运行时新增基于 `gpui-kit` 的声明式 JSON 页面格式（`layouts/*.json`），支持 `ui.renderer`、`ui.theme`（`system`/`light`/`dark`）与 `ui.accent` 品牌色配置，并提供 `examples/gpui-modern/` 现代向导示例，同时保持现有 XML 布局与 `--silent` 静默模式兼容；内嵌卸载程序改为与主安装包共享同一运行时 stub 并以 `NVPATCH1` 增量自补丁存储，消除 `Setup.exe` 中重复携带第二份完整运行时的体积开销（同时保留独立图标、版本信息与安装/卸载双端签名兼容）。
 - 可视化构建器 `nano-installer-gui` 从 `eframe`/`egui` 全面迁移至 `gpui-kit`，支持现代标题栏、浅色/深色主题切换、中英文切换、实时进度与分级日志视图，并在项目摘要栏展示界面引擎（`GPUI Kit`/`Win32`）、布局格式（`JSON`/`XML`）与主题/强调色配置。
 - 最低受支持系统基线升级至 Windows 10（build 1803+）x64，统一工具链与目标为标准 Windows 10+ x64，并为生成的安装包与卸载程序清单补充 Windows 10/11 `<supportedOS>` 兼容声明（为全面迁移至 `gpui-kit` 界面奠定基础）。
 - 最低支持的版本上又补做了三项实机观察。按住窗口自己的背景拖动，窗口会跟着走，矩形从 left 600 / top 295

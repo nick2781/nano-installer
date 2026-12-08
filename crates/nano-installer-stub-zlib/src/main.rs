@@ -36,6 +36,9 @@ fn run() -> anyhow::Result<()> {
         anyhow::ensure!(arguments.len() == 3, "unexpected --extract arguments");
         return extract_zip(&archive, &destination);
     }
+    if command == std::ffi::OsStr::new(nano_installer_core::CLEANUP_FLAG) {
+        return nano_installer_core::run_uninstaller_runtime();
+    }
     // A windowless run is the runtime's own entry point, which reads the whole
     // command line itself regardless of where `--silent` appears.
     if arguments

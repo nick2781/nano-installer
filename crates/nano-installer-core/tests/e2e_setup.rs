@@ -1711,13 +1711,22 @@ fn a_built_setup_carries_a_readable_bundle_and_real_resources() -> anyhow::Resul
     // Still a PE, so the file can be launched at all.
     assert_eq!(&bytes[..2], b"MZ", "the setup is no longer an executable");
 
-    // The payload was appended: the image is much larger than the stub alone.
+    // The payload was appended: the image is larger than the stub alone, yet
+    // deduplicating the embedded uninstaller via NVPATCH1 avoids embedding a
+    // second multi-megabyte copy of the runtime binary.
     let stub_size = std::fs::metadata(stubs.join("zlib-stub-native.exe"))?.len();
     assert!(
         (bytes.len() as u64) > stub_size,
         "the setup ({}) is not larger than its stub ({stub_size})",
         bytes.len()
     );
+    if stub_size > 2 * 1024 * 1024 {
+        assert!(
+            (bytes.len() as u64) < stub_size + 2 * 1024 * 1024,
+            "the setup ({}) still embeds a duplicate runtime copy alongside stub ({stub_size})",
+            bytes.len()
+        );
+    }
 
     // The resources the builder promised to inject are present as resources.
     let text = String::from_utf8_lossy(&bytes);
