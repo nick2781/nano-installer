@@ -1893,12 +1893,12 @@ fn a_declarative_json_gpui_project_installs_and_uninstalls() -> anyhow::Result<(
         });
         config["wizard"] = serde_json::json!({
             "pages": [
-                { "id": "welcome", "layout": "welcome.json" },
-                { "id": "installing", "layout": "installing.json" },
-                { "id": "finish", "layout": "finish.json" }
+                { "id": "welcome", "layout": "layouts/welcome.json" },
+                { "id": "installing", "layout": "layouts/installing.json" },
+                { "id": "finish", "layout": "layouts/finish.json" }
             ],
             "uninstall_pages": [
-                { "id": "uninstall", "layout": "uninstall.json" }
+                { "id": "uninstall", "layout": "layouts/uninstall.json" }
             ]
         });
     })?;

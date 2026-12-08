@@ -1923,7 +1923,7 @@ mod tests {
                 "installer_name": "ModernApp_Setup.exe"
             },
             "resources": {
-                "payload_file": "payload.zip",
+                "payload_file": "payload/app.zip",
                 "layouts_dir": "layouts",
                 "assets_dir": "assets",
                 "locales_dir": "locales"
@@ -1939,7 +1939,7 @@ mod tests {
             },
             "wizard": {
                 "pages": [
-                    { "id": "welcome", "layout": "welcome.json" }
+                    { "id": "welcome", "layout": "layouts/welcome.json" }
                 ]
             }
         }"##;
@@ -1950,7 +1950,12 @@ mod tests {
         app.project_dir = project.display();
         app.validate_project();
 
-        let summary = app.summary.as_ref().expect("JSON project summary");
+        let summary = app.summary.as_ref().unwrap_or_else(|| {
+            panic!(
+                "JSON project summary missing; validation_error={:?}",
+                app.validation_error
+            )
+        });
         assert_eq!(summary.ui_renderer, "gpui");
         assert_eq!(summary.layout_format, "json");
         assert_eq!(summary.ui_theme, "dark");
