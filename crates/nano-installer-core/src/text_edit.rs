@@ -64,11 +64,11 @@ fn text_offset_for_index(field: &TextInputRegion, index: usize) -> i32 {
         let width = if font.is_invalid() {
             0
         } else {
-            let previous = SelectObject(dc, font);
+            let previous = SelectObject(dc, font.into());
             let utf16: Vec<u16> = prefix.encode_utf16().collect();
             let width = measure_text_width(dc, &utf16);
             let _ = SelectObject(dc, previous);
-            let _ = DeleteObject(font);
+            let _ = DeleteObject(font.into());
             width
         };
         let _ = ReleaseDC(None, dc);
@@ -339,7 +339,7 @@ pub(crate) fn end_text_selection_drag(window: HWND) -> bool {
     });
     unsafe {
         let _ = ReleaseCapture();
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
     }
     true
 }
@@ -381,7 +381,7 @@ unsafe fn caret_index_for_x(field: &TextInputRegion, visible: &str, x: i32) -> u
             let _ = ReleaseDC(None, dc);
             return visible.chars().count();
         }
-        let previous = SelectObject(dc, font);
+        let previous = SelectObject(dc, font.into());
         let mut best = 0;
         let mut best_distance = i32::MAX;
         let mut prefix = String::new();
@@ -401,7 +401,7 @@ unsafe fn caret_index_for_x(field: &TextInputRegion, visible: &str, x: i32) -> u
             best = visible.chars().count();
         }
         let _ = SelectObject(dc, previous);
-        let _ = DeleteObject(font);
+        let _ = DeleteObject(font.into());
         let _ = ReleaseDC(None, dc);
         best
     }
@@ -448,15 +448,15 @@ pub(crate) unsafe fn focus_text_input(
         rebuild_runtime_ui(&mut state)?;
         drop(state);
         // The blink timer only runs while a field owns the focus.
-        let _ = KillTimer(window, CARET_TIMER);
+        let _ = KillTimer(Some(window), CARET_TIMER);
         if focused.is_some() {
-            let _ = SetTimer(window, CARET_TIMER, CARET_BLINK_MS, None);
+            let _ = SetTimer(Some(window), CARET_TIMER, CARET_BLINK_MS, None);
         }
         // An East Asian input method draws its own composition and candidate
         // windows; without this they appear wherever the last application left
         // them instead of at the caret the user is typing into.
         place_ime_windows(window);
-        let _ = InvalidateRect(window, None, false);
+        let _ = InvalidateRect(Some(window), None, false);
         let _ = UpdateWindow(window);
         Ok(())
     }
@@ -554,7 +554,7 @@ pub(crate) unsafe fn toggle_caret_blink() -> Result<()> {
         let window = state.window;
         drop(state);
         if window != 0 {
-            let _ = InvalidateRect(HWND(window as *mut _), None, false);
+            let _ = InvalidateRect(Some(HWND(window as *mut _)), None, false);
         }
         Ok(())
     }
@@ -582,7 +582,7 @@ pub(crate) unsafe fn handle_text_input_char(window: HWND, character: u32) {
             // A character is a change to what the field holds, and following those
             // is how a reader reads what is being typed.
             announce_typed_text(window);
-            let _ = InvalidateRect(window, None, false);
+            let _ = InvalidateRect(Some(window), None, false);
             let _ = UpdateWindow(window);
         }
     }
@@ -669,7 +669,7 @@ pub(crate) unsafe fn handle_text_input_key(window: HWND, key: u32) {
             // field holds; the keys that only move the caret change nothing, and the
             // announcement is made once per change rather than once per key.
             announce_typed_text(window);
-            let _ = InvalidateRect(window, None, false);
+            let _ = InvalidateRect(Some(window), None, false);
             let _ = UpdateWindow(window);
         }
     }
@@ -1036,7 +1036,7 @@ unsafe fn read_clipboard_text() -> Option<String> {
             .and_then(|state| state.lock().ok())
             .map(|state| state.window)
             .unwrap_or(0);
-        OpenClipboard(HWND(window as *mut _)).ok()?;
+        OpenClipboard(Some(HWND(window as *mut _))).ok()?;
         let text = (|| {
             let handle = GetClipboardData(CF_UNICODETEXT.0 as u32).ok()?;
             if handle.is_invalid() {
@@ -1079,21 +1079,21 @@ unsafe fn write_clipboard_text(text: &str) -> Result<()> {
             .map(|state| state.window)
             .unwrap_or(0);
         let utf16: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-        OpenClipboard(HWND(window as *mut _)).context("failed to open the clipboard")?;
+        OpenClipboard(Some(HWND(window as *mut _))).context("failed to open the clipboard")?;
         let result = (|| -> Result<()> {
             EmptyClipboard()?;
             let handle = GlobalAlloc(GMEM_MOVEABLE, utf16.len() * std::mem::size_of::<u16>())?;
             let pointer = GlobalLock(handle);
             if pointer.is_null() {
-                let _ = GlobalFree(handle);
+                let _ = GlobalFree(Some(handle));
                 bail!("failed to lock the clipboard buffer");
             }
             // SAFETY: GlobalAlloc succeeded for utf16.len() * size_of::<u16>() bytes
             // and pointer is non-null from GlobalLock until GlobalUnlock.
             std::ptr::copy_nonoverlapping(utf16.as_ptr(), pointer.cast::<u16>(), utf16.len());
             let _ = GlobalUnlock(handle);
-            if SetClipboardData(CF_UNICODETEXT.0 as u32, HANDLE(handle.0)).is_err() {
-                let _ = GlobalFree(handle);
+            if SetClipboardData(CF_UNICODETEXT.0 as u32, Some(HANDLE(handle.0))).is_err() {
+                let _ = GlobalFree(Some(handle));
                 bail!("failed to place text on the clipboard");
             }
             Ok(())

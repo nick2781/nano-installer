@@ -194,11 +194,11 @@ pub(crate) fn measure_layout_text_width(text: &str, font_size: i32, bold: bool) 
             let _ = ReleaseDC(None, dc);
             return estimate_text_width(&visible, font_size);
         }
-        let previous = SelectObject(dc, font);
+        let previous = SelectObject(dc, font.into());
         let utf16: Vec<u16> = visible.encode_utf16().collect();
         let width = measure_text_width(dc, &utf16) + (font_size / 8).max(2);
         let _ = SelectObject(dc, previous);
-        let _ = DeleteObject(font);
+        let _ = DeleteObject(font.into());
         let _ = ReleaseDC(None, dc);
         width
     }
@@ -790,7 +790,7 @@ pub(crate) unsafe fn paint_ui_frame(destination: HDC, client: &RECT, ui: &Runtim
     unsafe {
         let width = client.right - client.left;
         let height = client.bottom - client.top;
-        let backbuffer = CreateCompatibleDC(destination);
+        let backbuffer = CreateCompatibleDC(Some(destination));
         if backbuffer.is_invalid() {
             draw_ui_frame(destination, ui);
             return;
@@ -801,11 +801,21 @@ pub(crate) unsafe fn paint_ui_frame(destination: HDC, client: &RECT, ui: &Runtim
             draw_ui_frame(destination, ui);
             return;
         }
-        let previous = SelectObject(backbuffer, bitmap);
+        let previous = SelectObject(backbuffer, bitmap.into());
         draw_ui_frame(backbuffer, ui);
-        let _ = BitBlt(destination, 0, 0, width, height, backbuffer, 0, 0, SRCCOPY);
+        let _ = BitBlt(
+            destination,
+            0,
+            0,
+            width,
+            height,
+            Some(backbuffer),
+            0,
+            0,
+            SRCCOPY,
+        );
         let _ = SelectObject(backbuffer, previous);
-        let _ = DeleteObject(bitmap);
+        let _ = DeleteObject(bitmap.into());
         let _ = DeleteDC(backbuffer);
     }
 }
@@ -876,7 +886,7 @@ unsafe fn draw_text(destination: HDC, layer: &TextLayer) {
         if font.is_invalid() {
             return;
         }
-        let previous = SelectObject(destination, font);
+        let previous = SelectObject(destination, font.into());
         let _ = SetBkMode(destination, TRANSPARENT);
         if layer.wrap {
             draw_wrapped_text(destination, layer);
@@ -884,7 +894,7 @@ unsafe fn draw_text(destination: HDC, layer: &TextLayer) {
             draw_single_line_text(destination, layer);
         }
         let _ = SelectObject(destination, previous);
-        let _ = DeleteObject(font);
+        let _ = DeleteObject(font.into());
     }
 }
 
@@ -903,10 +913,10 @@ pub(crate) unsafe fn create_ui_font(font_size: i32, bold: bool) -> HFONT {
             0,
             0,
             0,
-            DEFAULT_CHARSET.0 as u32,
-            OUT_DEFAULT_PRECIS.0 as u32,
-            CLIP_DEFAULT_PRECIS.0 as u32,
-            CLEARTYPE_QUALITY.0 as u32,
+            DEFAULT_CHARSET,
+            OUT_DEFAULT_PRECIS,
+            CLIP_DEFAULT_PRECIS,
+            CLEARTYPE_QUALITY,
             DEFAULT_PITCH.0 as u32,
             w!("Microsoft YaHei"),
         )
@@ -1052,7 +1062,7 @@ pub(crate) unsafe fn text_layer_hits(layer: &TextLayer) -> Vec<TextHit> {
         let hits = if font.is_invalid() {
             Vec::new()
         } else {
-            let previous = SelectObject(dc, font);
+            let previous = SelectObject(dc, font.into());
             let mut hits: Vec<TextHit> = Vec::new();
             for run in layout_text_runs(dc, layer) {
                 let Some(target) = run.link else {
@@ -1080,7 +1090,7 @@ pub(crate) unsafe fn text_layer_hits(layer: &TextLayer) -> Vec<TextHit> {
             hits
         };
         if !font.is_invalid() {
-            let _ = DeleteObject(font);
+            let _ = DeleteObject(font.into());
         }
         let _ = ReleaseDC(None, dc);
         hits
@@ -1147,7 +1157,7 @@ pub(crate) unsafe fn measure_text_width(destination: HDC, text: &[u16]) -> i32 {
 
 unsafe fn draw_layer(destination: HDC, layer: &ImageLayer) {
     unsafe {
-        let source = CreateCompatibleDC(destination);
+        let source = CreateCompatibleDC(Some(destination));
         if source.is_invalid() {
             return;
         }
@@ -1165,7 +1175,7 @@ unsafe fn draw_layer(destination: HDC, layer: &ImageLayer) {
         };
         let mut bits = std::ptr::null_mut();
         let Ok(bitmap) = CreateDIBSection(
-            destination,
+            Some(destination),
             &bitmap_info,
             DIB_RGB_COLORS,
             &mut bits,
@@ -1179,14 +1189,14 @@ unsafe fn draw_layer(destination: HDC, layer: &ImageLayer) {
             .saturating_mul(layer.image.height as usize)
             .saturating_mul(4);
         if bits.is_null() || expected_len == 0 || layer.image.pixels.len() != expected_len {
-            let _ = DeleteObject(bitmap);
+            let _ = DeleteObject(bitmap.into());
             let _ = DeleteDC(source);
             return;
         }
         // SAFETY: CreateDIBSection succeeded with a 32-bpp top-down DIB of
         // width * height * 4 bytes, bits is non-null, and pixels.len() matches.
         std::ptr::copy_nonoverlapping(layer.image.pixels.as_ptr(), bits.cast(), expected_len);
-        let previous = SelectObject(source, bitmap);
+        let previous = SelectObject(source, bitmap.into());
         let (source_x, source_y, source_width, source_height) = match layer.source {
             Some(region) => (region.left, region.top, region.width, region.height),
             None => (0, 0, layer.image.width as i32, layer.image.height as i32),
@@ -1210,7 +1220,7 @@ unsafe fn draw_layer(destination: HDC, layer: &ImageLayer) {
             },
         );
         let _ = SelectObject(source, previous);
-        let _ = DeleteObject(bitmap);
+        let _ = DeleteObject(bitmap.into());
         let _ = DeleteDC(source);
     }
 }

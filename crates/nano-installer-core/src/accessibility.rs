@@ -18,8 +18,8 @@
 //! expected to know that the keyboard landed somewhere new without asking.
 
 use windows::Win32::Foundation::{
-    BOOL, DISP_E_MEMBERNOTFOUND, DISP_E_UNKNOWNNAME, E_FAIL, E_INVALIDARG, E_NOTIMPL, E_POINTER,
-    HWND, LPARAM, LRESULT, POINT, WPARAM,
+    DISP_E_MEMBERNOTFOUND, DISP_E_UNKNOWNNAME, E_FAIL, E_INVALIDARG, E_NOTIMPL, E_POINTER, HWND,
+    LPARAM, LRESULT, POINT, WPARAM,
 };
 use windows::Win32::Graphics::Gdi::{ClientToScreen, ScreenToClient};
 use windows::Win32::System::Com::{
@@ -27,6 +27,7 @@ use windows::Win32::System::Com::{
     IDispatch, IDispatch_Impl, ITypeInfo,
 };
 use windows::Win32::System::Ole::{IOleWindow, IOleWindow_Impl};
+use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
     AccessibleObjectFromWindow, IAccessible, IAccessible_Impl, LresultFromObject,
     NAVDIR_FIRSTCHILD, NAVDIR_LASTCHILD, NAVDIR_NEXT, NAVDIR_PREVIOUS, NotifyWinEvent,
@@ -39,7 +40,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_OBJECT_REORDER, EVENT_OBJECT_STATECHANGE, EVENT_OBJECT_VALUECHANGE, GetClientRect,
     OBJID_CLIENT, OBJID_WINDOW,
 };
-use windows::core::{BSTR, Error, GUID, IUnknown, Interface, PCWSTR, VARIANT, implement};
+use windows::core::{BOOL, BSTR, Error, GUID, IUnknown, Interface, PCWSTR, implement};
 
 /// The type of a `long` a client passes by reference: `VT_BYREF | VT_I4`.
 ///
@@ -789,7 +790,7 @@ impl IAccessible_Impl for WizardAccessible_Impl {
                 Some(control) => VARIANT::from(control.id),
                 // Nothing has been reached yet, which is not the same as the window
                 // having the keyboard.
-                None => VARIANT::new(),
+                None => VARIANT::default(),
             },
         )
     }
@@ -908,11 +909,11 @@ impl IAccessible_Impl for WizardAccessible_Impl {
                 .and_then(|index| controls.get(index)),
             // Moving away from the page is not something the wizard describes:
             // its parent is the desktop, which owns what lies beyond it.
-            _ => return Ok(VARIANT::new()),
+            _ => return Ok(VARIANT::default()),
         };
         Ok(match target {
             Some(control) => VARIANT::from(control.id),
-            None => VARIANT::new(),
+            None => VARIANT::default(),
         })
     }
 
@@ -1059,11 +1060,11 @@ fn write_location(
         let Some(argument) = argument else {
             return Err(Error::from(E_INVALIDARG));
         };
-        let raw = argument.as_raw();
-        if unsafe { raw.Anonymous.Anonymous.vt } != BY_REFERENCE_LONG {
+        let raw = unsafe { &argument.Anonymous.Anonymous };
+        if raw.vt.0 != BY_REFERENCE_LONG {
             return Err(Error::from(E_INVALIDARG));
         }
-        let target = unsafe { raw.Anonymous.Anonymous.Anonymous.pintVal };
+        let target = unsafe { raw.Anonymous.pintVal };
         if target.is_null() {
             return Err(Error::from(E_INVALIDARG));
         }
@@ -1167,7 +1168,7 @@ impl IDispatch_Impl for WizardAccessible_Impl {
         // A member whose child argument is optional is being asked about the
         // window itself when the client leaves it out, which an empty variant is
         // how the interface says.
-        let window_itself = VARIANT::new();
+        let window_itself = VARIANT::default();
         let child_of = |index: usize| -> &VARIANT { argument(index).unwrap_or(&window_itself) };
 
         if wflags.0 & (DISPATCH_PROPERTYPUT.0 | DISPATCH_PROPERTYPUTREF.0) != 0 {
@@ -1198,7 +1199,7 @@ impl IDispatch_Impl for WizardAccessible_Impl {
                     return Err(Error::from(E_INVALIDARG));
                 };
                 self.accSelect(flags, child_of(1))?;
-                VARIANT::new()
+                VARIANT::default()
             }
             dispid::LOCATION => {
                 let (mut left, mut top, mut width, mut height) = (0i32, 0i32, 0i32, 0i32);
@@ -1207,7 +1208,7 @@ impl IDispatch_Impl for WizardAccessible_Impl {
                     [argument(1), argument(2), argument(3), argument(4)],
                     (left, top, width, height),
                 )?;
-                VARIANT::new()
+                VARIANT::default()
             }
             dispid::NAVIGATE => {
                 let Some(direction) = argument_number(argument(0)) else {
@@ -1217,7 +1218,7 @@ impl IDispatch_Impl for WizardAccessible_Impl {
             }
             dispid::DO_DEFAULT_ACTION => {
                 self.accDoDefaultAction(child_of(0))?;
-                VARIANT::new()
+                VARIANT::default()
             }
             _ => return Err(Error::from(DISP_E_MEMBERNOTFOUND)),
         };
@@ -1262,7 +1263,7 @@ mod tests {
     fn a_client_names_a_child_with_what_it_is_told_to() {
         assert_eq!(child_id(&VARIANT::from(3)).expect("a number"), 3);
         assert_eq!(
-            child_id(&VARIANT::new()).expect("nothing at all"),
+            child_id(&VARIANT::default()).expect("nothing at all"),
             CHILDID_SELF as i32
         );
         // An object child is one the wizard has none of, so asking for one is

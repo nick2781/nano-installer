@@ -21,11 +21,11 @@ use anyhow::Context;
 use nano_installer_core::{
     BuildRequest, BuildResult, PayloadFormat, build_project, build_project_with_progress,
 };
-use windows::Win32::Foundation::{BOOL, HANDLE, HWND, LPARAM, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, COLOR_BTNFACE, COLOR_HIGHLIGHT, COLOR_WINDOW,
     COLOR_WINDOWFRAME, COLOR_WINDOWTEXT, ClientToScreen, CreateCompatibleBitmap,
-    CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, GetSysColor, HDC,
+    CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, GetSysColor,
     HGDIOBJ, ReleaseDC, SYS_COLOR_INDEX, SelectObject,
 };
 use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
@@ -33,6 +33,7 @@ use windows::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, DISPATCH_PROPERTYGET, DISPPARAMS,
     IDispatch,
 };
+use windows::Win32::System::Variant::{VARIANT, VT_BSTR};
 use windows::Win32::UI::Accessibility::{
     AccessibleObjectFromWindow, HWINEVENTHOOK, IAccessible, ROLE_SYSTEM_CHECKBUTTON,
     ROLE_SYSTEM_COMBOBOX, ROLE_SYSTEM_DIALOG, ROLE_SYSTEM_PROGRESSBAR, ROLE_SYSTEM_PUSHBUTTON,
@@ -56,7 +57,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WINEVENT_OUTOFCONTEXT, WM_CHAR, WM_CLOSE, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
     WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_SETCURSOR, WM_SETTINGCHANGE,
 };
-use windows::core::{BSTR, GUID, Interface, PCWSTR, VARIANT};
+use windows::core::{BOOL, GUID, Interface, PCWSTR};
 
 /// Accessibility states, spelled here the way `oleacc.h` declares them: a state
 /// is a field of bits, and a case looks at one at a time.
@@ -108,8 +109,7 @@ const SECOND_RELEASE_EXE: &[u8] = b"MZ end-to-end probe executable, second relea
 /// case fails when the install put it somewhere Windows does not show rather
 /// than when it guessed a directory name.
 fn known_folder(folder: &windows::core::GUID) -> anyhow::Result<PathBuf> {
-    let raw: windows::core::PWSTR =
-        unsafe { SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, HANDLE::default()) }?;
+    let raw: windows::core::PWSTR = unsafe { SHGetKnownFolderPath(folder, KF_FLAG_DEFAULT, None) }?;
     let text = unsafe { raw.to_string() }?;
     unsafe { CoTaskMemFree(Some(raw.as_ptr().cast())) };
     Ok(PathBuf::from(text))
@@ -5390,7 +5390,7 @@ fn a_hover_and_a_press_show_the_pictures_the_button_declares() -> anyhow::Result
     // A press is a button-down. The button-up is not sent: that would be the
     // click, and this case is about how the button looks while it is held.
     let lparam = LPARAM(((centre.1 << 16) | (centre.0 & 0xFFFF)) as isize);
-    unsafe { PostMessageW(window, WM_LBUTTONDOWN, WPARAM(0), lparam) }
+    unsafe { PostMessageW(Some(window), WM_LBUTTONDOWN, WPARAM(0), lparam) }
         .expect("the runtime window accepts a press");
     let pressed = wait_for_frame(window, deadline, |frame| {
         frame.colour_at(centre.0, centre.1) == PRESSED_BUTTON
@@ -5889,7 +5889,7 @@ fn the_keyboard_walks_the_page_and_acts_on_what_it_reaches() -> anyhow::Result<(
         "Tab changed a page that declares no control"
     );
     assert!(
-        unsafe { IsWindow(window) }.as_bool(),
+        unsafe { IsWindow(Some(window)) }.as_bool(),
         "the window went away when Tab was pressed on a page with no control"
     );
 
@@ -6018,7 +6018,15 @@ fn accessible_hit(object: &IAccessible, x: i32, y: i32) -> Option<i32> {
 /// case onto another one.
 fn child_with_role(object: &IAccessible, role: u32) -> Option<i32> {
     let count = unsafe { object.accChildCount() }.ok()?;
-    (1..=count).find(|id| accessible_role(object, *id) == role)
+    // A page can drop a transient control (such as a validation hint) between
+    // `accChildCount` and `get_accRole`, so treat a stale child id as a miss
+    // rather than panicking mid-poll.
+    (1..=count).find(|id| {
+        unsafe { object.get_accRole(&child(*id)) }
+            .ok()
+            .and_then(|value| u32::try_from(&value).ok())
+            == Some(role)
+    })
 }
 
 /// What the page is telling the user about a value it will not accept, while it
@@ -6768,6 +6776,16 @@ fn late_binding(window: HWND) -> anyhow::Result<IDispatch> {
 /// then called: that is the whole of what late binding is. A member that takes no
 /// child is called with no argument at all rather than with one that means the
 /// window.
+fn variant_string(value: &VARIANT) -> anyhow::Result<String> {
+    let inner = unsafe { &value.Anonymous.Anonymous };
+    anyhow::ensure!(
+        inner.vt == VT_BSTR,
+        "expected VT_BSTR variant, got {:?}",
+        inner.vt
+    );
+    Ok(unsafe { inner.Anonymous.bstrVal.to_string() })
+}
+
 fn by_name(dispatch: &IDispatch, member: &str, id: Option<i32>) -> anyhow::Result<VARIANT> {
     let name: Vec<u16> = member.encode_utf16().chain(std::iter::once(0)).collect();
     let mut dispid = 0i32;
@@ -6780,7 +6798,7 @@ fn by_name(dispatch: &IDispatch, member: &str, id: Option<i32>) -> anyhow::Resul
         cArgs: u32::from(id.is_some()),
         cNamedArgs: 0,
     };
-    let mut result = VARIANT::new();
+    let mut result = VARIANT::default();
     unsafe {
         dispatch.Invoke(
             dispid,
@@ -6835,7 +6853,7 @@ fn a_client_asking_by_name_is_told_the_same_page() -> anyhow::Result<()> {
     // The field is the first control: what it is called and what it is.
     let name = by_name(&dispatch, "accName", Some(1))?;
     assert_eq!(
-        BSTR::try_from(&name)?.to_string(),
+        variant_string(&name)?,
         accessible_name(&object, 1),
         "the name of the first control is not the one the interface gives"
     );
@@ -7182,7 +7200,7 @@ fn a_high_contrast_machine_gets_the_colours_the_scheme_keeps() -> anyhow::Result
     let before = capture_frame(window)?;
     let _ = unsafe {
         PostMessageW(
-            window,
+            Some(window),
             WM_SETTINGCHANGE,
             WPARAM(SPI_SETHIGHCONTRAST.0 as usize),
             LPARAM(0),
@@ -7196,7 +7214,7 @@ fn a_high_contrast_machine_gets_the_colours_the_scheme_keeps() -> anyhow::Result
         "the page changed under a message that had nothing to change"
     );
     assert!(
-        unsafe { IsWindow(window) }.as_bool(),
+        unsafe { IsWindow(Some(window)) }.as_bool(),
         "the window went away when the machine said the setting changed"
     );
 
@@ -7248,7 +7266,7 @@ fn a_browse_button_opens_the_folder_picker_and_leaving_it_changes_nothing() -> a
         Some((dialog, _)) => dismiss_window(*dialog, Instant::now() + Duration::from_secs(20)),
         None => false,
     };
-    let alive = unsafe { IsWindow(window) }.as_bool();
+    let alive = unsafe { IsWindow(Some(window)) }.as_bool();
     let after = if alive { client_size(window) } else { (0, 0) };
     let running = setup.try_wait()?.is_none();
 
@@ -7731,11 +7749,11 @@ fn capture_frame(window: HWND) -> anyhow::Result<Frame> {
     let (width, height) = client_size(window);
     anyhow::ensure!(width > 0 && height > 0, "the window has no client area");
     unsafe {
-        let screen = GetDC(HWND::default());
+        let screen = GetDC(None);
         anyhow::ensure!(!screen.is_invalid(), "the desktop has no device context");
-        let memory = CreateCompatibleDC(HDC::default());
+        let memory = CreateCompatibleDC(None);
         if memory.is_invalid() {
-            let _ = ReleaseDC(HWND::default(), screen);
+            let _ = ReleaseDC(None, screen);
             anyhow::bail!("a memory device context could not be created");
         }
         let bitmap = CreateCompatibleBitmap(screen, width, height);
@@ -7743,7 +7761,7 @@ fn capture_frame(window: HWND) -> anyhow::Result<Frame> {
             if bitmap.is_invalid() {
                 anyhow::bail!("a {width} by {height} bitmap could not be created");
             }
-            let previous: HGDIOBJ = SelectObject(memory, bitmap);
+            let previous: HGDIOBJ = SelectObject(memory, bitmap.into());
             let drawn = PrintWindow(window, memory, PRINT_WINDOW_FLAGS(0));
             // The bitmap has to be out of the device context before its pixels
             // are read back.
@@ -7775,10 +7793,10 @@ fn capture_frame(window: HWND) -> anyhow::Result<Frame> {
             Ok(Frame { width, pixels })
         })();
         if !bitmap.is_invalid() {
-            let _ = DeleteObject(bitmap);
+            let _ = DeleteObject(bitmap.into());
         }
         let _ = DeleteDC(memory);
-        let _ = ReleaseDC(HWND::default(), screen);
+        let _ = ReleaseDC(None, screen);
         frame
     }
 }
@@ -7821,7 +7839,7 @@ fn colour_at_window(window: HWND, at: (i32, i32)) -> String {
 /// a hover from.
 fn hover_client_point(window: HWND, x: i32, y: i32) {
     let lparam = LPARAM(((y << 16) | (x & 0xFFFF)) as isize);
-    unsafe { PostMessageW(window, WM_MOUSEMOVE, WPARAM(0), lparam) }
+    unsafe { PostMessageW(Some(window), WM_MOUSEMOVE, WPARAM(0), lparam) }
         .expect("the runtime window accepts a pointer move");
 }
 
@@ -7885,7 +7903,7 @@ fn move_pointer_off(window: HWND) -> anyhow::Result<()> {
 /// the keyboard focus for this to arrive. No character follows, because a key
 /// that types has to be asked for by name.
 fn press_key(window: HWND, key: VIRTUAL_KEY) {
-    unsafe { PostMessageW(window, WM_KEYDOWN, WPARAM(key.0 as usize), LPARAM(0)) }
+    unsafe { PostMessageW(Some(window), WM_KEYDOWN, WPARAM(key.0 as usize), LPARAM(0)) }
         .expect("the runtime window accepts a key");
 }
 
@@ -7922,7 +7940,7 @@ fn wait_for_cursor(
     while Instant::now() < deadline {
         let _ = unsafe {
             PostMessageW(
-                window,
+                Some(window),
                 WM_SETCURSOR,
                 WPARAM(window.0 as usize),
                 LPARAM(HTCLIENT as isize),
@@ -7974,7 +7992,7 @@ impl WindowInFront {
         let _ = unsafe {
             SetWindowPos(
                 window,
-                HWND_TOPMOST,
+                Some(HWND_TOPMOST),
                 0,
                 0,
                 0,
@@ -7991,7 +8009,7 @@ impl Drop for WindowInFront {
         let _ = unsafe {
             SetWindowPos(
                 self.0,
-                HWND_NOTOPMOST,
+                Some(HWND_NOTOPMOST),
                 0,
                 0,
                 0,
@@ -8089,15 +8107,20 @@ fn wait_for_other_window(
 /// `WM_CLOSE` is what a dialog answers to, and one that is still there a moment
 /// later is offered the Escape key the shell also reads as a cancel.
 fn dismiss_window(window: HWND, deadline: Instant) -> bool {
-    let _ = unsafe { PostMessageW(window, WM_CLOSE, WPARAM(0), LPARAM(0)) };
+    let _ = unsafe { PostMessageW(Some(window), WM_CLOSE, WPARAM(0), LPARAM(0)) };
     let offer_escape_from = Instant::now() + Duration::from_secs(2);
     while Instant::now() < deadline {
-        if !unsafe { IsWindow(window) }.as_bool() {
+        if !unsafe { IsWindow(Some(window)) }.as_bool() {
             return true;
         }
         if Instant::now() >= offer_escape_from {
             let _ = unsafe {
-                PostMessageW(window, WM_KEYDOWN, WPARAM(VK_ESCAPE.0 as usize), LPARAM(0))
+                PostMessageW(
+                    Some(window),
+                    WM_KEYDOWN,
+                    WPARAM(VK_ESCAPE.0 as usize),
+                    LPARAM(0),
+                )
             };
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -8278,7 +8301,7 @@ impl Drop for SetupGuard {
 /// that point, so this is the whole input path a page action is reached by.
 fn click_client_point(window: HWND, x: i32, y: i32) {
     let lparam = LPARAM(((y << 16) | (x & 0xFFFF)) as isize);
-    unsafe { PostMessageW(window, WM_LBUTTONUP, WPARAM(0), lparam) }
+    unsafe { PostMessageW(Some(window), WM_LBUTTONUP, WPARAM(0), lparam) }
         .expect("the runtime window accepts a click");
 }
 
@@ -8295,7 +8318,7 @@ fn wheel_client_point(window: HWND, x: i32, y: i32, notches: i32) {
     let delta = notches * 120;
     let wparam = WPARAM(((delta as u32) << 16) as usize);
     let lparam = LPARAM(((point.y << 16) | (point.x & 0xFFFF)) as isize);
-    unsafe { PostMessageW(window, WM_MOUSEWHEEL, wparam, lparam) }
+    unsafe { PostMessageW(Some(window), WM_MOUSEWHEEL, wparam, lparam) }
         .expect("the runtime window accepts a wheel message");
 }
 
@@ -8306,9 +8329,9 @@ fn wheel_client_point(window: HWND, x: i32, y: i32, notches: i32) {
 fn press_client_point(window: HWND, x: i32, y: i32) {
     let lparam = LPARAM(((y << 16) | (x & 0xFFFF)) as isize);
     unsafe {
-        PostMessageW(window, WM_LBUTTONDOWN, WPARAM(0), lparam)
+        PostMessageW(Some(window), WM_LBUTTONDOWN, WPARAM(0), lparam)
             .expect("the runtime window accepts a press");
-        PostMessageW(window, WM_LBUTTONUP, WPARAM(0), lparam)
+        PostMessageW(Some(window), WM_LBUTTONUP, WPARAM(0), lparam)
             .expect("the runtime window accepts a release");
     }
 }
@@ -8317,7 +8340,7 @@ fn press_client_point(window: HWND, x: i32, y: i32) {
 fn type_client_text(window: HWND, text: &str) {
     for character in text.encode_utf16() {
         unsafe {
-            PostMessageW(window, WM_CHAR, WPARAM(character as usize), LPARAM(0))
+            PostMessageW(Some(window), WM_CHAR, WPARAM(character as usize), LPARAM(0))
                 .expect("the runtime window accepts a character");
         }
     }
@@ -8344,7 +8367,7 @@ fn wait_for_client_size(
     deadline: Instant,
 ) -> Option<(i32, i32)> {
     while Instant::now() < deadline {
-        if !unsafe { IsWindow(window).as_bool() } {
+        if !unsafe { IsWindow(Some(window)).as_bool() } {
             return None;
         }
         let size = client_size(window);

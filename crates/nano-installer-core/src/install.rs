@@ -1880,7 +1880,7 @@ impl RegistryKey {
             RegOpenKeyExW(
                 self.root,
                 PCWSTR(wide(&self.path).as_ptr()),
-                0,
+                Some(0),
                 access | self.view.flags(),
                 &mut key,
             )
@@ -1899,7 +1899,7 @@ impl RegistryKey {
             RegCreateKeyExW(
                 self.root,
                 PCWSTR(wide(&self.path).as_ptr()),
-                0,
+                Some(0),
                 PCWSTR::null(),
                 REG_OPTION_NON_VOLATILE,
                 access | self.view.flags(),
@@ -2016,7 +2016,7 @@ impl RegistryKey {
     pub(super) fn write(&self, name: &str, kind: REG_VALUE_TYPE, bytes: &[u8]) -> Result<()> {
         let key = self.create(KEY_SET_VALUE)?;
         let status =
-            unsafe { RegSetValueExW(key, PCWSTR(wide(name).as_ptr()), 0, kind, Some(bytes)) };
+            unsafe { RegSetValueExW(key, PCWSTR(wide(name).as_ptr()), Some(0), kind, Some(bytes)) };
         unsafe {
             let _ = RegCloseKey(key);
         }
@@ -2292,7 +2292,7 @@ fn write_uninstall_registration(
         RegCreateKeyExW(
             root,
             PCWSTR(wide(path).as_ptr()),
-            0,
+            Some(0),
             PCWSTR::null(),
             REG_OPTION_NON_VOLATILE,
             KEY_WRITE,
@@ -2381,8 +2381,14 @@ fn write_uninstall_registration(
                         std::slice::from_raw_parts(encoded.as_ptr().cast::<u8>(), encoded.len() * 2)
                     };
                     unsafe {
-                        RegSetValueExW(key, PCWSTR(wide(name).as_ptr()), 0, REG_SZ, Some(bytes))
-                            .ok()?;
+                        RegSetValueExW(
+                            key,
+                            PCWSTR(wide(name).as_ptr()),
+                            Some(0),
+                            REG_SZ,
+                            Some(bytes),
+                        )
+                        .ok()?;
                     }
                 }
                 UninstallField::Dword(value) => {
@@ -2391,7 +2397,7 @@ fn write_uninstall_registration(
                         RegSetValueExW(
                             key,
                             PCWSTR(wide(name).as_ptr()),
-                            0,
+                            Some(0),
                             REG_DWORD,
                             Some(&bytes),
                         )

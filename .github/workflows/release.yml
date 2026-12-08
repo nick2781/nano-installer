@@ -49,6 +49,8 @@ jobs:
 
       - name: Restore Cargo cache
         uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
 
       # A release number is a date, so it can be wrong. A tag named for a day
       # that never happened, one that does not match the commit it releases, or
