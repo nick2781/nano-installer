@@ -426,3 +426,10 @@ Rust doc comment，再退回用例名。
 | `ui_settings_selects_gpui_renderer_for_json_layouts_and_validates_theme` | `ui.renderer`、`ui.theme` 与 `ui.accent` 对 `.json` 页面自动启用 `gpui-kit` 运行时，支持为 `.xml` 页面显式切换 `gpui` 渲染器，校验六位十六进制主题色并拒绝非法取值。 |
 | `json_page_spec_seeds_interaction_defaults_from_config` | 从 JSON 页面初始化交互状态时，按 `installer_config.json` 默认值填充规范键（`editDir`、`chkDesktop`、`chkAgreement`）以及单选/下拉的默认选项。 |
 | `xml_layout_converts_into_gpui_page_spec` | 现有 XML 页面布局可无损转换为 `gpui-kit` 的 `PageSpec`，保留窗口尺寸、输入框、复选框、进度条、动作及 `@key` 翻译引用。 |
+| `append_mode_preserves_previous_run_lines` | 以追加模式打开运行日志时，会保留此前安装会话的日志内容并追加新的会话块，而不是截断覆盖原文件。 |
+| `bootstrap_parses_cli_sets_mode_state_and_directives` | `scripts/bootstrap.rhai` 能解析自定义命令行参数，切换运行模式（`auto_progress` / `headless`），设置语言及完成后自动启动/关闭指令，并通过共享状态向后续脚本传值。 |
+| `bootstrap_exit_with_halts_immediately_with_exact_code` | 在 `scripts/bootstrap.rhai` 中调用 `exit_with(code)` 会立即终止脚本执行并记录精确退出码，不再执行后续语句。 |
+| `bootstrap_named_mutex_detects_second_acquisition` | `try_acquire_mutex(name)` 首次获取命名互斥锁返回 `true`，在锁仍被持有时再次获取返回 `false`。 |
+| `config_overrides_preserve_existing_scalar_types_and_create_custom_sections` | `--set key.path=value` 覆写会保留原有标量类型（确保版本号保持字符串），支持 `json:` 显式类型字面量，自动创建嵌套自定义配置节，并拒绝非法路径。 |
+| `build_overrides_export_and_reuse_uninstaller_end_to_end` | 端到端验证 `--set` 覆写、`--export-uninstaller` 与 `--reuse-uninstaller`：复用已构建卸载器时跳过重复打包与 `finalize.uninstaller`，同时部署字节完全一致的卸载器与覆写后的渠道配置。 |
+| `bootstrap_script_drives_custom_cli_exit_codes_headless_mode_and_append_log` | 端到端验证 `scripts/bootstrap.rhai` 与 `scripts/install.rhai` 组合处理自定义命令行参数、返回精确退出码（`10`、`20`、`0`）、通过共享状态驱动无头安装并向同一日志文件追加多次会话记录。 |
