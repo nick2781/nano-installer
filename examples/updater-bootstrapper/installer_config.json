@@ -22,7 +22,11 @@
   "ui": {
     "renderer": "gpui",
     "theme": "dark",
-    "accent": "#009789"
+    "accent": "#009789",
+    "dpi_aware": true
+  },
+  "install": {
+    "require_admin": false
   },
   "wizard": {
     "pages": [
@@ -34,8 +38,6 @@
     ]
   },
   "advanced": {
-    "require_admin": false,
-    "dpi_aware": true,
     "silent_mode_support": true
   },
   "updater": {

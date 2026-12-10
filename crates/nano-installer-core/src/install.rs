@@ -2879,7 +2879,11 @@ pub(super) fn finish_uninstall(
             status.ok()?;
         }
     }
-    fs::remove_file(destination.join(MANIFEST_NAME))?;
+    match fs::remove_file(destination.join(MANIFEST_NAME)) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
     spawn_cleanup_helper(destination, uninstaller);
     Ok(())
 }
