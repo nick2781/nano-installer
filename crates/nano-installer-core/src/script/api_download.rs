@@ -232,10 +232,10 @@ fn parse_http_options(map: &Map) -> HttpOptions {
     if let Some(follow) = map.get("follow_redirects").and_then(|v| v.as_bool().ok()) {
         options.follow_redirects = follow;
     }
-    if let Some(max_bytes) = map.get("max_body_bytes").and_then(|v| v.as_int().ok()) {
-        if max_bytes > 0 {
-            options.max_body_bytes = usize::try_from(max_bytes).unwrap_or(options.max_body_bytes);
-        }
+    if let Some(max_bytes) = map.get("max_body_bytes").and_then(|v| v.as_int().ok())
+        && max_bytes > 0
+    {
+        options.max_body_bytes = usize::try_from(max_bytes).unwrap_or(options.max_body_bytes);
     }
     if let Some(headers) = map.get("headers").and_then(|v| v.clone().try_cast::<Map>()) {
         for (k, v) in headers {

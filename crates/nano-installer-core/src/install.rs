@@ -3850,7 +3850,7 @@ mod tests {
     #[test]
     fn registry_hkcr_parses_while_registry_path_rejects_it() -> Result<()> {
         let parsed = parse_registry_key(r"HKCR\nano-test-proto\shell\open\command")?;
-        assert_eq!(parsed.root, HKEY_CLASSES_ROOT);
+        assert_eq!(parsed.root, super::HKEY_CLASSES_ROOT);
         assert_eq!(parsed.path, r"nano-test-proto\shell\open\command");
         assert!(registry_path(r"HKCR\nano-test-proto").is_err());
         Ok(())
