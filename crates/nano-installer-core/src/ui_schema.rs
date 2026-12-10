@@ -115,15 +115,99 @@ pub(crate) fn should_use_gpui_renderer(config: &Value, first_layout_path: &str) 
     }
 }
 
-/// Top-level declarative JSON page specification.
+/// Parses a `#RRGGBB`, `RRGGBB`, `#RRGGBBAA`, or `RRGGBBAA` color into `0xRRGGBBAA`.
+#[allow(dead_code)]
+pub(crate) fn parse_rgba_hex_color(raw: &str) -> Result<u32> {
+    let trimmed = raw.trim();
+    let hex = trimmed.strip_prefix('#').unwrap_or(trimmed);
+    if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        bail!("color must be a 6-digit or 8-digit hex value like #00000088");
+    }
+    match hex.len() {
+        6 => {
+            let rgb = u32::from_str_radix(hex, 16).context("invalid hex color")?;
+            Ok((rgb << 8) | 0xFF)
+        }
+        8 => u32::from_str_radix(hex, 16).context("invalid hex color"),
+        _ => bail!("color must be a 6-digit or 8-digit hex value like #00000088"),
+    }
+}
+
+/// Window chrome style for a declarative JSON page.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ChromeStyle {
+    /// Native `gpui-kit` title bar with theme toggle and system controls.
+    #[default]
+    Standard,
+    /// Borderless canvas with optional rounded corners and draggable background;
+    /// pages provide their own close/minimize controls via overlay nodes.
+    Frameless,
+}
+
+/// Linear gradient overlay drawn over a page background image.
 #[allow(dead_code)]
 #[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct GradientSpec {
+    pub(crate) from: String,
+    pub(crate) to: String,
+    #[serde(default = "default_gradient_angle")]
+    pub(crate) angle: f32,
+}
+
+fn default_gradient_angle() -> f32 {
+    180.0
+}
+
+/// Object-fit mode for `UiNode::Image`.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ImageFit {
+    #[default]
+    Contain,
+    Cover,
+    Fill,
+}
+
+/// Semantic text color tone for `UiNode::Text`.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TextTone {
+    #[default]
+    Default,
+    Muted,
+    Danger,
+    Accent,
+    Success,
+}
+
+/// Top-level declarative JSON page specification.
+#[allow(dead_code)]
+#[derive(Clone, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PageSpec {
     #[serde(default)]
     pub(crate) width: Option<u32>,
     #[serde(default)]
     pub(crate) height: Option<u32>,
+    #[serde(default)]
+    pub(crate) expanded_height: Option<u32>,
+    #[serde(default)]
+    pub(crate) expanded_panel: Option<String>,
+    #[serde(default)]
+    pub(crate) chrome: ChromeStyle,
+    #[serde(default)]
+    pub(crate) corner_radius: Option<u32>,
+    #[serde(default)]
+    pub(crate) background_image: Option<String>,
+    #[serde(default)]
+    pub(crate) background_bind: Option<String>,
+    #[serde(default)]
+    pub(crate) overlay_gradient: Option<GradientSpec>,
     #[serde(default)]
     pub(crate) title: Option<String>,
     #[serde(default)]
@@ -221,6 +305,8 @@ pub(crate) enum UiNode {
         #[serde(default)]
         scroll: bool,
         #[serde(default)]
+        visible_when: Option<String>,
+        #[serde(default)]
         children: Vec<UiNode>,
     },
     Row {
@@ -235,6 +321,8 @@ pub(crate) enum UiNode {
         #[serde(default)]
         justify: Justify,
         #[serde(default)]
+        visible_when: Option<String>,
+        #[serde(default)]
         children: Vec<UiNode>,
     },
     Card {
@@ -245,12 +333,41 @@ pub(crate) enum UiNode {
         #[serde(default)]
         padding: Option<u32>,
         #[serde(default)]
+        visible_when: Option<String>,
+        #[serde(default)]
         children: Vec<UiNode>,
+    },
+    Stack {
+        #[serde(default)]
+        id: Option<String>,
+        #[serde(default)]
+        width: Option<u32>,
+        #[serde(default)]
+        height: Option<u32>,
+        #[serde(default)]
+        visible_when: Option<String>,
+        #[serde(default)]
+        children: Vec<UiNode>,
+    },
+    Positioned {
+        #[serde(default)]
+        top: Option<i32>,
+        #[serde(default)]
+        right: Option<i32>,
+        #[serde(default)]
+        bottom: Option<i32>,
+        #[serde(default)]
+        left: Option<i32>,
+        #[serde(default)]
+        visible_when: Option<String>,
+        child: Box<UiNode>,
     },
     Heading {
         text: String,
         #[serde(default)]
         size: TextSize,
+        #[serde(default)]
+        visible_when: Option<String>,
     },
     Text {
         #[serde(default)]
@@ -260,16 +377,27 @@ pub(crate) enum UiNode {
         #[serde(default)]
         muted: bool,
         #[serde(default)]
+        tone: TextTone,
+        #[serde(default)]
         size: TextSize,
+        #[serde(default)]
+        visible_when: Option<String>,
     },
     Image {
-        src: String,
+        #[serde(default)]
+        src: Option<String>,
+        #[serde(default)]
+        bind: Option<String>,
         #[serde(default)]
         width: Option<u32>,
         #[serde(default)]
         height: Option<u32>,
         #[serde(default)]
+        fit: ImageFit,
+        #[serde(default)]
         rounded: bool,
+        #[serde(default)]
+        visible_when: Option<String>,
     },
     Button {
         #[serde(default)]
@@ -280,6 +408,8 @@ pub(crate) enum UiNode {
         action: String,
         #[serde(default)]
         requires: Vec<String>,
+        #[serde(default)]
+        visible_when: Option<String>,
     },
     Input {
         id: String,
@@ -381,11 +511,13 @@ fn collect_locale_keys_from_node(node: &UiNode, keys: &mut HashSet<String>) {
     match node {
         UiNode::Column { children, .. }
         | UiNode::Row { children, .. }
-        | UiNode::Card { children, .. } => {
+        | UiNode::Card { children, .. }
+        | UiNode::Stack { children, .. } => {
             for child in children {
                 collect_locale_keys_from_node(child, keys);
             }
         }
+        UiNode::Positioned { child, .. } => collect_locale_keys_from_node(child, keys),
         UiNode::Heading { text, .. } => collect_key_if_prefixed(text, keys),
         UiNode::Text { text, .. } => {
             if let Some(text) = text {
@@ -467,11 +599,13 @@ fn seed_node(node: &UiNode, config: &Value, interaction: &mut InteractionState) 
     match node {
         UiNode::Column { children, .. }
         | UiNode::Row { children, .. }
-        | UiNode::Card { children, .. } => {
+        | UiNode::Card { children, .. }
+        | UiNode::Stack { children, .. } => {
             for child in children {
                 seed_node(child, config, interaction);
             }
         }
+        UiNode::Positioned { child, .. } => seed_node(child, config, interaction),
         UiNode::Checkbox {
             id, bind, checked, ..
         } => {
@@ -574,10 +708,10 @@ pub(crate) fn xml_to_page_spec(xml: &str) -> Result<PageSpec> {
     Ok(PageSpec {
         width,
         height,
-        title: None,
         padding: Some(DEFAULT_PAGE_PADDING),
         gap: Some(DEFAULT_PAGE_GAP),
         body,
+        ..PageSpec::default()
     })
 }
 
@@ -599,6 +733,7 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
                     align: Align::Stretch,
                     justify: Justify::Start,
                     scroll: element.attribute("scroll") == Some("true"),
+                    visible_when: None,
                     children,
                 })
             }
@@ -618,6 +753,7 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
                     padding: None,
                     align: Align::Center,
                     justify: Justify::Start,
+                    visible_when: None,
                     children,
                 })
             }
@@ -654,17 +790,20 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
                     } else {
                         TextSize::Lg
                     },
+                    visible_when: None,
                 })
             } else {
                 Some(UiNode::Text {
                     text,
                     bind,
                     muted: font_size <= 12,
+                    tone: TextTone::Default,
                     size: if font_size <= 12 {
                         TextSize::Sm
                     } else {
                         TextSize::Md
                     },
+                    visible_when: None,
                 })
             }
         }
@@ -698,6 +837,7 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
                 variant,
                 action,
                 requires,
+                visible_when: None,
             })
         }
         "Checkbox" => {
@@ -899,5 +1039,73 @@ mod tests {
         assert!(keys.contains("title"));
         assert!(keys.contains("agree"));
         assert!(keys.contains("install"));
+    }
+
+    #[test]
+    fn frameless_page_spec_parses_stack_positioned_gradient_and_dynamic_images() {
+        let raw = br##"{
+          "width": 720,
+          "height": 450,
+          "expanded_height": 540,
+          "expanded_panel": "advanced_panel",
+          "chrome": "frameless",
+          "corner_radius": 12,
+          "background_image": "assets/hero.png",
+          "background_bind": "hero_bg",
+          "overlay_gradient": { "from": "#00000000", "to": "#0A0E17DD", "angle": 180.0 },
+          "body": [
+            {
+              "type": "stack",
+              "height": 220,
+              "children": [
+                { "type": "image", "bind": "banner", "src": "assets/banner.png", "fit": "cover" },
+                {
+                  "type": "positioned",
+                  "top": 12,
+                  "right": 12,
+                  "child": { "type": "button", "label": "@close_btn", "variant": "ghost", "action": "close_confirm" }
+                }
+              ]
+            },
+            {
+              "type": "column",
+              "visible_when": "advanced_panel",
+              "children": [
+                { "type": "input", "id": "editDir", "bind": "install_path", "label": "@install_dir" },
+                { "type": "text", "text": "@disk_low", "tone": "danger", "visible_when": "!disk_space_ok" }
+              ]
+            }
+          ]
+        }"##;
+        let spec = parse_page_spec(raw).expect("parse frameless page spec");
+        assert_eq!(spec.chrome, ChromeStyle::Frameless);
+        assert_eq!(spec.corner_radius, Some(12));
+        assert_eq!(spec.expanded_height, Some(540));
+        assert_eq!(spec.expanded_panel.as_deref(), Some("advanced_panel"));
+        assert_eq!(spec.background_bind.as_deref(), Some("hero_bg"));
+        assert!(spec.overlay_gradient.is_some());
+
+        assert_eq!(parse_rgba_hex_color("#112233").unwrap(), 0x112233FF);
+        assert_eq!(parse_rgba_hex_color("#0A0E17DD").unwrap(), 0x0A0E17DD);
+        assert!(parse_rgba_hex_color("#12345").is_err());
+
+        let mut keys = HashSet::new();
+        collect_locale_keys_from_spec(&spec, &mut keys);
+        assert!(keys.contains("close_btn"));
+        assert!(keys.contains("install_dir"));
+        assert!(keys.contains("disk_low"));
+
+        let config = serde_json::json!({
+            "install": { "default_path": "C:\\Program Files\\Demo" }
+        });
+        let mut interaction = InteractionState::default();
+        seed_interaction_from_spec(&spec, &config, &mut interaction);
+        assert_eq!(
+            interaction
+                .text_input_values
+                .get("editDir")
+                .map(String::as_str),
+            Some("C:\\Program Files\\Demo")
+        );
     }
 }

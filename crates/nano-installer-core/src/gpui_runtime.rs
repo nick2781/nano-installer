@@ -23,11 +23,14 @@ use serde_json::Value;
 
 use crate::layout::{disk_free_bytes, format_size_bytes, mask_matches, runtime_layout_path_at};
 use crate::ui_schema::{
-    Align, ButtonVariant, ChoiceOption, Justify, PageSpec, TextSize, UiNode, UiSettings,
-    UiThemeMode, checkbox_state_key, input_state_key, is_json_layout, parse_page_spec,
-    xml_to_page_spec,
+    Align, ButtonVariant, ChoiceOption, ChromeStyle, ImageFit, Justify, PageSpec, TextSize,
+    TextTone, UiNode, UiSettings, UiThemeMode, checkbox_state_key, input_state_key, is_json_layout,
+    parse_page_spec, parse_rgba_hex_color, xml_to_page_spec,
 };
-use crate::window::{answer_pending_dialog, launch_installed_app, open_link, pick_directory};
+use crate::window::{
+    answer_pending_custom_dialog, answer_pending_dialog, launch_installed_app, open_link,
+    pick_directory,
+};
 use crate::{
     DialogKind, DialogState, RuntimeMode, RuntimeState, UI, install, navigate_back,
     navigate_forward, show_notice, show_runtime_error, walk_to_page,
@@ -71,35 +74,35 @@ pub(crate) fn run_gpui_window(
     Ok(())
 }
 
+struct OpenSelectMenu {
+    control_id: String,
+    title: String,
+    state_key: String,
+    is_language: bool,
+    selected: String,
+    options: Vec<ChoiceOption>,
+}
+
 struct WizardView {
     cached_page_index: usize,
     cached_locale: String,
+    cached_images_version: u64,
+    last_window_size: (u32, u32),
     page: PageSpec,
     locale_strings: HashMap<String, String>,
     inputs: HashMap<String, Entity<InputState>>,
     image_cache: HashMap<String, Arc<gpui_kit::Image>>,
+    open_select: Option<OpenSelectMenu>,
     _polling_task: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl WizardView {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (page_index, locale, page, locale_strings) =
-            load_current_page_bundle().unwrap_or_else(|_| {
-                (
-                    0,
-                    "en-US".to_string(),
-                    PageSpec {
-                        width: None,
-                        height: None,
-                        title: None,
-                        padding: None,
-                        gap: None,
-                        body: Vec::new(),
-                    },
-                    HashMap::new(),
-                )
-            });
+        let (page_index, locale, page, locale_strings) = load_current_page_bundle()
+            .unwrap_or_else(|_| (0, "en-US".to_string(), PageSpec::default(), HashMap::new()));
+        let initial_size = (page.resolved_width(), page.resolved_height());
+        let images_version = read_runtime(|state| state.dynamic_images_version).unwrap_or(0);
         gpui_kit::component::set_locale(gpui_locale_tag(&locale));
 
         let polling_task = cx.spawn(async move |this, cx| {
@@ -121,10 +124,13 @@ impl WizardView {
         let mut view = Self {
             cached_page_index: page_index,
             cached_locale: locale,
+            cached_images_version: images_version,
+            last_window_size: initial_size,
             page,
             locale_strings,
             inputs: HashMap::new(),
             image_cache: HashMap::new(),
+            open_select: None,
             _polling_task: polling_task,
             _subscriptions: Vec::new(),
         };
@@ -134,11 +140,12 @@ impl WizardView {
     }
 
     fn sync_from_runtime(&mut self, cx: &mut Context<Self>) {
-        let Some((page_index, locale, close_requested)) = read_runtime(|state| {
+        let Some((page_index, locale, close_requested, images_version)) = read_runtime(|state| {
             (
                 state.interaction.page_index,
                 state.locale.clone(),
                 state.close_requested,
+                state.dynamic_images_version,
             )
         }) else {
             return;
@@ -147,6 +154,10 @@ impl WizardView {
             cx.quit();
             return;
         }
+        if images_version != self.cached_images_version {
+            self.cached_images_version = images_version;
+            self.image_cache.retain(|k, _| !k.starts_with("dyn:"));
+        }
         if (page_index != self.cached_page_index || locale != self.cached_locale)
             && let Ok((idx, loc, spec, strings)) = load_current_page_bundle()
         {
@@ -154,12 +165,34 @@ impl WizardView {
             self.cached_locale = loc.clone();
             self.page = spec;
             self.locale_strings = strings;
+            self.open_select = None;
             gpui_kit::component::set_locale(gpui_locale_tag(&loc));
             // Inputs for the new page will be lazily initialized on the next render.
             self.inputs.clear();
             self._subscriptions.clear();
         }
         cx.notify();
+    }
+
+    fn desired_window_size(&self) -> (u32, u32) {
+        let width = self.page.resolved_width();
+        let mut height = self.page.resolved_height();
+        if let (Some(expanded_h), Some(panel)) = (
+            self.page.expanded_height,
+            self.page.expanded_panel.as_deref(),
+        ) && self.evaluate_condition(panel)
+        {
+            height = expanded_h.max(240);
+        }
+        (width, height)
+    }
+
+    fn sync_window_size(&mut self, window: &mut Window) {
+        let target = self.desired_window_size();
+        if target != self.last_window_size {
+            self.last_window_size = target;
+            window.resize(size(px(target.0 as f32), px(target.1 as f32)));
+        }
     }
 
     fn rebuild_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -261,13 +294,30 @@ impl WizardView {
                 .get("editDir")
                 .and_then(|path| disk_free_bytes(Path::new(path)))
                 .map(format_size_bytes),
+            "required_space" => state
+                .files
+                .get("installer_config.json")
+                .and_then(|raw| serde_json::from_slice::<Value>(raw).ok())
+                .and_then(|cfg| cfg["install"]["required_space_mb"].as_u64())
+                .filter(|mb| *mb > 0)
+                .map(|mb| format_size_bytes(mb.saturating_mul(1024 * 1024))),
             "product_name" => Some(state.ui.product_name.clone()),
             "product_version" => state
                 .files
                 .get("installer_config.json")
                 .and_then(|raw| serde_json::from_slice::<Value>(raw).ok())
                 .and_then(|cfg| cfg["project"]["version"].as_str().map(str::to_string)),
-            other => state.interaction.text_input_values.get(other).cloned(),
+            other => {
+                if let Some(state_key) = other.strip_prefix("state:") {
+                    state
+                        .shared_state
+                        .lock()
+                        .ok()
+                        .and_then(|map| map.get(state_key).cloned())
+                } else {
+                    state.interaction.text_input_values.get(other).cloned()
+                }
+            }
         })
         .flatten();
         match value {
@@ -275,6 +325,26 @@ impl WizardView {
             _ => fallback
                 .map(|raw| self.resolve_text(raw))
                 .unwrap_or_default(),
+        }
+    }
+
+    fn evaluate_condition(&self, raw: &str) -> bool {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return true;
+        }
+        let (negated, expr) = match trimmed.strip_prefix('!') {
+            Some(rest) => (true, rest.trim()),
+            None => (false, trimmed),
+        };
+        let value = read_runtime(|state| eval_runtime_condition(state, expr)).unwrap_or(false);
+        if negated { !value } else { value }
+    }
+
+    fn is_visible(&self, condition: Option<&str>) -> bool {
+        match condition {
+            Some(expr) => self.evaluate_condition(expr),
+            None => true,
         }
     }
 
@@ -286,32 +356,36 @@ impl WizardView {
         if requires.is_empty() {
             return true;
         }
-        read_runtime(|state| {
-            requires.iter().all(|req| {
-                let canonical = checkbox_state_key(req, None);
-                if let Some(&checked) = state
-                    .interaction
-                    .checkbox_states
-                    .get(canonical)
-                    .or_else(|| state.interaction.checkbox_states.get(req))
-                {
-                    return checked;
-                }
-                if let Some(value) = state
-                    .interaction
-                    .text_input_values
-                    .get(input_state_key(req, None))
-                    .or_else(|| state.interaction.text_input_values.get(req))
-                {
-                    return !value.trim().is_empty();
-                }
-                if let Some(choice) = state.interaction.choices.get(req) {
-                    return !choice.trim().is_empty();
-                }
-                false
-            })
-        })
-        .unwrap_or(false)
+        requires.iter().all(|req| self.evaluate_condition(req))
+    }
+
+    fn resolve_image(
+        &mut self,
+        bind: Option<&str>,
+        fallback_src: Option<&str>,
+    ) -> Option<Arc<gpui_kit::Image>> {
+        if let Some(bind_key) = bind
+            && let Some(image) = self.load_dynamic_image(bind_key)
+        {
+            return Some(image);
+        }
+        if let Some(src) = fallback_src {
+            return self.load_bundle_image(src);
+        }
+        None
+    }
+
+    fn load_dynamic_image(&mut self, bind_key: &str) -> Option<Arc<gpui_kit::Image>> {
+        let cache_key = format!("dyn:{bind_key}");
+        if let Some(cached) = self.image_cache.get(&cache_key) {
+            return Some(cached.clone());
+        }
+        let path = read_runtime(|state| state.dynamic_images.get(bind_key).cloned()).flatten()?;
+        let bytes = std::fs::read(&path).ok()?;
+        let format = detect_image_format(&bytes, &path.to_string_lossy());
+        let image = Arc::new(gpui_kit::Image::from_bytes(format, bytes));
+        self.image_cache.insert(cache_key, image.clone());
+        Some(image)
     }
 
     fn load_bundle_image(&mut self, src: &str) -> Option<Arc<gpui_kit::Image>> {
@@ -327,21 +401,7 @@ impl WizardView {
                 .cloned()
         })
         .flatten()?;
-        let format = if normalized.to_ascii_lowercase().ends_with(".jpg")
-            || normalized.to_ascii_lowercase().ends_with(".jpeg")
-        {
-            gpui_kit::ImageFormat::Jpeg
-        } else if normalized.to_ascii_lowercase().ends_with(".webp") {
-            gpui_kit::ImageFormat::Webp
-        } else if normalized.to_ascii_lowercase().ends_with(".gif") {
-            gpui_kit::ImageFormat::Gif
-        } else if normalized.to_ascii_lowercase().ends_with(".bmp") {
-            gpui_kit::ImageFormat::Bmp
-        } else if normalized.to_ascii_lowercase().ends_with(".ico") {
-            gpui_kit::ImageFormat::Ico
-        } else {
-            gpui_kit::ImageFormat::Png
-        };
+        let format = detect_image_format(&bytes, &normalized);
         let image = Arc::new(gpui_kit::Image::from_bytes(format, bytes));
         self.image_cache.insert(src.to_string(), image.clone());
         Some(image)
@@ -419,6 +479,22 @@ impl WizardView {
             if let Err(error) = open_link(&resolved) {
                 show_notice(&format!("{error:#}"));
             }
+        } else if let Some(panel_key) = action
+            .strip_prefix("toggle:")
+            .or_else(|| action.strip_prefix("toggle_panel:"))
+        {
+            let key = panel_key.trim().to_string();
+            if !key.is_empty() {
+                write_runtime(|state| {
+                    let entry = state
+                        .interaction
+                        .panel_visibility
+                        .entry(key)
+                        .or_insert(false);
+                    *entry = !*entry;
+                });
+                self.sync_window_size(window);
+            }
         } else if let Some(page_id) = action.strip_prefix("goto:") {
             let target_index = read_runtime(|state| {
                 let config: Value = serde_json::from_slice(
@@ -465,8 +541,12 @@ impl WizardView {
                 align,
                 justify,
                 scroll,
+                visible_when,
                 children,
             } => {
+                if !self.is_visible(visible_when.as_deref()) {
+                    return div().into_any_element();
+                }
                 let mut el = v_flex().w_full().gap(px(gap.unwrap_or(10) as f32));
                 if let Some(pad) = padding {
                     el = el.p(px(*pad as f32));
@@ -495,9 +575,13 @@ impl WizardView {
                 padding,
                 align,
                 justify,
+                visible_when,
                 children,
                 ..
             } => {
+                if !self.is_visible(visible_when.as_deref()) {
+                    return div().into_any_element();
+                }
                 let mut el = h_flex().w_full().gap(px(gap.unwrap_or(10) as f32));
                 if let Some(pad) = padding {
                     el = el.p(px(*pad as f32));
@@ -513,9 +597,13 @@ impl WizardView {
             UiNode::Card {
                 gap,
                 padding,
+                visible_when,
                 children,
                 ..
             } => {
+                if !self.is_visible(visible_when.as_deref()) {
+                    return div().into_any_element();
+                }
                 let mut el = v_flex()
                     .w_full()
                     .p(px(padding.unwrap_or(16) as f32))
@@ -530,7 +618,64 @@ impl WizardView {
                 }
                 el.into_any_element()
             }
-            UiNode::Heading { text, size } => {
+            UiNode::Stack {
+                width,
+                height,
+                visible_when,
+                children,
+                ..
+            } => {
+                if !self.is_visible(visible_when.as_deref()) {
+                    return div().into_any_element();
+                }
+                let mut el = div().relative().w_full();
+                if let Some(w) = width {
+                    el = el.w(px(*w as f32));
+                }
+                if let Some(h) = height {
+                    el = el.h(px(*h as f32));
+                }
+                for (index, child) in children.iter().enumerate() {
+                    let child_key = format!("{key_prefix}-s{index}");
+                    el = el.child(self.render_node(child, &child_key, cx));
+                }
+                el.into_any_element()
+            }
+            UiNode::Positioned {
+                top,
+                right,
+                bottom,
+                left,
+                visible_when,
+                child,
+            } => {
+                if !self.is_visible(visible_when.as_deref()) {
+                    return div().into_any_element();
+                }
+                let mut el = div().absolute();
+                if let Some(t) = top {
+                    el = el.top(px(*t as f32));
+                }
+                if let Some(r) = right {
+                    el = el.right(px(*r as f32));
+                }
+                if let Some(b) = bottom {
+                    el = el.bottom(px(*b as f32));
+                }
+                if let Some(l) = left {
+                    el = el.left(px(*l as f32));
+                }
+                el.child(self.render_node(child, &format!("{key_prefix}-p"), cx))
+                    .into_any_element()
+            }
+            UiNode::Heading {
+                text,
+                size,
+                visible_when,
+            } => {
+                if !self.is_visible(visible_when.as_deref()) {
+                    return div().into_any_element();
+                }
                 let label = self.resolve_text(text);
                 let el = match size {
                     TextSize::Xs => div().text_sm().font_semibold(),
@@ -545,8 +690,13 @@ impl WizardView {
                 text,
                 bind,
                 muted: is_muted,
+                tone,
                 size,
+                visible_when,
             } => {
+                if !self.is_visible(visible_when.as_deref()) {
+                    return div().into_any_element();
+                }
                 let content = if let Some(bind_key) = bind {
                     self.resolve_bound_text(bind_key, text.as_deref())
                 } else {
@@ -561,19 +711,41 @@ impl WizardView {
                     TextSize::Lg => div().text_base(),
                     TextSize::Xl => div().text_lg(),
                 };
-                if *is_muted {
-                    el = el.text_color(muted);
+                let effective_tone = if *tone != TextTone::Default {
+                    *tone
+                } else if *is_muted {
+                    TextTone::Muted
+                } else {
+                    TextTone::Default
+                };
+                match effective_tone {
+                    TextTone::Default => {}
+                    TextTone::Muted => el = el.text_color(muted),
+                    TextTone::Danger => el = el.text_color(rgb(0xC9372C)),
+                    TextTone::Accent => el = el.text_color(cx.theme().primary),
+                    TextTone::Success => el = el.text_color(rgb(0x1F845A)),
                 }
                 el.child(content).into_any_element()
             }
             UiNode::Image {
                 src,
+                bind,
                 width,
                 height,
+                fit,
                 rounded,
+                visible_when,
             } => {
-                if let Some(image) = self.load_bundle_image(src) {
-                    let mut el = img(image).object_fit(ObjectFit::Contain);
+                if !self.is_visible(visible_when.as_deref()) {
+                    return div().into_any_element();
+                }
+                if let Some(image) = self.resolve_image(bind.as_deref(), src.as_deref()) {
+                    let object_fit = match fit {
+                        ImageFit::Contain => ObjectFit::Contain,
+                        ImageFit::Cover => ObjectFit::Cover,
+                        ImageFit::Fill => ObjectFit::Fill,
+                    };
+                    let mut el = img(image).object_fit(object_fit);
                     if let Some(w) = width {
                         el = el.w(px(*w as f32));
                     }
@@ -594,7 +766,11 @@ impl WizardView {
                 variant,
                 action,
                 requires,
+                visible_when,
             } => {
+                if !self.is_visible(visible_when.as_deref()) {
+                    return div().into_any_element();
+                }
                 let button_id =
                     SharedString::from(id.clone().unwrap_or_else(|| format!("{key_prefix}-btn")));
                 let text = self.resolve_text(label);
@@ -776,7 +952,13 @@ impl WizardView {
                         })
                         .collect()
                 } else {
-                    options.clone()
+                    options
+                        .iter()
+                        .map(|opt| ChoiceOption {
+                            value: opt.value.clone(),
+                            label: self.resolve_text(&opt.label),
+                        })
+                        .collect()
                 };
                 let state_key = bind.as_deref().unwrap_or(id).to_string();
                 let selected = if is_language {
@@ -786,6 +968,27 @@ impl WizardView {
                         .flatten()
                         .unwrap_or_default()
                 };
+                let current_label = resolved_options
+                    .iter()
+                    .find(|opt| opt.value == selected)
+                    .map(|opt| opt.label.clone())
+                    .unwrap_or_else(|| {
+                        if selected.is_empty() {
+                            "...".to_string()
+                        } else {
+                            selected.clone()
+                        }
+                    });
+                let menu_title = label
+                    .as_deref()
+                    .map(|raw| self.resolve_text(raw))
+                    .unwrap_or_else(|| {
+                        if is_language {
+                            "Language".to_string()
+                        } else {
+                            id.clone()
+                        }
+                    });
                 let mut col = v_flex().gap_1();
                 if let Some(label_text) = label {
                     col = col.child(
@@ -796,39 +999,36 @@ impl WizardView {
                             .child(self.resolve_text(label_text)),
                     );
                 }
-                let mut row = h_flex().gap_1().flex_wrap();
-                for (index, option) in resolved_options.iter().enumerate() {
-                    let is_selected = selected == option.value;
-                    let opt_id = SharedString::from(format!("{key_prefix}-sel-{index}"));
-                    let val_clone = option.value.clone();
-                    let key_clone = state_key.clone();
-                    let mut btn = Button::new(opt_id)
-                        .xsmall()
-                        .label(self.resolve_text(&option.label))
-                        .disabled(install::busy());
-                    btn = if is_selected {
-                        btn.primary()
-                    } else {
-                        btn.ghost()
-                    };
-                    row = row.child(btn.on_click(cx.listener(move |this, _, _, cx| {
-                        if is_language {
-                            write_runtime(|state| {
-                                state.locale = val_clone.clone();
-                            });
-                            this.sync_from_runtime(cx);
+                let trigger_id = SharedString::from(format!("{key_prefix}-select-trigger"));
+                let control_id = id.clone();
+                let opts_for_click = resolved_options;
+                let selected_for_click = selected;
+                let key_for_click = state_key;
+                let trigger = Button::new(trigger_id)
+                    .small()
+                    .outline()
+                    .label(format!("{current_label} ▾"))
+                    .disabled(install::busy())
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let already_open = this
+                            .open_select
+                            .as_ref()
+                            .is_some_and(|menu| menu.control_id == control_id);
+                        if already_open {
+                            this.open_select = None;
                         } else {
-                            write_runtime(|state| {
-                                state
-                                    .interaction
-                                    .choices
-                                    .insert(key_clone.clone(), val_clone.clone());
+                            this.open_select = Some(OpenSelectMenu {
+                                control_id: control_id.clone(),
+                                title: menu_title.clone(),
+                                state_key: key_for_click.clone(),
+                                is_language,
+                                selected: selected_for_click.clone(),
+                                options: opts_for_click.clone(),
                             });
-                            cx.notify();
                         }
-                    })));
-                }
-                col.child(row).into_any_element()
+                        cx.notify();
+                    }));
+                col.child(trigger).into_any_element()
             }
             UiNode::Progress {
                 id, show_percent, ..
@@ -858,6 +1058,90 @@ impl WizardView {
         }
     }
 
+    fn render_select_overlay(&self, menu: &OpenSelectMenu, cx: &mut Context<Self>) -> AnyElement {
+        let theme = cx.theme();
+        let border = theme.border;
+        let bg = theme.background;
+        let muted = theme.muted_foreground;
+        let is_language = menu.is_language;
+        let state_key = menu.state_key.clone();
+
+        let mut list = v_flex()
+            .id("select-popup-scroll")
+            .w_full()
+            .max_h(px(260.0))
+            .overflow_y_scroll()
+            .gap_1();
+        for (index, option) in menu.options.iter().enumerate() {
+            let is_selected = menu.selected == option.value;
+            let opt_id = SharedString::from(format!("select-popup-opt-{index}"));
+            let val_clone = option.value.clone();
+            let key_clone = state_key.clone();
+            let label = if is_selected {
+                format!("✓ {}", option.label)
+            } else {
+                option.label.clone()
+            };
+            let mut btn = Button::new(opt_id).small().w_full().label(label);
+            btn = if is_selected {
+                btn.primary()
+            } else {
+                btn.ghost()
+            };
+            list = list.child(btn.on_click(cx.listener(move |this, _, _, cx| {
+                this.open_select = None;
+                if is_language {
+                    write_runtime(|state| {
+                        state.locale = val_clone.clone();
+                    });
+                    this.sync_from_runtime(cx);
+                } else {
+                    write_runtime(|state| {
+                        state
+                            .interaction
+                            .choices
+                            .insert(key_clone.clone(), val_clone.clone());
+                    });
+                    cx.notify();
+                }
+            })));
+        }
+
+        div()
+            .id("select-popup-backdrop")
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(rgba(0x00000055))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.open_select = None;
+                cx.notify();
+            }))
+            .child(
+                v_flex()
+                    .w(px(280.0))
+                    .p_3()
+                    .gap_2()
+                    .rounded_lg()
+                    .border_1()
+                    .border_color(border)
+                    .bg(bg)
+                    .shadow_lg()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_semibold()
+                            .text_color(muted)
+                            .child(menu.title.clone()),
+                    )
+                    .child(list),
+            )
+            .into_any_element()
+    }
+
     fn render_dialog_overlay(
         &self,
         dialog: &DialogState,
@@ -874,6 +1158,51 @@ impl WizardView {
         let show_dismiss =
             !dismiss.is_empty() && matches!(kind, DialogKind::CloseConfirm | DialogKind::Question);
 
+        let mut button_row = h_flex().w_full().justify_end().gap_2().flex_wrap();
+        if kind == DialogKind::Custom {
+            for (index, button) in dialog.buttons.iter().enumerate() {
+                let btn_id = SharedString::from(format!("dialog-custom-{index}"));
+                let reply_id = button.id.clone();
+                let mut btn = Button::new(btn_id).label(button.label.clone());
+                btn = match button.variant {
+                    ButtonVariant::Primary => btn.primary(),
+                    ButtonVariant::Secondary => btn,
+                    ButtonVariant::Outline => btn.outline(),
+                    ButtonVariant::Ghost => btn.ghost(),
+                    ButtonVariant::Danger => btn.danger(),
+                };
+                button_row = button_row.child(btn.on_click(cx.listener(move |_, _, _, cx| {
+                    close_gpui_custom_dialog(reply_id.clone());
+                    cx.notify();
+                })));
+            }
+        } else {
+            button_row = button_row
+                .when(show_dismiss, |row| {
+                    row.child(
+                        Button::new("dialog-dismiss")
+                            .outline()
+                            .label(dismiss)
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                close_gpui_dialog(false);
+                                cx.notify();
+                            })),
+                    )
+                })
+                .child(
+                    Button::new("dialog-accept")
+                        .primary()
+                        .label(accept)
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            close_gpui_dialog(true);
+                            if kind == DialogKind::CloseConfirm {
+                                cx.quit();
+                            }
+                            cx.notify();
+                        })),
+                );
+        }
+
         div()
             .absolute()
             .inset_0()
@@ -883,7 +1212,7 @@ impl WizardView {
             .bg(rgba(0x00000088))
             .child(
                 v_flex()
-                    .w(px(380.0))
+                    .w(px(400.0))
                     .p_5()
                     .gap_4()
                     .rounded_lg()
@@ -891,36 +1220,16 @@ impl WizardView {
                     .border_color(theme.border)
                     .bg(theme.background)
                     .shadow_lg()
+                    .when(!dialog.title.trim().is_empty(), |card| {
+                        card.child(
+                            div()
+                                .text_base()
+                                .font_semibold()
+                                .child(dialog.title.clone()),
+                        )
+                    })
                     .child(div().text_sm().child(dialog.message.clone()))
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .justify_end()
-                            .gap_2()
-                            .when(show_dismiss, |row| {
-                                row.child(
-                                    Button::new("dialog-dismiss")
-                                        .outline()
-                                        .label(dismiss)
-                                        .on_click(cx.listener(|_, _, _, cx| {
-                                            close_gpui_dialog(false);
-                                            cx.notify();
-                                        })),
-                                )
-                            })
-                            .child(
-                                Button::new("dialog-accept")
-                                    .primary()
-                                    .label(accept)
-                                    .on_click(cx.listener(move |_, _, _, cx| {
-                                        close_gpui_dialog(true);
-                                        if kind == DialogKind::CloseConfirm {
-                                            cx.quit();
-                                        }
-                                        cx.notify();
-                                    })),
-                            ),
-                    ),
+                    .child(button_row),
             )
     }
 }
@@ -928,10 +1237,10 @@ impl WizardView {
 impl Render for WizardView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.ensure_inputs(window, cx);
+        self.sync_window_size(window);
         let theme = cx.theme();
         let background = theme.background;
         let foreground = theme.foreground;
-        let muted = theme.muted_foreground;
         let (product_name, dialog) = read_runtime(|state| {
             (
                 state.ui.product_name.clone(),
@@ -949,8 +1258,15 @@ impl Render for WizardView {
 
         let padding = self.page.resolved_padding() as f32;
         let gap = self.page.resolved_gap() as f32;
+        let chrome = self.page.chrome;
+        let corner_radius = self.page.corner_radius;
+        let bg_bind = self.page.background_bind.clone();
+        let bg_src = self.page.background_image.clone();
+        let bg_image = self.resolve_image(bg_bind.as_deref(), bg_src.as_deref());
+        let gradient = self.page.overlay_gradient.clone();
         let nodes = self.page.body.clone();
         let mut body = v_flex()
+            .relative()
             .flex_1()
             .w_full()
             .min_h_0()
@@ -965,9 +1281,56 @@ impl Render for WizardView {
         let mut root = v_flex()
             .relative()
             .size_full()
+            .overflow_hidden()
             .bg(background)
-            .text_color(foreground)
-            .child(
+            .text_color(foreground);
+        if let Some(radius) = corner_radius
+            && radius > 0
+        {
+            root = root.rounded(px(radius as f32));
+        }
+        if let Some(image) = bg_image {
+            let bg_layer = div()
+                .absolute()
+                .inset_0()
+                .size_full()
+                .when(chrome == ChromeStyle::Frameless, |layer| {
+                    layer.window_control_area(WindowControlArea::Drag)
+                })
+                .child(img(image).size_full().object_fit(ObjectFit::Cover));
+            root = root.child(bg_layer);
+        } else if chrome == ChromeStyle::Frameless {
+            root = root.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .window_control_area(WindowControlArea::Drag),
+            );
+        }
+        if let Some(grad) = gradient
+            && let (Ok(from_rgba), Ok(to_rgba)) = (
+                parse_rgba_hex_color(&grad.from),
+                parse_rgba_hex_color(&grad.to),
+            )
+        {
+            root = root.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .when(chrome == ChromeStyle::Frameless, |layer| {
+                        layer.window_control_area(WindowControlArea::Drag)
+                    })
+                    .bg(linear_gradient(
+                        grad.angle,
+                        linear_color_stop(rgba(from_rgba), 0.0),
+                        linear_color_stop(rgba(to_rgba), 1.0),
+                    )),
+            );
+        }
+        if chrome == ChromeStyle::Standard {
+            root = root.child(
                 TitleBar::new().child(
                     h_flex()
                         .w_full()
@@ -990,13 +1353,16 @@ impl Render for WizardView {
                                 })),
                         ),
                 ),
-            )
-            .child(body);
+            );
+        }
+        root = root.child(body);
 
+        if let Some(menu) = self.open_select.as_ref() {
+            root = root.child(self.render_select_overlay(menu, cx));
+        }
         if let Some(dialog_state) = dialog {
             root = root.child(self.render_dialog_overlay(&dialog_state, cx));
         }
-        let _ = muted;
         root
     }
 }
@@ -1024,7 +1390,11 @@ fn collect_input_specs(nodes: &[UiNode], out: &mut Vec<(String, Option<String>, 
         match node {
             UiNode::Column { children, .. }
             | UiNode::Row { children, .. }
-            | UiNode::Card { children, .. } => collect_input_specs(children, out),
+            | UiNode::Card { children, .. }
+            | UiNode::Stack { children, .. } => collect_input_specs(children, out),
+            UiNode::Positioned { child, .. } => {
+                collect_input_specs(std::slice::from_ref(child), out)
+            }
             UiNode::Input {
                 id,
                 bind,
@@ -1041,8 +1411,14 @@ fn validate_page_inputs(nodes: &[UiNode]) -> bool {
         match node {
             UiNode::Column { children, .. }
             | UiNode::Row { children, .. }
-            | UiNode::Card { children, .. } => {
+            | UiNode::Card { children, .. }
+            | UiNode::Stack { children, .. } => {
                 if !validate_page_inputs(children) {
+                    return false;
+                }
+            }
+            UiNode::Positioned { child, .. } => {
+                if !validate_page_inputs(std::slice::from_ref(child)) {
                     return false;
                 }
             }
@@ -1125,9 +1501,11 @@ fn open_gpui_close_confirm() {
     write_runtime(|state| {
         state.interaction.dialog = Some(DialogState {
             kind: DialogKind::CloseConfirm,
+            title: String::new(),
             message: state.ui.close_confirm_message.clone(),
             accept_label: state.ui.dialog_accept_label.clone(),
             dismiss_label: state.ui.dialog_dismiss_label.clone(),
+            buttons: Vec::new(),
         });
     });
 }
@@ -1137,6 +1515,139 @@ fn close_gpui_dialog(accepted: bool) {
         state.interaction.dialog = None;
     });
     answer_pending_dialog(accepted);
+}
+
+fn close_gpui_custom_dialog(button_id: String) {
+    write_runtime(|state| {
+        state.interaction.dialog = None;
+    });
+    answer_pending_custom_dialog(button_id);
+}
+
+fn eval_runtime_condition(state: &RuntimeState, expr: &str) -> bool {
+    if expr == "install_path_valid" {
+        let dir = state
+            .interaction
+            .text_input_values
+            .get("editDir")
+            .map(String::as_str)
+            .unwrap_or("");
+        return is_install_path_valid(dir);
+    }
+    if expr == "disk_space_ok" {
+        let dir = state
+            .interaction
+            .text_input_values
+            .get("editDir")
+            .map(String::as_str)
+            .unwrap_or("");
+        let required_mb = state
+            .files
+            .get("installer_config.json")
+            .and_then(|raw| serde_json::from_slice::<Value>(raw).ok())
+            .and_then(|cfg| cfg["install"]["required_space_mb"].as_u64())
+            .unwrap_or(0);
+        if required_mb == 0 {
+            return true;
+        }
+        let required_bytes = required_mb.saturating_mul(1024 * 1024);
+        return disk_free_bytes(Path::new(dir)).is_some_and(|free| free >= required_bytes);
+    }
+    if let Some(rest) = expr.strip_prefix("state:") {
+        let guard = state.shared_state.lock().ok();
+        let Some(map) = guard.as_deref() else {
+            return false;
+        };
+        if let Some((key, expected)) = rest.split_once('=') {
+            return map.get(key.trim()).map(String::as_str) == Some(expected.trim());
+        }
+        return map
+            .get(rest.trim())
+            .is_some_and(|val| !val.is_empty() && val != "false" && val != "0");
+    }
+    if let Some(&visible) = state.interaction.panel_visibility.get(expr) {
+        return visible;
+    }
+    let canonical = checkbox_state_key(expr, None);
+    if let Some(&checked) = state
+        .interaction
+        .checkbox_states
+        .get(canonical)
+        .or_else(|| state.interaction.checkbox_states.get(expr))
+    {
+        return checked;
+    }
+    if let Some(value) = state
+        .interaction
+        .text_input_values
+        .get(input_state_key(expr, None))
+        .or_else(|| state.interaction.text_input_values.get(expr))
+    {
+        return !value.trim().is_empty();
+    }
+    if let Some(choice) = state.interaction.choices.get(expr) {
+        return !choice.trim().is_empty();
+    }
+    false
+}
+
+pub(crate) fn is_install_path_valid(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let path = Path::new(trimmed);
+    if !path.is_absolute() {
+        return false;
+    }
+    let has_normal = path
+        .components()
+        .any(|component| matches!(component, std::path::Component::Normal(_)));
+    if !has_normal {
+        return false;
+    }
+    let after_drive = trimmed
+        .get(2..)
+        .filter(|_| trimmed.as_bytes().get(1) == Some(&b':'))
+        .unwrap_or(trimmed);
+    !after_drive
+        .chars()
+        .any(|ch| matches!(ch, '<' | '>' | '"' | '|' | '?' | '*'))
+}
+
+fn detect_image_format(bytes: &[u8], path_hint: &str) -> gpui_kit::ImageFormat {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return gpui_kit::ImageFormat::Png;
+    }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return gpui_kit::ImageFormat::Jpeg;
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return gpui_kit::ImageFormat::Webp;
+    }
+    if bytes.starts_with(b"GIF8") {
+        return gpui_kit::ImageFormat::Gif;
+    }
+    if bytes.starts_with(b"BM") {
+        return gpui_kit::ImageFormat::Bmp;
+    }
+    if bytes.starts_with(&[0x00, 0x00, 0x01, 0x00]) {
+        return gpui_kit::ImageFormat::Ico;
+    }
+    let lower = path_hint.to_ascii_lowercase();
+    if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+        gpui_kit::ImageFormat::Jpeg
+    } else if lower.ends_with(".webp") {
+        gpui_kit::ImageFormat::Webp
+    } else if lower.ends_with(".gif") {
+        gpui_kit::ImageFormat::Gif
+    } else if lower.ends_with(".bmp") {
+        gpui_kit::ImageFormat::Bmp
+    } else if lower.ends_with(".ico") {
+        gpui_kit::ImageFormat::Ico
+    } else {
+        gpui_kit::ImageFormat::Png
+    }
 }
 
 fn load_current_page_bundle() -> Result<(usize, String, PageSpec, HashMap<String, String>)> {
@@ -1227,11 +1738,49 @@ fn gpui_locale_tag(locale: &str) -> &str {
 fn locale_display_name(locale: &str) -> String {
     match locale {
         "zh-CN" | "zh" => "简体中文".to_string(),
-        "zh-TW" => "繁體中文".to_string(),
+        "zh-TW" | "zh-HK" => "繁體中文".to_string(),
         "en-US" | "en" => "English".to_string(),
         "ja-JP" | "ja" => "日本語".to_string(),
         "ko-KR" | "ko" => "한국어".to_string(),
         "ru" | "ru-RU" => "Русский".to_string(),
+        "de" | "de-DE" => "Deutsch".to_string(),
+        "fr" | "fr-FR" => "Français".to_string(),
+        "es" | "es-ES" => "Español".to_string(),
+        "pt" | "pt-PT" | "pt-BR" => "Português".to_string(),
+        "th" | "th-TH" => "ไทย".to_string(),
+        "id" | "id-ID" => "Bahasa Indonesia".to_string(),
+        "vi" | "vi-VN" => "Tiếng Việt".to_string(),
         other => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gpui_install_path_validation_and_image_magic_detection() {
+        assert!(is_install_path_valid(r"C:\Program Files\TapTap"));
+        assert!(!is_install_path_valid(""));
+        assert!(!is_install_path_valid("relative\\dir"));
+        assert!(!is_install_path_valid(r"C:\"));
+        assert!(!is_install_path_valid(r"C:\Bad<Name>"));
+
+        assert_eq!(
+            detect_image_format(b"\x89PNG\r\n\x1a\nrest", "banner.tmp"),
+            gpui_kit::ImageFormat::Png
+        );
+        assert_eq!(
+            detect_image_format(&[0xFF, 0xD8, 0xFF, 0xE0], "banner.tmp"),
+            gpui_kit::ImageFormat::Jpeg
+        );
+        assert_eq!(
+            detect_image_format(b"RIFF1234WEBPdata", "banner.tmp"),
+            gpui_kit::ImageFormat::Webp
+        );
+        assert_eq!(
+            detect_image_format(b"unknown", "photo.jpg"),
+            gpui_kit::ImageFormat::Jpeg
+        );
     }
 }

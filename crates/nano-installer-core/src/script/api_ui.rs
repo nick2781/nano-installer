@@ -110,6 +110,12 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
     let c = context.clone();
     engine.register_fn("set_status_key", move |key: &str| c.status_key(key));
 
+    engine.register_fn("set_ui_image", |key: &str, raw_path: &str| {
+        let expanded =
+            crate::shell::expand_environment(raw_path).unwrap_or_else(|_| raw_path.to_string());
+        crate::set_runtime_ui_image(key, std::path::PathBuf::from(expanded.trim()));
+    });
+
     // True once the user asked the running task to stop. The runtime gives up
     // at the checkpoint after the step that is running, so a script that would
     // rather stop in its own time -- between two files it deploys, say -- asks

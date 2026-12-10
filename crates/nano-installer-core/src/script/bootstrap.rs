@@ -52,6 +52,7 @@ pub(crate) struct BootstrapOutcome {
     pub(crate) auto_launch_on_finish: bool,
     pub(crate) auto_close_on_finish: bool,
     pub(crate) shared_state: HashMap<String, String>,
+    pub(crate) ui_images: HashMap<String, PathBuf>,
     pub(crate) exit_code: Option<i32>,
 }
 
@@ -201,6 +202,24 @@ pub(crate) fn run_bootstrap_source(
         out.lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .auto_close_on_finish = enabled;
+    });
+
+    let out = outcome.clone();
+    engine.register_fn("set_ui_image", move |key: &str, raw_path: &str| {
+        let trimmed_key = key.trim();
+        if trimmed_key.is_empty() {
+            return;
+        }
+        let expanded = shell::expand_environment(raw_path).unwrap_or_else(|_| raw_path.to_string());
+        let trimmed_path = expanded.trim();
+        let mut guard = out.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if trimmed_path.is_empty() {
+            guard.ui_images.remove(trimmed_key);
+        } else {
+            guard
+                .ui_images
+                .insert(trimmed_key.to_string(), PathBuf::from(trimmed_path));
+        }
     });
 
     let state = shared_state.clone();
@@ -374,6 +393,24 @@ mod tests {
             outcome.shared_state.get("second").map(String::as_str),
             Some("busy")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn bootstrap_set_ui_image_records_and_clears_dynamic_bindings() -> Result<()> {
+        let script = r#"
+            set_ui_image("hero_bg", "%TEMP%\\hero-banner.png");
+            set_ui_image("temp_icon", "C:\\tmp\\icon.png");
+            set_ui_image("temp_icon", "");
+        "#;
+        let outcome = run_bootstrap_source(json!({}), Mode::Install, &[], script)?;
+        let hero = outcome
+            .ui_images
+            .get("hero_bg")
+            .expect("hero_bg should be recorded");
+        assert!(hero.to_string_lossy().ends_with("hero-banner.png"));
+        assert!(!hero.to_string_lossy().contains("%TEMP%"));
+        assert!(!outcome.ui_images.contains_key("temp_icon"));
         Ok(())
     }
 }
