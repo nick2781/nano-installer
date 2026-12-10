@@ -17,11 +17,14 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows::Win32::System::Threading::{
-    CreateMutexW, OpenProcess, PROCESS_TERMINATE, TerminateProcess,
+    CreateMutexW, CreateProcessWithTokenW, LOGON_WITH_PROFILE, OpenProcess, PROCESS_CREATION_FLAGS,
+    PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, STARTUPINFOW,
+    TerminateProcess,
 };
 use windows::Win32::UI::Shell::{
-    FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, SHCNE_ASSOCCHANGED, SHCNF_IDLIST,
-    SHChangeNotify, ShellLink,
+    FOLDERID_CommonPrograms, FOLDERID_Desktop, FOLDERID_LocalAppData, FOLDERID_Programs,
+    FOLDERID_PublicDesktop, FOLDERID_RoamingAppData, IShellLinkW, SHCNE_ASSOCCHANGED, SHCNF_IDLIST,
+    SHChangeNotify, ShellExecuteW, ShellLink,
 };
 use windows::Win32::UI::Shell::{KF_FLAG_DEFAULT, SHGetKnownFolderPath};
 
@@ -169,8 +172,166 @@ pub(super) fn desktop_directory() -> Result<PathBuf> {
     known_folder(&FOLDERID_Desktop)
 }
 
+pub(super) fn public_desktop_directory() -> Result<PathBuf> {
+    known_folder(&FOLDERID_PublicDesktop)
+}
+
+pub(super) fn desktop_directory_for(all_users: bool) -> Result<PathBuf> {
+    if all_users {
+        public_desktop_directory()
+    } else {
+        desktop_directory()
+    }
+}
+
 pub(super) fn programs_directory() -> Result<PathBuf> {
     known_folder(&FOLDERID_Programs)
+}
+
+pub(super) fn common_programs_directory() -> Result<PathBuf> {
+    known_folder(&FOLDERID_CommonPrograms)
+}
+
+pub(super) fn programs_directory_for(all_users: bool) -> Result<PathBuf> {
+    if all_users {
+        common_programs_directory()
+    } else {
+        programs_directory()
+    }
+}
+
+/// Resolves a well-known Windows shell folder by logical name.
+pub(crate) fn known_folder_by_name(name: &str) -> Result<PathBuf> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "desktop" => known_folder(&FOLDERID_Desktop),
+        "public_desktop" | "common_desktop" => known_folder(&FOLDERID_PublicDesktop),
+        "programs" | "start_menu" => known_folder(&FOLDERID_Programs),
+        "common_programs" | "public_start_menu" | "all_users_start_menu" => {
+            known_folder(&FOLDERID_CommonPrograms)
+        }
+        "appdata" | "roaming_appdata" => known_folder(&FOLDERID_RoamingAppData),
+        "local_appdata" | "localappdata" => known_folder(&FOLDERID_LocalAppData),
+        other => bail!("unknown known folder `{other}`"),
+    }
+}
+
+/// Launches `target` with optional `arguments` using the interactive desktop
+/// user's non-elevated token when the installer is running elevated.
+///
+/// Falls back to standard `ShellExecuteW` when already non-elevated or when no
+/// interactive shell window exists (for instance in a headless CI session).
+pub(crate) fn launch_as_user(target: &Path, arguments: &str) -> Result<()> {
+    if is_elevated() && try_launch_via_shell_token(target, arguments).is_ok() {
+        return Ok(());
+    }
+    let verb = wide("open");
+    let file = wide(&target.display().to_string());
+    let params = (!arguments.trim().is_empty()).then(|| wide(arguments));
+    let working_dir = target
+        .parent()
+        .map(|parent| wide(&parent.display().to_string()));
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            PCWSTR(verb.as_ptr()),
+            PCWSTR(file.as_ptr()),
+            params
+                .as_ref()
+                .map(|buf| PCWSTR(buf.as_ptr()))
+                .unwrap_or(PCWSTR::null()),
+            working_dir
+                .as_ref()
+                .map(|buf| PCWSTR(buf.as_ptr()))
+                .unwrap_or(PCWSTR::null()),
+            windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL,
+        )
+    };
+    if (result.0 as isize) <= 32 {
+        bail!(
+            "ShellExecuteW failed launching {} (code {})",
+            target.display(),
+            result.0 as isize
+        );
+    }
+    Ok(())
+}
+
+fn try_launch_via_shell_token(target: &Path, arguments: &str) -> Result<()> {
+    use windows::Win32::Security::{
+        DuplicateTokenEx, SecurityImpersonation, TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID,
+        TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_QUERY, TokenPrimary,
+    };
+    use windows::Win32::System::Threading::OpenProcessToken;
+    use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+
+    let shell_hwnd = unsafe { GetShellWindow() };
+    if shell_hwnd.0.is_null() {
+        bail!("no interactive shell window");
+    }
+    let mut shell_pid = 0u32;
+    unsafe {
+        GetWindowThreadProcessId(shell_hwnd, Some(&mut shell_pid));
+    }
+    if shell_pid == 0 {
+        bail!("shell process id unavailable");
+    }
+    let shell_process =
+        OwnedHandle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, shell_pid) }?);
+    let mut raw_token = HANDLE::default();
+    unsafe {
+        OpenProcessToken(shell_process.0, TOKEN_DUPLICATE, &mut raw_token)?;
+    }
+    let shell_token = OwnedHandle(raw_token);
+    let mut duplicated = HANDLE::default();
+    let desired = TOKEN_QUERY
+        | TOKEN_ASSIGN_PRIMARY
+        | TOKEN_DUPLICATE
+        | TOKEN_ADJUST_DEFAULT
+        | TOKEN_ADJUST_SESSIONID;
+    unsafe {
+        DuplicateTokenEx(
+            shell_token.0,
+            desired,
+            None,
+            SecurityImpersonation,
+            TokenPrimary,
+            &mut duplicated,
+        )?;
+    }
+    let primary_token = OwnedHandle(duplicated);
+    let command_text = if arguments.trim().is_empty() {
+        format!("\"{}\"", target.display())
+    } else {
+        format!("\"{}\" {}", target.display(), arguments.trim())
+    };
+    let mut command_line = wide(&command_text);
+    let working_dir = target
+        .parent()
+        .map(|parent| wide(&parent.display().to_string()));
+    let startup = STARTUPINFOW {
+        cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+        ..Default::default()
+    };
+    let mut info = PROCESS_INFORMATION::default();
+    unsafe {
+        CreateProcessWithTokenW(
+            primary_token.0,
+            LOGON_WITH_PROFILE,
+            PCWSTR::null(),
+            Some(PWSTR(command_line.as_mut_ptr())),
+            PROCESS_CREATION_FLAGS(0),
+            None,
+            working_dir
+                .as_ref()
+                .map(|buf| PCWSTR(buf.as_ptr()))
+                .unwrap_or(PCWSTR::null()),
+            &startup,
+            &mut info,
+        )?;
+        let _ = CloseHandle(info.hThread);
+        let _ = CloseHandle(info.hProcess);
+    }
+    Ok(())
 }
 
 /// Writes a `.lnk` that launches `target`.

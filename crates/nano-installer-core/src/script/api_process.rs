@@ -2,11 +2,14 @@
 //! project's own step needs.
 
 use rhai::{Array, Dynamic, Engine, Map};
+use std::path::Path;
 
 use super::context::{ScriptContext, log};
 use crate::shell;
 
-pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
+/// Registers read-only process inspection primitives usable from page and
+/// bootstrap hooks.
+pub(super) fn register_queries(engine: &mut Engine) {
     engine.register_fn("is_process_running", |name: &str| -> bool {
         match shell::process_running(name) {
             Ok(running) => running,
@@ -16,6 +19,10 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
             }
         }
     });
+}
+
+pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
+    register_queries(engine);
 
     engine.register_fn("kill_process", |name: &str| -> bool {
         match shell::kill_processes(name) {
@@ -32,6 +39,16 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
             Ok(_) => true,
             Err(error) => {
                 log("error", &format!("run_detached {command} failed: {error}"));
+                false
+            }
+        }
+    });
+
+    engine.register_fn("launch_as_user", |path: &str, args: &str| -> bool {
+        match shell::launch_as_user(Path::new(path), args) {
+            Ok(()) => true,
+            Err(error) => {
+                log("error", &format!("launch_as_user {path} failed: {error:#}"));
                 false
             }
         }

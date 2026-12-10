@@ -375,6 +375,19 @@ pub(super) fn register_queries(engine: &mut Engine) {
         };
         target.exists().unwrap_or(false)
     });
+
+    engine.register_fn("reg_enum_keys", |key: &str| -> Array {
+        let Some(target) = split(key) else {
+            return Array::new();
+        };
+        match target.enum_subkeys() {
+            Ok(names) => names.into_iter().map(Dynamic::from).collect(),
+            Err(error) => {
+                log("error", &format!("reg_enum_keys {key} failed: {error:#}"));
+                Array::new()
+            }
+        }
+    });
 }
 
 /// The strings of a `REG_MULTI_SZ` payload, which ends at the first empty one.

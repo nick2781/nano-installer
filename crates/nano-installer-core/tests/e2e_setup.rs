@@ -8868,3 +8868,133 @@ fn bootstrap_script_drives_custom_cli_exit_codes_headless_mode_and_append_log() 
     anyhow::ensure!(uninst.status.success());
     Ok(())
 }
+
+/// Verifies `registry.help_link`, `autostart.arguments`, and the PR 2 system,
+/// network, and verification script primitives end-to-end.
+#[test]
+fn install_writes_help_link_autostart_arguments_and_runs_net_verify_primitives()
+-> anyhow::Result<()> {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let Some(mut fixture) = Fixture::new(PayloadFormat::Zip, true, true) else {
+        skip_missing_stubs()?;
+        return Ok(());
+    };
+    let autostart_key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+    let autostart_value = format!("E2eProbeArgs-{}", std::process::id());
+    fixture.remember_registry_value(autostart_key, &autostart_value);
+    fixture.edit_config(|config| {
+        config["registry"]["help_link"] = serde_json::json!("https://example.test/help");
+        config["autostart"] = serde_json::json!({
+            "enabled": true,
+            "default": true,
+            "registry_key": autostart_key,
+            "registry_value_name": autostart_value,
+            "arguments": "--background --minimized"
+        });
+    })?;
+
+    // Part A: built-in install writes HelpLink and autostart arguments.
+    fixture.build()?;
+    fixture.install()?;
+    let reg_key = fixture.registry_key();
+    assert_eq!(
+        read_registry_string(&reg_key, "HelpLink")?.as_deref(),
+        Some("https://example.test/help")
+    );
+    let run_cmd = read_registry_string(autostart_key, &autostart_value)?
+        .context("autostart value missing")?;
+    assert!(
+        run_cmd.ends_with("--background --minimized"),
+        "expected autostart arguments in `{run_cmd}`"
+    );
+    fixture.uninstall()?;
+    assert!(read_registry_string(autostart_key, &autostart_value)?.is_none());
+
+    // Part B: script install exercises HTTP GET, hashing, regex, INI, UUID, and registry enum.
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let addr = listener.local_addr()?;
+    let server = std::thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut buf = [0u8; 2048];
+            let _ = stream.read(&mut buf);
+            let body = "hello-http";
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = stream.write_all(response.as_bytes());
+        }
+    });
+
+    let ini_path = fixture.case_path("probe.ini");
+    std::fs::write(&ini_path, "[Meta]\nChannel=sem-99\n")?;
+    let report_path = fixture.case_path("primitives.txt");
+    let scripts_dir = fixture.project.join("scripts");
+    std::fs::create_dir_all(&scripts_dir)?;
+    let ini_escaped = ini_path.to_string_lossy().replace('\\', "\\\\");
+    let report_escaped = report_path.to_string_lossy().replace('\\', "\\\\");
+    std::fs::write(
+        scripts_dir.join("install.rhai"),
+        format!(
+            r#"
+            extract_payload();
+            copy_uninstaller();
+            let resp = http_get("http://{addr}/ping");
+            let caps = regex_captures("sem-(\\d+)", read_ini("{ini_escaped}", "Meta", "Channel"));
+            let exe = path_join(get_install_path(), "E2eProbe.exe");
+            let md5 = hash_file(exe, "md5");
+            let sig = verify_signature(exe);
+            let uid = generate_uuid();
+            let encoded = url_encode("a b");
+            let os = get_os_version();
+            let scr = get_screen_resolution();
+            let folder = get_known_folder("local_appdata");
+            let out = "status=" + resp["status"].to_string()
+                + "\nbody=" + resp["body"]
+                + "\ncap=" + caps[1]
+                + "\nmd5_len=" + md5.len().to_string()
+                + "\nsig=" + sig.to_string()
+                + "\nuuid_len=" + uid.len().to_string()
+                + "\nenc=" + encoded
+                + "\nos_major=" + os["major"].to_string()
+                + "\nscr_ok=" + (scr["width"] >= 0 && scr["height"] >= 0).to_string()
+                + "\nfolder_ok=" + (folder != "").to_string()
+                + "\n";
+            write_file("{report_escaped}", out);
+            "#
+        ),
+    )?;
+
+    let script_setup = fixture.case_path("Setup-pr2.exe");
+    fixture.build_to(&script_setup)?;
+    let run = Command::new(&script_setup)
+        .args(["--silent", "--dir"])
+        .arg(&fixture.destination)
+        .output()?;
+    let _ = server.join();
+    anyhow::ensure!(
+        run.status.success(),
+        "script setup failed: {}",
+        String::from_utf8_lossy(&run.stderr)
+    );
+    let text = std::fs::read_to_string(&report_path)?;
+    assert!(text.contains("status=200\n"), "{text}");
+    assert!(text.contains("body=hello-http\n"), "{text}");
+    assert!(text.contains("cap=99\n"), "{text}");
+    assert!(text.contains("md5_len=32\n"), "{text}");
+    assert!(text.contains("sig=false\n"), "{text}");
+    assert!(text.contains("uuid_len=36\n"), "{text}");
+    assert!(text.contains("enc=a%20b\n"), "{text}");
+    assert!(text.contains("os_major=10\n"), "{text}");
+    assert!(text.contains("scr_ok=true\n"), "{text}");
+    assert!(text.contains("folder_ok=true\n"), "{text}");
+    assert_eq!(
+        read_registry_string(&reg_key, "HelpLink")?.as_deref(),
+        Some("https://example.test/help")
+    );
+    fixture.uninstall()?;
+    Ok(())
+}
