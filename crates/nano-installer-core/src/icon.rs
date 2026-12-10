@@ -22,63 +22,41 @@ struct IconEntry {
 }
 
 pub fn replace_exe_icon(exe_path: &Path, icon_path: &Path) -> Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows::Win32::System::LibraryLoader::{
-        BeginUpdateResourceW, EndUpdateResourceW, UpdateResourceW,
-    };
+    use windows::Win32::System::LibraryLoader::UpdateResourceW;
     use windows::Win32::UI::WindowsAndMessaging::{RT_GROUP_ICON, RT_ICON};
-    use windows::core::PCWSTR;
 
     let icon_data = std::fs::read(icon_path)
         .with_context(|| format!("failed to read installer icon: {}", icon_path.display()))?;
     let directory = parse_ico(&icon_data)
         .with_context(|| format!("invalid installer icon: {}", icon_path.display()))?;
     let group_data = create_group_icon_data(&directory);
-    let exe_path_wide: Vec<u16> = exe_path
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
+    let group_len = u32::try_from(group_data.len()).context("icon group resource is too large")?;
 
-    unsafe {
-        let handle = BeginUpdateResourceW(PCWSTR::from_raw(exe_path_wide.as_ptr()), false)
-            .with_context(|| format!("failed to open PE resources: {}", exe_path.display()))?;
-        let update_result = (|| -> Result<()> {
-            for (index, entry) in directory.entries.iter().enumerate() {
-                let end = entry.offset + entry.size as usize;
-                let icon_bytes = &icon_data[entry.offset..end];
-                UpdateResourceW(
-                    handle,
-                    RT_ICON,
-                    resource_id((index + 1) as u16),
-                    0x0409,
-                    Some(icon_bytes.as_ptr().cast()),
-                    entry.size,
-                )
-                .context("failed to write icon image resource")?;
-            }
-            let group_len =
-                u32::try_from(group_data.len()).context("icon group resource is too large")?;
+    crate::version::update_pe_resources(exe_path, |handle| unsafe {
+        for (index, entry) in directory.entries.iter().enumerate() {
+            let end = entry.offset + entry.size as usize;
+            let icon_bytes = &icon_data[entry.offset..end];
             UpdateResourceW(
                 handle,
-                RT_GROUP_ICON,
-                resource_id(1),
+                RT_ICON,
+                resource_id((index + 1) as u16),
                 0x0409,
-                Some(group_data.as_ptr().cast()),
-                group_len,
+                Some(icon_bytes.as_ptr().cast()),
+                entry.size,
             )
-            .context("failed to write icon group resource")?;
-            Ok(())
-        })();
-
-        if let Err(error) = update_result {
-            let _ = EndUpdateResourceW(handle, true);
-            return Err(error);
+            .context("failed to write icon image resource")?;
         }
-        EndUpdateResourceW(handle, false)
-            .with_context(|| format!("failed to commit PE resources: {}", exe_path.display()))?;
-    }
-    Ok(())
+        UpdateResourceW(
+            handle,
+            RT_GROUP_ICON,
+            resource_id(1),
+            0x0409,
+            Some(group_data.as_ptr().cast()),
+            group_len,
+        )
+        .context("failed to write icon group resource")?;
+        Ok(())
+    })
 }
 
 fn resource_id(id: u16) -> windows::core::PCWSTR {

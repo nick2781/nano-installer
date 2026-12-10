@@ -141,22 +141,11 @@ fn has_manifest_language(exe_path: &Path, language: u16) -> bool {
 /// The resource is written in the neutral language, which is where Windows
 /// looks for the manifest of an image no matter which locale the machine runs.
 pub fn replace_exe_manifest(exe_path: &Path, settings: &ManifestSettings) -> Result<()> {
-    use std::os::windows::ffi::OsStrExt;
-    use windows::Win32::System::LibraryLoader::{
-        BeginUpdateResourceW, EndUpdateResourceW, UpdateResourceW,
-    };
-    use windows::core::PCWSTR;
+    use windows::Win32::System::LibraryLoader::UpdateResourceW;
 
     let remove_en_us = has_manifest_language(exe_path, 0x0409);
     let data = settings.xml().into_bytes();
-    let exe_path_wide: Vec<u16> = exe_path
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-    unsafe {
-        let handle = BeginUpdateResourceW(PCWSTR::from_raw(exe_path_wide.as_ptr()), false)
-            .with_context(|| format!("failed to open PE resources: {}", exe_path.display()))?;
+    crate::version::update_pe_resources(exe_path, |handle| unsafe {
         // Raw stubs carry a linker-embedded baseline manifest (language 0x0409)
         // so standalone `--extract` runs can load ComCtl32 v6. Remove it only
         // when present so no duplicate RT_MANIFEST entry remains, and without
@@ -171,7 +160,7 @@ pub fn replace_exe_manifest(exe_path: &Path, settings: &ManifestSettings) -> Res
                 0,
             );
         }
-        let update_result = UpdateResourceW(
+        UpdateResourceW(
             handle,
             resource_id(RT_MANIFEST),
             resource_id(MANIFEST_RESOURCE_ID),
@@ -179,15 +168,8 @@ pub fn replace_exe_manifest(exe_path: &Path, settings: &ManifestSettings) -> Res
             Some(data.as_ptr().cast()),
             data.len() as u32,
         )
-        .context("failed to write the application manifest");
-        if let Err(error) = update_result {
-            let _ = EndUpdateResourceW(handle, true);
-            return Err(error);
-        }
-        EndUpdateResourceW(handle, false)
-            .with_context(|| format!("failed to commit PE resources: {}", exe_path.display()))?;
-    }
-    Ok(())
+        .context("failed to write the application manifest")
+    })
 }
 
 /// A resource type or name carried in the low word of a `PCWSTR`.
