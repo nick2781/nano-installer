@@ -1,0 +1,72 @@
+{
+  "width": 520,
+  "height": 240,
+  "chrome": "frameless",
+  "corner_radius": 12,
+  "background_bind": "hero_bg",
+  "overlay_gradient": {
+    "from": "#101827EE",
+    "to": "#0A0E17FF",
+    "angle": 180.0
+  },
+  "padding": 24,
+  "gap": 14,
+  "title": "@title",
+  "body": [
+    {
+      "type": "stack",
+      "height": 40,
+      "children": [
+        {
+          "type": "heading",
+          "text": "@title",
+          "size": "lg"
+        },
+        {
+          "type": "positioned",
+          "top": 0,
+          "right": 0,
+          "child": {
+            "type": "button",
+            "id": "btnClose",
+            "label": "×",
+            "variant": "ghost",
+            "action": "cancel"
+          }
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "bind": "status",
+      "text": "@status_preparing",
+      "tone": "muted",
+      "size": "sm"
+    },
+    {
+      "type": "progress",
+      "id": "updateProgress",
+      "bind": "progress",
+      "show_percent": true
+    },
+    {
+      "type": "row",
+      "justify": "between",
+      "children": [
+        {
+          "type": "text",
+          "bind": "state:phase",
+          "text": "@phase_ready",
+          "tone": "muted",
+          "size": "xs"
+        },
+        {
+          "type": "text",
+          "bind": "product_version",
+          "tone": "muted",
+          "size": "xs"
+        }
+      ]
+    }
+  ]
+}

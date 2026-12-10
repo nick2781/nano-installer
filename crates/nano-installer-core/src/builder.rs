@@ -254,18 +254,57 @@ pub fn inspect_project(project: impl AsRef<Path>) -> Result<ProjectSummary> {
     inspect_project_with_config(project, &config)
 }
 
+fn configured_payload_file(config: &serde_json::Value) -> Option<&str> {
+    config["resources"]["payload_file"]
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+fn project_embeds_uninstaller(
+    config: &serde_json::Value,
+    export_requested: bool,
+    reuse_requested: bool,
+) -> bool {
+    if configured_payload_file(config).is_some() || export_requested || reuse_requested {
+        return true;
+    }
+    config["wizard"]["uninstall_pages"]
+        .as_array()
+        .is_some_and(|pages| !pages.is_empty())
+}
+
 fn inspect_project_with_config(
     project: &Path,
     config: &serde_json::Value,
 ) -> Result<ProjectSummary> {
     config::audit(config)?;
     let output_path = default_output_for_project(project, config)?;
-    let payload_path = project.join(
-        config["resources"]["payload_file"]
-            .as_str()
-            .context("resources.payload_file is required")?,
-    );
-    let declared_format = payload_format(&payload_path)?;
+    let (payload_path, declared_format, payload_size) = if let Some(payload_rel) =
+        configured_payload_file(config)
+    {
+        let path = project.join(payload_rel);
+        let format = payload_format(&path)?;
+        let size = std::fs::metadata(&path)?.len();
+        (path, format, size)
+    } else {
+        let has_script = project.join("scripts").join("install.rhai").is_file()
+            || project.join("scripts").join("bootstrap.rhai").is_file();
+        if !has_script {
+            bail!(
+                "resources.payload_file is required (or provide scripts/install.rhai or scripts/bootstrap.rhai for a payload-less bootstrapper)"
+            );
+        }
+        let inferred = config["components"]["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(|item| item["payload"].as_str())
+            .map(|rel| payload_format(&project.join(rel)))
+            .transpose()?
+            .unwrap_or(PayloadFormat::Zip);
+        (PathBuf::new(), inferred, 0)
+    };
     // One stub unpacks every payload a setup carries, so a component in another
     // format is a build error rather than an install that fails on the machine the
     // product is being installed on.
@@ -300,7 +339,6 @@ fn inspect_project_with_config(
             bail!("dependency {id} ships no program at {}", path.display());
         }
     }
-    let payload_size = std::fs::metadata(&payload_path)?.len();
     let project_name = config["project"]["name"]
         .as_str()
         .or_else(|| config["project"]["output_name"].as_str())
@@ -464,14 +502,20 @@ pub fn build_project_with_progress(
             summary.project_name, summary.project_version
         ),
     });
-    progress(BuildEvent {
-        stage: BuildStage::Validating,
-        message: format!(
+    let has_payload = !summary.payload_path.as_os_str().is_empty();
+    let payload_desc = if has_payload {
+        format!(
             "Payload: {} ({}; {})",
             summary.payload_path.display(),
             summary.payload_format.label(),
             format_build_size(summary.payload_size)
-        ),
+        )
+    } else {
+        "Payload: none (payload-less script bootstrapper)".to_string()
+    };
+    progress(BuildEvent {
+        stage: BuildStage::Validating,
+        message: payload_desc,
     });
     progress(BuildEvent {
         stage: BuildStage::Validating,
@@ -487,6 +531,12 @@ pub fn build_project_with_progress(
     // Keep the delta archive alive until packing is complete.
     let mut _update_scratch: Option<ScratchDirectory> = None;
     if let Some(from) = request.delta_from.as_deref() {
+        if !has_payload {
+            bail!(
+                "{}: a payload-less bootstrapper cannot be built as a delta update package",
+                from.display()
+            );
+        }
         if config["components"]["items"]
             .as_array()
             .map(|items| !items.is_empty())
@@ -545,14 +595,6 @@ pub fn build_project_with_progress(
         ),
     });
     let raw_stub_size = std::fs::metadata(&stub)?.len();
-    progress(BuildEvent {
-        stage: BuildStage::SelectingStub,
-        message: format!(
-            "Uninstaller stub: {} ({}; shared runtime)",
-            stub.display(),
-            format_build_size(raw_stub_size)
-        ),
-    });
     let uninstaller_name = config["output"]["uninstaller_name"]
         .as_str()
         .unwrap_or("uninst.exe");
@@ -560,6 +602,9 @@ pub fn build_project_with_progress(
     // A package stores its text in this machine's code page, which is worth
     // knowing before the build spends anything on a setup nobody can package.
     if request.msi.is_some() {
+        if !has_payload {
+            bail!("a payload-less bootstrapper cannot be wrapped as an MSI package");
+        }
         msi::ensure_text_is_storable(
             &summary.project_name,
             config["project"]["publisher"]
@@ -568,57 +613,74 @@ pub fn build_project_with_progress(
             uninstaller_name,
         )?;
     }
-    progress(BuildEvent {
-        stage: BuildStage::SelectingStub,
-        message: format!("Building self-contained uninstaller: {uninstaller_name}"),
-    });
-    progress(BuildEvent {
-        stage: BuildStage::Packing,
-        message: "Packing project resources".to_string(),
-    });
-    // Build the uninstaller from the same runtime stub as the installer so
-    // immutable PE sections (.text/.rdata/.data) match byte-for-byte and can
-    // be deduplicated as a compact NVPATCH1 self-patch inside Setup.exe.
-    // Callers performing batch channel builds can reuse an already signed
-    // uninstaller via `--reuse-uninstaller` to avoid re-signing on every build.
-    let uninstaller = if let Some(reused_path) = request.reuse_uninstaller.as_deref() {
-        let bytes = load_reused_uninstaller(reused_path)?;
+    let embed_uninstaller = project_embeds_uninstaller(
+        &config,
+        request.export_uninstaller.is_some(),
+        request.reuse_uninstaller.is_some(),
+    );
+    let uninstaller = if embed_uninstaller {
         progress(BuildEvent {
-            stage: BuildStage::Packing,
+            stage: BuildStage::SelectingStub,
             message: format!(
-                "Reusing prebuilt uninstaller: {} ({})",
-                reused_path.display(),
-                format_build_size(bytes.len() as u64)
+                "Uninstaller stub: {} ({}; shared runtime)",
+                stub.display(),
+                format_build_size(raw_stub_size)
             ),
         });
-        bytes
-    } else {
-        build_uninstaller_executable(&project, &config, &stub, uninstaller_name, |message| {
+        progress(BuildEvent {
+            stage: BuildStage::SelectingStub,
+            message: format!("Building self-contained uninstaller: {uninstaller_name}"),
+        });
+        progress(BuildEvent {
+            stage: BuildStage::Packing,
+            message: "Packing project resources".to_string(),
+        });
+        let bytes = if let Some(reused_path) = request.reuse_uninstaller.as_deref() {
+            let bytes = load_reused_uninstaller(reused_path)?;
             progress(BuildEvent {
                 stage: BuildStage::Packing,
-                message,
+                message: format!(
+                    "Reusing prebuilt uninstaller: {} ({})",
+                    reused_path.display(),
+                    format_build_size(bytes.len() as u64)
+                ),
             });
-        })?
-    };
-    if let Some(export_path) = request.export_uninstaller.as_deref() {
-        if let Some(parent) = export_path
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-        {
-            std::fs::create_dir_all(parent)?;
+            bytes
+        } else {
+            build_uninstaller_executable(&project, &config, &stub, uninstaller_name, |message| {
+                progress(BuildEvent {
+                    stage: BuildStage::Packing,
+                    message,
+                });
+            })?
+        };
+        if let Some(export_path) = request.export_uninstaller.as_deref() {
+            if let Some(parent) = export_path
+                .parent()
+                .filter(|parent| !parent.as_os_str().is_empty())
+            {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(export_path, &bytes).with_context(|| {
+                format!("failed to export uninstaller to {}", export_path.display())
+            })?;
+            progress(BuildEvent {
+                stage: BuildStage::Packing,
+                message: format!(
+                    "Exported standalone uninstaller to {} ({})",
+                    export_path.display(),
+                    format_build_size(bytes.len() as u64)
+                ),
+            });
         }
-        std::fs::write(export_path, &uninstaller).with_context(|| {
-            format!("failed to export uninstaller to {}", export_path.display())
-        })?;
+        Some(bytes)
+    } else {
         progress(BuildEvent {
             stage: BuildStage::Packing,
-            message: format!(
-                "Exported standalone uninstaller to {} ({})",
-                export_path.display(),
-                format_build_size(uninstaller.len() as u64)
-            ),
+            message: "Payload-less standalone bootstrapper: skipping uninstaller build".to_string(),
         });
-    }
+        None
+    };
     if let Some(parent) = output.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -669,31 +731,33 @@ pub fn build_project_with_progress(
             return Err(error);
         }
     };
-    let embedded_uninstaller_name = format!("runtime/{uninstaller_name}");
-    let uninstaller_full_len = uninstaller.len() as u64;
-    let embedded_uninstaller = match crate::bundle::encode_self_patch(&setup_pe_bytes, &uninstaller)
-    {
-        Ok(bytes) => bytes,
-        Err(error) => {
-            let _ = std::fs::remove_file(output);
-            return Err(error);
-        }
-    };
-    progress(BuildEvent {
-        stage: BuildStage::Packing,
-        message: format!(
-            "Uninstaller target: {uninstaller_name}; embedding as {embedded_uninstaller_name} ({} -> {})",
-            format_build_size(uninstaller_full_len),
-            format_build_size(embedded_uninstaller.len() as u64)
-        ),
-    });
+    let mut extras: Vec<(String, Vec<u8>)> = Vec::new();
+    if let Some(uninstaller) = uninstaller {
+        let embedded_uninstaller_name = format!("runtime/{uninstaller_name}");
+        let uninstaller_full_len = uninstaller.len() as u64;
+        let embedded_uninstaller =
+            match crate::bundle::encode_self_patch(&setup_pe_bytes, &uninstaller) {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    let _ = std::fs::remove_file(output);
+                    return Err(error);
+                }
+            };
+        progress(BuildEvent {
+            stage: BuildStage::Packing,
+            message: format!(
+                "Uninstaller target: {uninstaller_name}; embedding as {embedded_uninstaller_name} ({} -> {})",
+                format_build_size(uninstaller_full_len),
+                format_build_size(embedded_uninstaller.len() as u64)
+            ),
+        });
+        extras.push((embedded_uninstaller_name, embedded_uninstaller));
+    }
     progress(BuildEvent {
         stage: BuildStage::Packing,
         message: "Bundled runtime install handler (runs only after the user clicks Install): staged payload extraction, uninstaller deployment, manifest and registry registration"
             .to_string(),
     });
-    let mut extras: Vec<(String, Vec<u8>)> =
-        vec![(embedded_uninstaller_name.clone(), embedded_uninstaller)];
     if let Some(plan) = update_plan {
         extras.push((delta::UPDATE_PLAN.to_string(), plan));
     }
@@ -1727,26 +1791,25 @@ pub(crate) fn pack_project_with_config(
         ));
     }
     if include_payload {
-        let payload = config["resources"]["payload_file"]
-            .as_str()
-            .context("resources.payload_file is required")?;
-        match payload_override {
-            // An update package carries the archive this build wrote, under the
-            // name the project gives its payload, so the runtime finds it the
-            // same way in either kind of setup.
-            Some(path) => {
-                if !path.is_file() {
-                    bail!("missing update archive: {}", path.display());
+        if let Some(payload) = configured_payload_file(config) {
+            match payload_override {
+                // An update package carries the archive this build wrote, under the
+                // name the project gives its payload, so the runtime finds it the
+                // same way in either kind of setup.
+                Some(path) => {
+                    if !path.is_file() {
+                        bail!("missing update archive: {}", path.display());
+                    }
+                    files.push((payload.to_string(), std::fs::read(path)?));
                 }
-                files.push((payload.to_string(), std::fs::read(path)?));
+                None => collect_file(project, &project.join(payload), &mut files)?,
             }
-            None => collect_file(project, &project.join(payload), &mut files)?,
+            let payload_size = files.last().map(|(_, data)| data.len()).unwrap_or_default();
+            progress(format!(
+                "Added payload {payload} ({}, already compressed)",
+                format_build_size(payload_size as u64)
+            ));
         }
-        let payload_size = files.last().map(|(_, data)| data.len()).unwrap_or_default();
-        progress(format!(
-            "Added payload {payload} ({}, already compressed)",
-            format_build_size(payload_size as u64)
-        ));
         // Every component's payload travels with the setup as well: which of them
         // an install unfolds is decided on the page.
         for item in config["components"]["items"]

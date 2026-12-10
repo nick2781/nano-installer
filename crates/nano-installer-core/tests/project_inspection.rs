@@ -230,3 +230,43 @@ fn a_validation_message_the_page_asks_for_is_reported() -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+/// A payload-less project is accepted when it ships `scripts/install.rhai` or
+/// `scripts/bootstrap.rhai`, and rejected when it ships neither. Also checks
+/// the bundled `examples/updater-bootstrapper` template passes inspection.
+#[test]
+fn inspect_accepts_payloadless_script_bootstrapper_and_rejects_scriptless() -> anyhow::Result<()> {
+    let project = Project::new()?;
+    project.edit_config(|config| {
+        config["resources"]
+            .as_object_mut()
+            .unwrap()
+            .remove("payload_file");
+    })?;
+    assert!(
+        inspect_project(&project.root).is_err(),
+        "a payload-less project with no scripts must be rejected"
+    );
+
+    std::fs::create_dir_all(project.root.join("scripts"))?;
+    std::fs::write(
+        project.root.join("scripts/install.rhai"),
+        "set_progress(100.0);",
+    )?;
+    let summary = inspect_project(&project.root)?;
+    assert_eq!(summary.payload_size, 0);
+    assert!(summary.payload_path.as_os_str().is_empty());
+    assert_eq!(summary.payload_format, PayloadFormat::Zip);
+
+    let example = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../examples/updater-bootstrapper");
+    let example_summary = inspect_project(&example)?;
+    assert_eq!(example_summary.payload_size, 0);
+    assert_eq!(example_summary.ui_renderer, "gpui");
+    assert!(
+        example_summary.warnings.is_empty(),
+        "unexpected warnings in updater-bootstrapper example: {:?}",
+        example_summary.warnings
+    );
+    Ok(())
+}

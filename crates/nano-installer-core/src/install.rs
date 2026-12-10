@@ -203,8 +203,12 @@ pub(super) fn start_install() {
         begin_log(install_log::RunKind::Install, None);
         let bundle = BundleIndex::read(&setup)?.context("installer resource bundle missing")?;
         let config = bundle.read_config()?;
-        let destination =
-            resolve_install_destination(&config, selection.destination.as_deref().map(Path::new))?;
+        let explicit = selection.destination.as_deref().map(Path::new);
+        let destination = if is_standalone_bootstrapper(&bundle, &config) {
+            resolve_install_destination(&config, explicit).unwrap_or_else(|_| std::env::temp_dir())
+        } else {
+            resolve_install_destination(&config, explicit)?
+        };
         install_setup(&setup, &destination, &selection, task)
     });
 }
@@ -478,7 +482,11 @@ fn install_silently(
     let bundle = BundleIndex::read(setup)?.context("installer resource bundle missing")?;
     let config = bundle.read_config()?;
     require_silent_support(&config, "silent_mode_support")?;
-    let destination = resolve_install_destination(&config, directory)?;
+    let destination = if is_standalone_bootstrapper(&bundle, &config) {
+        resolve_install_destination(&config, directory).unwrap_or_else(|_| std::env::temp_dir())
+    } else {
+        resolve_install_destination(&config, directory)?
+    };
     // No window means no checkbox and no field is there to be read, so every
     // shortcut, autostart and value decision falls back to what the project
     // configured.
@@ -488,6 +496,19 @@ fn install_silently(
         ..InstallSelection::default()
     };
     install_setup(setup, &destination, &selection, &Cancellation::default())
+}
+
+fn is_standalone_bootstrapper(bundle: &BundleIndex, config: &Value) -> bool {
+    let payload_absent = config["resources"]["payload_file"]
+        .as_str()
+        .map(str::trim)
+        .is_none_or(str::is_empty);
+    let uninstaller_name = config["output"]["uninstaller_name"]
+        .as_str()
+        .unwrap_or("uninst.exe");
+    payload_absent
+        && bundle.contains(script::INSTALL_SCRIPT)
+        && !bundle.contains(&format!("runtime/{uninstaller_name}"))
 }
 
 /// Runs an uninstall with no window, for a project that declares silent support.
@@ -693,13 +714,27 @@ fn install_setup(
     selection: &InstallSelection,
     task: &Cancellation,
 ) -> Result<()> {
-    validate_destination(destination)?;
     super::report_progress(5, "status.preparing")?;
     let bundle = BundleIndex::read(setup)?.context("installer resource bundle missing")?;
     let config = bundle.read_config()?;
+    let standalone = is_standalone_bootstrapper(&bundle, &config);
+    if !standalone {
+        validate_destination(destination)?;
+    }
     describe_run(&config, destination, "install into");
     install_log::note("info", "preparing the installation");
-    let prep = prepare_install(&bundle, &config, destination)?;
+    let prep = if standalone {
+        InstallPrep {
+            uninstaller_name: String::new(),
+            uninstaller: Vec::new(),
+            root: HKEY_CURRENT_USER,
+            registry_path: String::new(),
+            previous: None,
+            upgrade: true,
+        }
+    } else {
+        prepare_install(&bundle, &config, destination)?
+    };
 
     let stage = StagingDirectory::create()?;
     let extracted = stage.0.join("files");
@@ -718,6 +753,7 @@ fn install_setup(
             selection: selection.clone(),
             stage: stage.0.clone(),
             prep,
+            standalone,
             cancel: task.clone(),
         });
     }
@@ -2659,15 +2695,6 @@ fn uninstall_with_context(
         .parent()
         .context("uninstaller has no parent directory")?;
     validate_destination(destination)?;
-    let manifest_file = destination.join(MANIFEST_NAME);
-    install_log::note("info", "reading the installation's manifest");
-    let manifest: Value =
-        serde_json::from_slice(&fs::read(&manifest_file).with_context(|| {
-            format!("installation manifest missing: {}", manifest_file.display())
-        })?)?;
-    if manifest["version"].as_u64() != Some(1) {
-        bail!("unsupported installation manifest version")
-    }
     let configured_name = uninstaller
         .file_name()
         .and_then(|name| name.to_str())
@@ -2682,16 +2709,33 @@ fn uninstall_with_context(
     {
         bail!("uninstaller name does not match the project")
     }
-    let manifest_root = manifest["registry_root"]
-        .as_str()
-        .context("registry root missing")?;
-    let manifest_path = manifest["registry_path"]
-        .as_str()
-        .context("registry path missing")?;
     let expected = uninstall_registry_key(&config)?;
-    if manifest_root != registry_root_name(expected.root) || manifest_path != expected.path {
-        bail!("installation manifest registry target does not match the project")
-    }
+    let manifest_file = destination.join(MANIFEST_NAME);
+    let manifest: Value = if manifest_file.is_file() {
+        install_log::note("info", "reading the installation's manifest");
+        let parsed: Value = serde_json::from_slice(&fs::read(&manifest_file)?)?;
+        if parsed["version"].as_u64() != Some(1) {
+            bail!("unsupported installation manifest version")
+        }
+        let manifest_root = parsed["registry_root"]
+            .as_str()
+            .context("registry root missing")?;
+        let manifest_path = parsed["registry_path"]
+            .as_str()
+            .context("registry path missing")?;
+        if manifest_root != registry_root_name(expected.root) || manifest_path != expected.path {
+            bail!("installation manifest registry target does not match the project")
+        }
+        parsed
+    } else if bundle.contains(script::UNINSTALL_SCRIPT) {
+        install_log::note(
+            "info",
+            "installation manifest is absent; delegating legacy uninstall to scripts/uninstall.rhai",
+        );
+        Value::Null
+    } else {
+        bail!("installation manifest missing: {}", manifest_file.display());
+    };
     let exe_name = config["install"]["exe_name"]
         .as_str()
         .context("install.exe_name is required")?;
@@ -2835,7 +2879,11 @@ pub(super) fn finish_uninstall(
             status.ok()?;
         }
     }
-    fs::remove_file(destination.join(MANIFEST_NAME))?;
+    match fs::remove_file(destination.join(MANIFEST_NAME)) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error.into()),
+    }
     spawn_cleanup_helper(destination, uninstaller);
     Ok(())
 }

@@ -1,0 +1,7 @@
+{
+  "title": "Updating Application",
+  "status_preparing": "Preparing update...",
+  "phase_ready": "Checking package",
+  "status.preparing": "Preparing update...",
+  "status.install_complete": "Update complete"
+}
