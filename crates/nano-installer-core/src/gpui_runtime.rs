@@ -1756,7 +1756,7 @@ fn locale_display_name(locale: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{detect_image_format, is_install_path_valid};
 
     #[test]
     fn gpui_install_path_validation_and_image_magic_detection() {
