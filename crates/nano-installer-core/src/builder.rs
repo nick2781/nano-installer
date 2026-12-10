@@ -1601,6 +1601,7 @@ pub(crate) fn pack_project(project: &Path, extra: Option<(&str, Vec<u8>)>) -> Re
     )
 }
 
+#[cfg(test)]
 pub(crate) fn pack_project_with_progress(
     project: &Path,
     extras: Vec<(String, Vec<u8>)>,
