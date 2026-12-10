@@ -1,0 +1,7 @@
+{
+  "title": "正在更新应用",
+  "status_preparing": "正在准备更新...",
+  "phase_ready": "检查更新包",
+  "status.preparing": "正在准备更新...",
+  "status.install_complete": "更新完成"
+}

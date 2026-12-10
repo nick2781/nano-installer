@@ -58,6 +58,10 @@ pub(super) struct InstallRequest {
     /// Scratch directory owned by the caller for the duration of the script.
     pub(super) stage: PathBuf,
     pub(super) prep: InstallPrep,
+    /// True for a payload-less standalone bootstrapper/updater with no embedded
+    /// uninstaller; skips destination creation, manifest writing, and uninstall
+    /// registration.
+    pub(super) standalone: bool,
     /// The task this script is part of, so it can be asked to stop.
     pub(super) cancel: install::Cancellation,
 }
@@ -73,32 +77,43 @@ pub(super) fn run_install(request: InstallRequest) -> Result<()> {
         components,
         stage,
         mut prep,
+        standalone,
         cancel,
     } = request;
     let source = read_script(&bundle, INSTALL_SCRIPT)?;
-    let exe_name = config["install"]["exe_name"]
-        .as_str()
-        .context("install.exe_name is required")?
-        .to_string();
-    let context = begin(ScriptEnvironment {
-        setup,
-        config,
-        install_path: destination.clone(),
-        checkboxes: selection.checkboxes().clone(),
-        texts: selection.texts().clone(),
-        choices: selection.choices().clone(),
-        components,
-        shared_state: selection.shared_state(),
-        cli_args: selection.cli_args().to_vec(),
-        keep_data: false,
-        manifest: serde_json::Value::Null,
-        previous: prep.previous.take(),
-        bundle,
-        stage,
-        journal: None,
-        mode: Mode::Install,
-        cancel: cancel.clone(),
-    })?;
+    let exe_name = if standalone {
+        config["install"]["exe_name"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    } else {
+        config["install"]["exe_name"]
+            .as_str()
+            .context("install.exe_name is required")?
+            .to_string()
+    };
+    let context = begin_with_options(
+        ScriptEnvironment {
+            setup,
+            config,
+            install_path: destination.clone(),
+            checkboxes: selection.checkboxes().clone(),
+            texts: selection.texts().clone(),
+            choices: selection.choices().clone(),
+            components,
+            shared_state: selection.shared_state(),
+            cli_args: selection.cli_args().to_vec(),
+            keep_data: false,
+            manifest: serde_json::Value::Null,
+            previous: prep.previous.take(),
+            bundle,
+            stage,
+            journal: None,
+            mode: Mode::Install,
+            cancel: cancel.clone(),
+        },
+        standalone,
+    )?;
 
     if let Err(error) = run(&context, &source) {
         undo(&context);
@@ -113,6 +128,11 @@ pub(super) fn run_install(request: InstallRequest) -> Result<()> {
     if let Err(error) = install::check_cancelled(&cancel) {
         undo(&context);
         return Err(error);
+    }
+    if standalone {
+        publish(crate::report_progress(100, "status.install_complete"));
+        crate::install_log::note("info", "the bootstrapper task is complete");
+        return Ok(());
     }
     publish(crate::report_progress(95, "status.finishing"));
     if let Err(error) = finish_install(&context, &exe_name, &prep) {
@@ -221,6 +241,12 @@ fn publish(result: Result<()>) {
 /// `run_tracked_uninstall` still leaves the machine clean.
 fn fallback_uninstall(context: &ScriptContext) -> Result<()> {
     let manifest = context.manifest().clone();
+    if manifest.is_null() {
+        if !context.keep_data() {
+            install::remove_user_data(context.config())?;
+        }
+        return Ok(());
+    }
     install::remove_recorded_artifacts(&manifest);
     if !context.keep_data() {
         install::remove_user_data(context.config())?;
@@ -236,20 +262,37 @@ pub(crate) enum Mode {
 }
 
 /// Builds the script context, creating the destination for a fresh install.
-fn begin(mut environment: ScriptEnvironment) -> Result<ScriptContext> {
+fn begin(environment: ScriptEnvironment) -> Result<ScriptContext> {
+    begin_with_options(environment, false)
+}
+
+fn begin_with_options(
+    mut environment: ScriptEnvironment,
+    standalone: bool,
+) -> Result<ScriptContext> {
     let destination = environment.install_path.clone();
     let backup_root = environment.stage.join("rollback");
-    let journal = match environment.mode {
-        // An install may have to create the destination, and only a fresh
-        // directory may be removed whole when the script fails.
-        Mode::Install => {
-            install::begin_deployment(&destination, &backup_root, environment.previous.as_ref())?
+    let journal = if standalone {
+        install::RollbackJournal::new(backup_root, None)
+    } else {
+        match environment.mode {
+            // An install may have to create the destination, and only a fresh
+            // directory may be removed whole when the script fails.
+            Mode::Install => install::begin_deployment(
+                &destination,
+                &backup_root,
+                environment.previous.as_ref(),
+            )?,
+            // The destination already exists while uninstalling; its contents are
+            // never restored, because the whole point is to remove them.
+            Mode::Uninstall => install::RollbackJournal::new(backup_root, None),
         }
-        // The destination already exists while uninstalling; its contents are
-        // never restored, because the whole point is to remove them.
-        Mode::Uninstall => install::RollbackJournal::new(backup_root, None),
     };
-    let before = Snapshot::take(&destination);
+    let before = if standalone {
+        Snapshot::default()
+    } else {
+        Snapshot::take(&destination)
+    };
     environment.journal = Some(journal);
     let context = ScriptContext::new(environment);
     context.set_before(before);
@@ -433,6 +476,8 @@ mod tests {
             "../../examples/TapTap/scripts/uninstall.rhai",
             "../../examples/nsis-migration/migrated/scripts/install.rhai",
             "../../examples/nsis-migration/migrated/scripts/uninstall.rhai",
+            "../../examples/updater-bootstrapper/scripts/bootstrap.rhai",
+            "../../examples/updater-bootstrapper/scripts/install.rhai",
         ] {
             let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
             let source = std::fs::read_to_string(&path)
@@ -693,6 +738,7 @@ mod tests {
                     previous,
                     upgrade,
                 },
+                standalone: false,
                 cancel: task,
             })
         }

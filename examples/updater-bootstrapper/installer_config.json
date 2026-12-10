@@ -1,0 +1,46 @@
+{
+  "project": {
+    "name": "Updater Bootstrapper",
+    "version": "1.0.0",
+    "file_version": "1.0.0.0",
+    "publisher": "Example Publisher",
+    "description": "Standalone payload-less updater and bootstrapper built with nano-installer",
+    "comments": "Built without an embedded payload archive"
+  },
+  "output": {
+    "installer_name": "UpdateTool.exe"
+  },
+  "resources": {
+    "layouts_dir": "layouts",
+    "assets_dir": "assets",
+    "locales_dir": "locales"
+  },
+  "localization": {
+    "default_locale": "en-US",
+    "supported_locales": ["en-US", "zh-CN"]
+  },
+  "ui": {
+    "renderer": "gpui",
+    "theme": "dark",
+    "accent": "#009789"
+  },
+  "wizard": {
+    "pages": [
+      {
+        "id": "progress",
+        "role": "progress",
+        "layout": "layouts/progress.json"
+      }
+    ]
+  },
+  "advanced": {
+    "require_admin": false,
+    "dpi_aware": true,
+    "silent_mode_support": true
+  },
+  "updater": {
+    "mutex_name": "Local\\ExampleUpdaterBootstrapper",
+    "require_signature": false,
+    "expected_signer": ""
+  }
+}

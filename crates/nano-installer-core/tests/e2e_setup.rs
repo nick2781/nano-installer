@@ -8998,3 +8998,157 @@ fn install_writes_help_link_autostart_arguments_and_runs_net_verify_primitives()
     fixture.uninstall()?;
     Ok(())
 }
+
+/// Builds and runs the standalone payload-less `updater-bootstrapper` example
+/// end-to-end: confirms no uninstaller is embedded, downloads and verifies a
+/// payload over loopback HTTP, exits with code 0 on valid SHA-256 and exact
+/// code 30 on hash mismatch without writing any manifest or uninstall key.
+#[test]
+fn payloadless_updater_downloads_verifies_and_exits_without_uninstaller_or_registry()
+-> anyhow::Result<()> {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    let Some(fixture) = Fixture::new(PayloadFormat::Zip, true, true) else {
+        skip_missing_stubs()?;
+        return Ok(());
+    };
+    let example_dir =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/updater-bootstrapper");
+    let updater_exe = fixture.case_path("UpdateTool.exe");
+    let mut request = BuildRequest::new(&example_dir);
+    request.stub_directory = Some(fixture.stubs.clone());
+    request.output = Some(updater_exe.clone());
+    let mut events = Vec::new();
+    build_project_with_progress(request, |event| events.push(event.message))?;
+    assert!(
+        events
+            .iter()
+            .any(|msg| msg.contains("skipping uninstaller build")),
+        "expected standalone bootstrapper to skip uninstaller build; events: {events:?}"
+    );
+    let exe_bytes = std::fs::read(&updater_exe)?;
+    assert!(
+        !exe_bytes
+            .windows(b"runtime/uninst.exe".len())
+            .any(|window| window == b"runtime/uninst.exe"),
+        "payload-less standalone updater must not embed an unused uninstaller"
+    );
+
+    let payload_bytes = b"abc";
+    let expected_sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let addr = listener.local_addr()?;
+    let server = std::thread::spawn(move || {
+        for _ in 0..2 {
+            let Ok((mut stream, _)) = listener.accept() else {
+                break;
+            };
+            let mut req = [0u8; 2048];
+            let _ = stream.read(&mut req);
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                payload_bytes.len()
+            );
+            let _ = stream.write_all(response.as_bytes());
+            let _ = stream.write_all(payload_bytes);
+        }
+    });
+
+    let downloaded = fixture.case_path("downloaded.bin");
+    let log_file = fixture.case_path("updater.log");
+    let ok = Command::new(&updater_exe)
+        .args([
+            "--silent",
+            "--url",
+            &format!("http://{addr}/update.bin"),
+            "--sha256",
+            expected_sha256,
+            "--out",
+        ])
+        .arg(&downloaded)
+        .arg("--log")
+        .arg(&log_file)
+        .output()?;
+    anyhow::ensure!(
+        ok.status.success(),
+        "updater failed (code {:?}): {}",
+        ok.status.code(),
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    assert_eq!(std::fs::read(&downloaded)?, payload_bytes);
+    assert!(
+        !fixture.case_path("nano-installer-manifest.json").exists(),
+        "standalone updater should not write an install manifest"
+    );
+
+    let bad_target = fixture.case_path("bad-download.bin");
+    let mismatch = Command::new(&updater_exe)
+        .args([
+            "--silent",
+            "--url",
+            &format!("http://{addr}/update.bin"),
+            "--sha256",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+            "--out",
+        ])
+        .arg(&bad_target)
+        .output()?;
+    let _ = server.join();
+    assert_eq!(mismatch.status.code(), Some(30));
+    assert!(!bad_target.exists(), "hash-mismatched file must be removed");
+    Ok(())
+}
+
+/// A project shipping `scripts/uninstall.rhai` can still uninstall a legacy
+/// directory (such as a prior NSIS installation) when `nano-installer-manifest.json`
+/// is absent.
+#[test]
+fn legacy_uninstaller_script_runs_without_manifest() -> anyhow::Result<()> {
+    let Some(fixture) = Fixture::new(PayloadFormat::Zip, true, true) else {
+        skip_missing_stubs()?;
+        return Ok(());
+    };
+    let scripts_dir = fixture.project.join("scripts");
+    std::fs::create_dir_all(&scripts_dir)?;
+    let marker = fixture.case_path("legacy-uninstalled.txt");
+    let marker_escaped = marker.to_string_lossy().replace('\\', "\\\\");
+    std::fs::write(
+        scripts_dir.join("uninstall.rhai"),
+        format!(
+            r#"
+            let legacy_file = path_join(get_install_path(), "legacy-nsis.dat");
+            if file_exists(legacy_file) {{
+                delete_file(legacy_file);
+            }}
+            write_file("{marker_escaped}", "cleaned");
+            "#
+        ),
+    )?;
+
+    fixture.build()?;
+    fixture.install()?;
+
+    // Simulate a legacy installation without a nano-installer manifest.
+    let manifest_path = fixture.destination.join("nano-installer-manifest.json");
+    if manifest_path.is_file() {
+        std::fs::remove_file(&manifest_path)?;
+    }
+    let legacy_file = fixture.destination.join("legacy-nsis.dat");
+    std::fs::write(&legacy_file, b"legacy")?;
+
+    let status = Command::new(fixture.destination.join("uninst.exe"))
+        .arg("--silent")
+        .output()?;
+    anyhow::ensure!(
+        status.status.success(),
+        "legacy script uninstall failed: {}",
+        String::from_utf8_lossy(&status.stderr)
+    );
+    assert!(
+        !legacy_file.exists(),
+        "uninstall.rhai should remove legacy file"
+    );
+    assert_eq!(std::fs::read_to_string(&marker)?, "cleaned");
+    Ok(())
+}
