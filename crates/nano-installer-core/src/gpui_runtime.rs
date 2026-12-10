@@ -129,15 +129,24 @@ impl WizardView {
             _subscriptions: Vec::new(),
         };
         view.rebuild_inputs(window, cx);
+        crate::trigger_auto_start_if_requested();
         view
     }
 
     fn sync_from_runtime(&mut self, cx: &mut Context<Self>) {
-        let Some((page_index, locale)) =
-            read_runtime(|state| (state.interaction.page_index, state.locale.clone()))
-        else {
+        let Some((page_index, locale, close_requested)) = read_runtime(|state| {
+            (
+                state.interaction.page_index,
+                state.locale.clone(),
+                state.close_requested,
+            )
+        }) else {
             return;
         };
+        if close_requested {
+            cx.quit();
+            return;
+        }
         if (page_index != self.cached_page_index || locale != self.cached_locale)
             && let Ok((idx, loc, spec, strings)) = load_current_page_bundle()
         {

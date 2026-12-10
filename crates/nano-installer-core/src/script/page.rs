@@ -115,6 +115,8 @@ mod tests {
                 texts: HashMap::new(),
                 choices: HashMap::new(),
                 components: Vec::new(),
+                shared_state: std::sync::Arc::new(std::sync::Mutex::new(HashMap::new())),
+                cli_args: Vec::new(),
             },
             from: from.to_string(),
             hook: hook.to_string(),

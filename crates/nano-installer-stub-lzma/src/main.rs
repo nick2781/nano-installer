@@ -2,6 +2,9 @@
 
 fn main() {
     if let Err(error) = run() {
+        if let Some(code) = nano_installer_core::requested_exit_code(&error) {
+            std::process::exit(code);
+        }
         // A windowless run reports to whoever started it. The other cases keep
         // the product-skinned notice, which is a no-op when there is no window.
         if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--extract"))
@@ -39,11 +42,13 @@ fn run() -> anyhow::Result<()> {
     if command == std::ffi::OsStr::new(nano_installer_core::CLEANUP_FLAG) {
         return nano_installer_core::run_uninstaller_runtime();
     }
-    // A windowless run is the runtime's own entry point, which reads the whole
-    // command line itself regardless of where `--silent` appears.
+    // Forward all runtime arguments when running a packaged executable (so
+    // `scripts/bootstrap.rhai` can inspect custom flags such as `/S --mode ...`),
+    // as well as any invocation carrying `--silent`.
     if arguments
         .iter()
         .any(|arg| arg.as_os_str() == std::ffi::OsStr::new(nano_installer_core::SILENT_FLAG))
+        || nano_installer_core::has_embedded_bundle()
     {
         return nano_installer_core::run_installer_runtime();
     }

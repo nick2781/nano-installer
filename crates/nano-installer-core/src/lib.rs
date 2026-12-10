@@ -36,7 +36,7 @@ mod window;
 #[cfg(feature = "builder")]
 pub use builder::{
     BuildEvent, BuildRequest, BuildResult, BuildStage, MsiSummary, PayloadFormat, ProjectSummary,
-    build_project, build_project_with_progress, inspect_project,
+    build_project, build_project_with_progress, inspect_project, parse_config_override,
 };
 #[cfg(feature = "builder")]
 pub use delta::UpdateSummary;
@@ -89,10 +89,40 @@ use windows::Win32::Foundation::{COLORREF, POINT};
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Gdi::{GetDC, GetDeviceCaps, LOGPIXELSX, ReleaseDC};
 use windows::Win32::UI::WindowsAndMessaging::{
-    MB_ICONERROR, MB_OK, MessageBoxW, PostMessageW, SetProcessDPIAware,
+    MB_ICONERROR, MB_OK, MessageBoxW, PostMessageW, SetProcessDPIAware, WM_CLOSE,
 };
 use windows::core::HSTRING;
 
+/// Sentinel error carrying an explicit process exit code requested by a
+/// project script via `exit_with(code)`.
+///
+/// Using an error type rather than calling `std::process::exit` directly keeps
+/// the library safe for in-process tests while letting stub `main()` exit with
+/// the exact status code and without displaying an error dialog.
+#[derive(Debug, Clone, Copy, Eq, PartialEq)]
+pub struct ProcessExit(pub i32);
+
+impl std::fmt::Display for ProcessExit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "process exit requested with code {}", self.0)
+    }
+}
+
+impl std::error::Error for ProcessExit {}
+
+/// Extracts an explicit process exit code requested via `exit_with(code)`.
+pub fn requested_exit_code(error: &anyhow::Error) -> Option<i32> {
+    error.downcast_ref::<ProcessExit>().map(|exit| exit.0)
+}
+
+/// Reports whether the currently running executable carries an embedded
+/// `nano-installer` resource bundle.
+pub fn has_embedded_bundle() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| BundleIndex::read(&exe).ok().flatten())
+        .is_some()
+}
 const BASE_DPI: u32 = 96;
 const DEFAULT_DPI_THRESHOLD: u32 = 144;
 const WM_MOUSELEAVE: u32 = 0x02A3;
@@ -271,6 +301,21 @@ struct RuntimeState {
     window_size: (i32, i32),
     /// Executable an install deployed, launched from the finish page.
     installed_app: Option<PathBuf>,
+    /// Shared cross-hook key/value state populated by `scripts/bootstrap.rhai`.
+    shared_state: std::sync::Arc<Mutex<HashMap<String, String>>>,
+    /// Raw CLI arguments passed to this executable.
+    cli_args: Vec<String>,
+    /// Whether the window should start the install/uninstall worker as soon as
+    /// it opens (`set_run_mode("auto_progress")`).
+    auto_start: bool,
+    /// Launch the deployed executable automatically when the task succeeds.
+    auto_launch_on_finish: bool,
+    /// Close the wizard window automatically when the task succeeds.
+    auto_close_on_finish: bool,
+    /// Set when a worker asks the GPUI window to exit cleanly.
+    close_requested: bool,
+    /// Explicit exit code requested by a worker script during a GUI run.
+    requested_exit: Option<i32>,
     /// What the last frame told a client about the task that is running.
     ///
     /// A page that reports progress reports it over and over, and what a client
@@ -789,16 +834,57 @@ pub fn run_installer_runtime() -> Result<()> {
         return run_uninstaller_runtime();
     }
     let arguments: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    if let Some(position) = arguments
+    let cli_args: Vec<String> = arguments
         .iter()
-        .position(|arg| arg.as_os_str() == std::ffi::OsStr::new(SILENT_FLAG))
+        .map(|arg| arg.to_string_lossy().to_string())
+        .collect();
+    let exe = std::env::current_exe().context("failed to resolve current executable")?;
+    let has_silent_flag = arguments
+        .iter()
+        .any(|arg| arg.as_os_str() == std::ffi::OsStr::new(SILENT_FLAG));
+    if has_silent_flag {
+        mark_silent(true);
+    }
+    let bundle = BundleIndex::read(&exe)?.context("native resource bundle is missing")?;
+    let bootstrap = if bundle.contains(script::bootstrap::BOOTSTRAP_SCRIPT) {
+        let outcome = script::bootstrap::run_bootstrap(&bundle, script::Mode::Install, &cli_args)?;
+        if let Some(code) = outcome.exit_code {
+            return finish_bootstrap_exit(code);
+        }
+        Some(outcome)
+    } else {
+        None
+    };
+    if let Some(outcome) = bootstrap.as_ref()
+        && outcome.run_mode == Some(script::bootstrap::RunMode::Headless)
+    {
+        mark_silent(true);
+        return install::run_headless_install(outcome, cli_args);
+    }
+    if bootstrap
+        .as_ref()
+        .and_then(|outcome| outcome.run_mode)
+        .is_some()
+    {
+        // A bootstrap script that explicitly chose `wizard` or `auto_progress`
+        // overrides a bare `--silent` flag (for instance `--mode update`
+        // converting `/S` / `--silent` into an interactive progress window).
+        mark_silent(false);
+    }
+    if bootstrap
+        .as_ref()
+        .and_then(|outcome| outcome.run_mode)
+        .is_none()
+        && let Some(position) = arguments
+            .iter()
+            .position(|arg| arg.as_os_str() == std::ffi::OsStr::new(SILENT_FLAG))
     {
         mark_silent(true);
         let mut rest = arguments;
         rest.remove(position);
-        return install::run_silent_install(&rest);
+        return install::run_silent_install(&rest, bootstrap.as_ref(), cli_args);
     }
-    run_runtime(RuntimeMode::Installer)
+    run_embedded(bundle, RuntimeMode::Installer, bootstrap, cli_args)
 }
 
 /// The argument that turns the uninstaller into the post-uninstall cleaner.
@@ -815,16 +901,67 @@ pub fn run_uninstaller_runtime() -> Result<()> {
         run_cleanup_helper(&arguments);
         return Ok(());
     }
-    if let Some(position) = arguments
+    let cli_args: Vec<String> = arguments
         .iter()
-        .position(|arg| arg.as_os_str() == std::ffi::OsStr::new(SILENT_FLAG))
+        .map(|arg| arg.to_string_lossy().to_string())
+        .collect();
+    let exe = std::env::current_exe().context("failed to resolve current executable")?;
+    let has_silent_flag = arguments
+        .iter()
+        .any(|arg| arg.as_os_str() == std::ffi::OsStr::new(SILENT_FLAG));
+    if has_silent_flag {
+        mark_silent(true);
+    }
+    let bundle = BundleIndex::read(&exe)?.context("native resource bundle is missing")?;
+    let bootstrap = if bundle.contains(script::bootstrap::BOOTSTRAP_SCRIPT) {
+        let outcome =
+            script::bootstrap::run_bootstrap(&bundle, script::Mode::Uninstall, &cli_args)?;
+        if let Some(code) = outcome.exit_code {
+            return finish_bootstrap_exit(code);
+        }
+        Some(outcome)
+    } else {
+        None
+    };
+    if let Some(outcome) = bootstrap.as_ref()
+        && outcome.run_mode == Some(script::bootstrap::RunMode::Headless)
+    {
+        mark_silent(true);
+        return install::run_headless_uninstall(outcome, cli_args);
+    }
+    if bootstrap
+        .as_ref()
+        .and_then(|outcome| outcome.run_mode)
+        .is_some()
+    {
+        mark_silent(false);
+    }
+    if bootstrap
+        .as_ref()
+        .and_then(|outcome| outcome.run_mode)
+        .is_none()
+        && let Some(position) = arguments
+            .iter()
+            .position(|arg| arg.as_os_str() == std::ffi::OsStr::new(SILENT_FLAG))
     {
         mark_silent(true);
         let mut rest = arguments;
         rest.remove(position);
-        return install::run_silent_uninstall(&rest);
+        return install::run_silent_uninstall(&rest, bootstrap.as_ref(), cli_args);
     }
-    run_runtime(RuntimeMode::Uninstaller)
+    run_embedded(bundle, RuntimeMode::Uninstaller, bootstrap, cli_args)
+}
+
+fn finish_bootstrap_exit(code: i32) -> Result<()> {
+    if install_log::is_open() {
+        install_log::note("info", &format!("bootstrap requested exit code {code}"));
+        let _ = install_log::end(install_log::Outcome::Finished);
+    }
+    if code == 0 {
+        Ok(())
+    } else {
+        Err(ProcessExit(code).into())
+    }
 }
 
 /// Removes what a completed uninstall could not remove about itself.
@@ -924,12 +1061,6 @@ fn wait_until_deletable(path: &Path) {
     }
 }
 
-fn run_runtime(mode: RuntimeMode) -> Result<()> {
-    let exe = std::env::current_exe().context("failed to resolve current executable")?;
-    let bundle = BundleIndex::read(&exe)?.context("native resource bundle is missing")?;
-    run_embedded(bundle, mode)
-}
-
 pub(crate) fn validate_output_filename(value: &str, key: &str) -> Result<()> {
     let path = Path::new(value);
     let mut components = path.components();
@@ -942,7 +1073,12 @@ pub(crate) fn validate_output_filename(value: &str, key: &str) -> Result<()> {
     Ok(())
 }
 
-fn run_embedded(bundle: BundleIndex, mode: RuntimeMode) -> Result<()> {
+fn run_embedded(
+    bundle: BundleIndex,
+    mode: RuntimeMode,
+    bootstrap: Option<script::bootstrap::BootstrapOutcome>,
+    cli_args: Vec<String>,
+) -> Result<()> {
     // Only the configuration, layout, asset, and locale entries are read; the
     // payload stays on disk and is streamed when the install action runs.
     let files = bundle.read_ui_files()?;
@@ -954,14 +1090,56 @@ fn run_embedded(bundle: BundleIndex, mode: RuntimeMode) -> Result<()> {
         .transpose()?
         .and_then(|source| String::from_utf8(source).ok());
     let (dpi_settings, dpi) = configure_dpi(&files)?;
-    let locale = initial_locale(&files)?;
-    let interaction = initial_interaction(&files, mode)?;
+    let mut locale = initial_locale(&files)?;
+    let mut interaction = initial_interaction(&files, mode)?;
     let config: serde_json::Value = serde_json::from_slice(
         files
             .get("installer_config.json")
             .context("installer_config.json missing from native bundle")?,
     )?;
-    let first_layout = runtime_layout_path_at(&config, mode, 0)?;
+    let mut auto_start = false;
+    let mut auto_launch_on_finish = false;
+    let mut auto_close_on_finish = false;
+    let shared_state = std::sync::Arc::new(Mutex::new(
+        bootstrap
+            .as_ref()
+            .map(|outcome| outcome.shared_state.clone())
+            .unwrap_or_default(),
+    ));
+    if let Some(outcome) = bootstrap {
+        if let Some(requested_locale) = outcome.locale
+            && std::env::var("NANO_INSTALLER_TEST_LOCALE")
+                .map(|value| value.is_empty())
+                .unwrap_or(true)
+        {
+            locale = requested_locale;
+        }
+        if let Some(dir) = outcome.install_dir {
+            interaction
+                .text_input_values
+                .insert("editDir".to_string(), dir.to_string_lossy().to_string());
+        }
+        auto_launch_on_finish = outcome.auto_launch_on_finish;
+        auto_close_on_finish = outcome.auto_close_on_finish;
+        if outcome.run_mode == Some(script::bootstrap::RunMode::AutoProgress) {
+            auto_start = true;
+            if let Some(progress_index) = runtime_page_index_for_role(&config, mode, "progress") {
+                interaction.page_index = progress_index;
+            }
+        }
+        if let Some(page_name) = outcome.initial_page {
+            let pages = match mode {
+                RuntimeMode::Installer => config["wizard"]["pages"].as_array(),
+                RuntimeMode::Uninstaller => config["wizard"]["uninstall_pages"].as_array(),
+            };
+            if let Some(pages) = pages
+                && let Some(index) = page_index_of_id(pages, &page_name)
+            {
+                interaction.page_index = index;
+            }
+        }
+    }
+    let first_layout = runtime_layout_path_at(&config, mode, interaction.page_index)?;
     #[cfg(feature = "gpui-ui")]
     if ui_schema::should_use_gpui_renderer(&config, first_layout) {
         let settings = ui_schema::UiSettings::from_config(&config)?;
@@ -991,10 +1169,18 @@ fn run_embedded(bundle: BundleIndex, mode: RuntimeMode) -> Result<()> {
             window: 0,
             window_size: (width as i32, height as i32),
             installed_app: None,
+            shared_state,
+            cli_args,
+            auto_start,
+            auto_launch_on_finish,
+            auto_close_on_finish,
+            close_requested: false,
+            requested_exit: None,
             announced_live: None,
         }))
         .map_err(|_| anyhow::anyhow!("native UI was already initialized"))?;
-        return gpui_runtime::run_gpui_window(settings, width, height);
+        gpui_runtime::run_gpui_window(settings, width, height)?;
+        return check_requested_exit();
     }
     let _ = first_layout;
     // The machine is asked once here, and again whenever it says the setting
@@ -1022,10 +1208,80 @@ fn run_embedded(bundle: BundleIndex, mode: RuntimeMode) -> Result<()> {
         window: 0,
         window_size: (0, 0),
         installed_app: None,
+        shared_state,
+        cli_args,
+        auto_start,
+        auto_launch_on_finish,
+        auto_close_on_finish,
+        close_requested: false,
+        requested_exit: None,
         announced_live,
     }))
     .map_err(|_| anyhow::anyhow!("native UI was already initialized"))?;
-    run_window(width, height)
+    run_window(width, height)?;
+    check_requested_exit()
+}
+
+fn check_requested_exit() -> Result<()> {
+    let code = UI
+        .get()
+        .and_then(|runtime| runtime.lock().ok())
+        .and_then(|state| state.requested_exit);
+    match code {
+        Some(code) if code != 0 => Err(ProcessExit(code).into()),
+        _ => Ok(()),
+    }
+}
+
+pub(crate) fn record_requested_exit_code(code: i32) {
+    if let Some(runtime) = UI.get()
+        && let Ok(mut state) = runtime.lock()
+    {
+        state.requested_exit = Some(code);
+    }
+}
+
+/// Consumes the `auto_start` flag once the interactive window is ready and
+/// starts the appropriate worker immediately.
+pub(crate) fn trigger_auto_start_if_requested() {
+    let mode = UI
+        .get()
+        .and_then(|runtime| runtime.lock().ok())
+        .and_then(|mut state| {
+            if state.auto_start {
+                state.auto_start = false;
+                Some(state.mode)
+            } else {
+                None
+            }
+        });
+    match mode {
+        Some(RuntimeMode::Installer) => install::start_install(),
+        Some(RuntimeMode::Uninstaller) => install::start_uninstall(),
+        None => {}
+    }
+}
+
+/// Asks whichever window hosts the wizard (GPUI or Win32) to close cleanly.
+pub(crate) fn request_close_window() {
+    let window = UI
+        .get()
+        .and_then(|runtime| runtime.lock().ok())
+        .map(|mut state| {
+            state.close_requested = true;
+            state.window
+        })
+        .unwrap_or(0);
+    if window != 0 {
+        unsafe {
+            let _ = PostMessageW(
+                Some(HWND(window as *mut _)),
+                WM_CLOSE,
+                windows::Win32::Foundation::WPARAM(0),
+                windows::Win32::Foundation::LPARAM(0),
+            );
+        }
+    }
 }
 
 fn initial_locale(files: &HashMap<String, Vec<u8>>) -> Result<String> {
@@ -1385,6 +1641,8 @@ fn page_hook_request(
             checkboxes: state.interaction.checkbox_states.clone(),
             texts: state.interaction.text_input_values.clone(),
             choices: state.interaction.choices.clone(),
+            shared_state: state.shared_state.clone(),
+            cli_args: state.cli_args.clone(),
         },
         from: page_id(&pages, from).to_string(),
         hook,

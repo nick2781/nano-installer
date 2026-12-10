@@ -119,6 +119,7 @@ pub(crate) fn run_window(client_width: i32, client_height: i32) -> Result<()> {
         }
         let _ = ShowWindow(window, SW_SHOW);
         let _ = UpdateWindow(window);
+        crate::trigger_auto_start_if_requested();
         if let Some((dpi, suggestion)) = test_dpi_change() {
             // Both axes carry the same factor, which is what Windows reports
             // for every display it drives.

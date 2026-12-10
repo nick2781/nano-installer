@@ -39,6 +39,17 @@ pub struct BuildRequest {
     /// -- signing is what that command is for -- so the image it carries is the
     /// one a machine will install.
     pub msi: Option<PathBuf>,
+    /// Dotted `key.path=value` overrides applied to `installer_config.json` in
+    /// memory before validation, PE resource injection, and bundling.
+    pub config_overrides: Vec<(String, String)>,
+    /// Optional path where the finalized self-contained uninstaller is also
+    /// written as a standalone file (for signature verification or reuse across
+    /// batch channel builds).
+    pub export_uninstaller: Option<PathBuf>,
+    /// Optional path to a prebuilt (typically already signed) self-contained
+    /// uninstaller to embed via `NVPATCH1` instead of rebuilding and re-signing
+    /// `uninst.exe` on every channel build.
+    pub reuse_uninstaller: Option<PathBuf>,
 }
 
 impl BuildRequest {
@@ -49,8 +60,90 @@ impl BuildRequest {
             stub_directory: None,
             delta_from: None,
             msi: None,
+            config_overrides: Vec::new(),
+            export_uninstaller: None,
+            reuse_uninstaller: None,
         }
     }
+}
+
+/// Parses one `--set key.path=value` CLI argument into `(path, raw_value)`.
+pub fn parse_config_override(raw: &str) -> Result<(String, String)> {
+    let Some((path, value)) = raw.split_once('=') else {
+        bail!("--set expects `key.path=value`, got `{raw}`");
+    };
+    let path = path.trim();
+    if path.is_empty() || path.split('.').any(|segment| segment.trim().is_empty()) {
+        bail!("--set path must be a non-empty dotted key path, got `{raw}`");
+    }
+    Ok((path.to_string(), value.to_string()))
+}
+
+/// Applies dotted `key.path=value` overrides to an in-memory project config.
+///
+/// Existing scalar types (`bool`, `number`, `string`) are preserved so version
+/// numbers like `2026.9` or channel IDs stay strings when the existing field is
+/// a string, while `json:<literal>` lets callers supply explicit typed JSON
+/// values for newly introduced keys.
+pub(crate) fn apply_config_overrides(
+    config: &mut serde_json::Value,
+    overrides: &[(String, String)],
+) -> Result<()> {
+    for (path, raw_value) in overrides {
+        let segments: Vec<&str> = path.split('.').map(str::trim).collect();
+        if segments.is_empty() || segments.iter().any(|segment| segment.is_empty()) {
+            bail!("invalid config override path: `{path}`");
+        }
+        let mut cursor = config
+            .as_object_mut()
+            .context("installer_config.json root must be a JSON object")?;
+        for segment in &segments[..segments.len() - 1] {
+            let entry = cursor
+                .entry((*segment).to_string())
+                .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+            if !entry.is_object() {
+                bail!(
+                    "cannot override `{path}`: intermediate key `{segment}` is not a JSON object"
+                );
+            }
+            cursor = entry
+                .as_object_mut()
+                .expect("intermediate entry checked to be an object");
+        }
+        let leaf = segments[segments.len() - 1];
+        let parsed = if let Some(json_literal) = raw_value.strip_prefix("json:") {
+            serde_json::from_str::<serde_json::Value>(json_literal)
+                .with_context(|| format!("invalid JSON value for override `{path}`"))?
+        } else {
+            match cursor.get(leaf) {
+                Some(serde_json::Value::Bool(_)) => {
+                    match raw_value.trim().to_ascii_lowercase().as_str() {
+                        "true" => serde_json::Value::Bool(true),
+                        "false" => serde_json::Value::Bool(false),
+                        _ => bail!(
+                            "override `{path}` expects a boolean (`true` or `false`), got `{raw_value}`"
+                        ),
+                    }
+                }
+                Some(serde_json::Value::Number(_)) => {
+                    if let Ok(int) = raw_value.trim().parse::<i64>() {
+                        serde_json::Value::Number(int.into())
+                    } else if let Ok(uint) = raw_value.trim().parse::<u64>() {
+                        serde_json::Value::Number(uint.into())
+                    } else if let Ok(float) = raw_value.trim().parse::<f64>()
+                        && let Some(number) = serde_json::Number::from_f64(float)
+                    {
+                        serde_json::Value::Number(number)
+                    } else {
+                        bail!("override `{path}` expects a number, got `{raw_value}`");
+                    }
+                }
+                _ => serde_json::Value::String(raw_value.clone()),
+            }
+        };
+        cursor.insert(leaf.to_string(), parsed);
+    }
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -158,8 +251,15 @@ pub struct MsiSummary {
 pub fn inspect_project(project: impl AsRef<Path>) -> Result<ProjectSummary> {
     let project = project.as_ref();
     let config = read_project_config(project)?;
-    config::audit(&config)?;
-    let output_path = default_output_for_project(project, &config)?;
+    inspect_project_with_config(project, &config)
+}
+
+fn inspect_project_with_config(
+    project: &Path,
+    config: &serde_json::Value,
+) -> Result<ProjectSummary> {
+    config::audit(config)?;
+    let output_path = default_output_for_project(project, config)?;
     let payload_path = project.join(
         config["resources"]["payload_file"]
             .as_str()
@@ -225,14 +325,14 @@ pub fn inspect_project(project: impl AsRef<Path>) -> Result<ProjectSummary> {
         .as_str()
         .unwrap_or("uninst.exe")
         .to_string();
-    let uninstaller_icon = uninstaller_icon_path(project, &config);
+    let uninstaller_icon = uninstaller_icon_path(project, config);
     let default_install_path = config["install"]["default_path"]
         .as_str()
         .map(str::to_string);
-    validate_project_paths(project, &config, installer_icon.as_deref())?;
-    let manifest = manifest::ManifestSettings::from_config(&config);
-    let ui_settings = crate::ui_schema::UiSettings::from_config(&config)?;
-    let (layout_format, has_json_layout) = detect_project_layout_format(&config);
+    validate_project_paths(project, config, installer_icon.as_deref())?;
+    let manifest = manifest::ManifestSettings::from_config(config);
+    let ui_settings = crate::ui_schema::UiSettings::from_config(config)?;
+    let (layout_format, has_json_layout) = detect_project_layout_format(config);
     let ui_renderer = match ui_settings.renderer {
         crate::ui_schema::UiRenderer::Gpui => "gpui",
         crate::ui_schema::UiRenderer::Win32 => "win32",
@@ -252,8 +352,8 @@ pub fn inspect_project(project: impl AsRef<Path>) -> Result<ProjectSummary> {
     }
     .to_string();
     let ui_accent = ui_settings.accent.map(|rgb| format!("#{rgb:06X}"));
-    let mut warnings = asset_scale_warnings(project, &config)?;
-    warnings.extend(locale_scale_warnings(project, &config)?);
+    let mut warnings = asset_scale_warnings(project, config)?;
+    warnings.extend(locale_scale_warnings(project, config)?);
     warnings.sort();
     warnings.dedup();
     Ok(ProjectSummary {
@@ -351,7 +451,9 @@ pub fn build_project_with_progress(
         message: "Validating project".to_string(),
     });
     let project = request.project_dir;
-    let mut summary = inspect_project(&project)?;
+    let mut config = read_project_config(&project)?;
+    apply_config_overrides(&mut config, &request.config_overrides)?;
+    let mut summary = inspect_project_with_config(&project, &config)?;
     if let Some(output) = request.output {
         summary.output_path = output;
     }
@@ -375,7 +477,6 @@ pub fn build_project_with_progress(
         stage: BuildStage::Validating,
         message: format!("Output: {}", summary.output_path.display()),
     });
-    let config = read_project_config(&project)?;
     let output = &summary.output_path;
     // An update package carries only what changed since the release it is built
     // from, so the archive the setup embeds is one this build writes rather than
@@ -478,13 +579,46 @@ pub fn build_project_with_progress(
     // Build the uninstaller from the same runtime stub as the installer so
     // immutable PE sections (.text/.rdata/.data) match byte-for-byte and can
     // be deduplicated as a compact NVPATCH1 self-patch inside Setup.exe.
-    let uninstaller =
+    // Callers performing batch channel builds can reuse an already signed
+    // uninstaller via `--reuse-uninstaller` to avoid re-signing on every build.
+    let uninstaller = if let Some(reused_path) = request.reuse_uninstaller.as_deref() {
+        let bytes = load_reused_uninstaller(reused_path)?;
+        progress(BuildEvent {
+            stage: BuildStage::Packing,
+            message: format!(
+                "Reusing prebuilt uninstaller: {} ({})",
+                reused_path.display(),
+                format_build_size(bytes.len() as u64)
+            ),
+        });
+        bytes
+    } else {
         build_uninstaller_executable(&project, &config, &stub, uninstaller_name, |message| {
             progress(BuildEvent {
                 stage: BuildStage::Packing,
                 message,
             });
+        })?
+    };
+    if let Some(export_path) = request.export_uninstaller.as_deref() {
+        if let Some(parent) = export_path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+        {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(export_path, &uninstaller).with_context(|| {
+            format!("failed to export uninstaller to {}", export_path.display())
         })?;
+        progress(BuildEvent {
+            stage: BuildStage::Packing,
+            message: format!(
+                "Exported standalone uninstaller to {} ({})",
+                export_path.display(),
+                format_build_size(uninstaller.len() as u64)
+            ),
+        });
+    }
     if let Some(parent) = output.parent() {
         std::fs::create_dir_all(parent)?;
     }
@@ -563,8 +697,9 @@ pub fn build_project_with_progress(
     if let Some(plan) = update_plan {
         extras.push((delta::UPDATE_PLAN.to_string(), plan));
     }
-    let bundle = match pack_project_with_progress(
+    let bundle = match pack_project_with_config(
         &project,
+        &config,
         extras,
         update_archive.as_deref(),
         true,
@@ -790,10 +925,17 @@ fn build_uninstaller_executable(
         crate::bundle::RUNTIME_MODE_ENTRY.to_string(),
         crate::bundle::RUNTIME_MODE_UNINSTALL.to_vec(),
     )];
-    let bundle =
-        pack_project_with_progress(project, mode_marker, None, false, contents, |message| {
+    let bundle = pack_project_with_config(
+        project,
+        config,
+        mode_marker,
+        None,
+        false,
+        contents,
+        |message| {
             progress(format!("Uninstaller bundle: {message}"));
-        })?;
+        },
+    )?;
     let temporary = TemporaryExecutable::copy_from(stub)?;
     if let Some(icon_path) = uninstaller_icon_path(project, config) {
         progress(format!(
@@ -904,6 +1046,35 @@ pub(crate) fn read_project_config(project: &Path) -> Result<serde_json::Value> {
         .with_context(|| format!("invalid project config: {}", path.display()))
 }
 
+fn load_reused_uninstaller(path: &Path) -> Result<Vec<u8>> {
+    if !path.is_file() {
+        bail!("reused uninstaller does not exist: {}", path.display());
+    }
+    let bytes = std::fs::read(path)
+        .with_context(|| format!("failed to read reused uninstaller: {}", path.display()))?;
+    if !bytes.starts_with(b"MZ") {
+        bail!(
+            "reused uninstaller is not a Windows PE executable: {}",
+            path.display()
+        );
+    }
+    let index = crate::BundleIndex::read(path)?.with_context(|| {
+        format!(
+            "reused uninstaller has no embedded bundle: {}",
+            path.display()
+        )
+    })?;
+    let mode = index.read_file(crate::bundle::RUNTIME_MODE_ENTRY).ok();
+    if mode.as_deref() != Some(crate::bundle::RUNTIME_MODE_UNINSTALL) {
+        bail!(
+            "reused uninstaller is not marked as an uninstaller runtime ({}): {}",
+            crate::bundle::RUNTIME_MODE_ENTRY,
+            path.display()
+        );
+    }
+    Ok(bytes)
+}
+
 pub(crate) fn installer_version_info(
     config: &serde_json::Value,
     output: &Path,
@@ -926,11 +1097,18 @@ pub(crate) fn installer_version_info(
         .as_str()
         .unwrap_or(&product_name)
         .to_string();
-    let original_filename = output
-        .file_name()
-        .and_then(|name| name.to_str())
-        .context("setup output filename must be valid Unicode")?
-        .to_string();
+    let original_filename = project["original_filename"]
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| {
+            output
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("Setup.exe")
+                .to_string()
+        });
     let file_description = project["description"]
         .as_str()
         .map(str::to_string)
@@ -945,6 +1123,7 @@ pub(crate) fn installer_version_info(
         file_version,
         company_name: project["publisher"].as_str().map(str::to_string),
         copyright: project["copyright"].as_str().map(str::to_string),
+        comments: project["comments"].as_str().map(str::to_string),
         internal_name,
         original_filename,
         language_id: version::language_id(locale),
@@ -975,6 +1154,7 @@ pub(crate) fn uninstaller_version_info(
         file_version: file_version.to_string(),
         company_name: project["publisher"].as_str().map(str::to_string),
         copyright: project["copyright"].as_str().map(str::to_string),
+        comments: None,
         internal_name: format!("{internal_name}Uninstaller"),
         original_filename: output_name.to_string(),
         language_id: version::language_id(locale),
@@ -1427,24 +1607,40 @@ pub(crate) fn pack_project_with_progress(
     payload_override: Option<&Path>,
     include_payload: bool,
     contents: BundleContents,
+    progress: impl FnMut(String),
+) -> Result<Vec<u8>> {
+    let config = read_project_config(project)?;
+    pack_project_with_config(
+        project,
+        &config,
+        extras,
+        payload_override,
+        include_payload,
+        contents,
+        progress,
+    )
+}
+
+pub(crate) fn pack_project_with_config(
+    project: &Path,
+    config: &serde_json::Value,
+    extras: Vec<(String, Vec<u8>)>,
+    payload_override: Option<&Path>,
+    include_payload: bool,
+    contents: BundleContents,
     mut progress: impl FnMut(String),
 ) -> Result<Vec<u8>> {
     let mut files = Vec::new();
-    let config_path = project.join("installer_config.json");
-    let config_data = std::fs::read(&config_path)
-        .with_context(|| format!("missing project file: {}", config_path.display()))?;
-    let config: serde_json::Value = serde_json::from_slice(without_byte_order_mark(&config_data))?;
+    let config_data = serde_json::to_vec_pretty(config)
+        .context("failed to serialize installer_config.json for bundle")?;
     // The build injects these into the executables as PE resources, so the copy in
     // the bundle is weight no runtime ever opens.
-    let injected = injected_icon_names(&config);
+    let injected = injected_icon_names(config);
     progress(format!(
         "Adding installer_config.json ({})",
         format_build_size(config_data.len() as u64)
     ));
-    files.push((
-        "installer_config.json".to_string(),
-        without_byte_order_mark(&config_data).to_vec(),
-    ));
+    files.push(("installer_config.json".to_string(), config_data));
 
     for (key, default) in [
         ("layouts_dir", "layouts"),

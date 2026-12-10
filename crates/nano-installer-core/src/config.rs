@@ -20,6 +20,8 @@ const SECTIONS: &[(&str, &[&str])] = &[
             "description",
             "publisher",
             "copyright",
+            "comments",
+            "original_filename",
             "output_name",
         ],
     ),

@@ -5,7 +5,9 @@ use anyhow::{Context, Result, bail};
 use std::path::{Path, PathBuf};
 use windows::core::{Interface, PCWSTR, PWSTR};
 
-use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HANDLE};
+use windows::Win32::Foundation::{
+    CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GetLastError, HANDLE,
+};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
     CoTaskMemFree, CoUninitialize, IPersistFile,
@@ -14,7 +16,9 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
-use windows::Win32::System::Threading::{OpenProcess, PROCESS_TERMINATE, TerminateProcess};
+use windows::Win32::System::Threading::{
+    CreateMutexW, OpenProcess, PROCESS_TERMINATE, TerminateProcess,
+};
 use windows::Win32::UI::Shell::{
     FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, SHCNE_ASSOCCHANGED, SHCNF_IDLIST,
     SHChangeNotify, ShellLink,
@@ -234,6 +238,53 @@ pub(super) fn is_user_data_path(path: &Path) -> bool {
 pub(super) fn notify_shell() {
     unsafe {
         SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+    }
+}
+
+/// Process-lifetime mutex handles acquired via [`try_acquire_mutex`].
+///
+/// Storing the raw handle addresses keeps every acquired named mutex owned by
+/// this process until exit so concurrent launches see `ERROR_ALREADY_EXISTS`.
+static HELD_MUTEXES: std::sync::Mutex<Vec<usize>> = std::sync::Mutex::new(Vec::new());
+
+/// Attempts to acquire a named Windows mutex for the lifetime of this process.
+///
+/// Returns `Ok(true)` when this process created and now owns the mutex, or
+/// `Ok(false)` when another process (or an earlier call in this process)
+/// already holds a mutex with the same `name`.
+pub(crate) fn try_acquire_mutex(name: &str) -> Result<bool> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        bail!("mutex name must not be empty");
+    }
+    let name_wide = wide(trimmed);
+    // SAFETY: `name_wide` is NUL-terminated UTF-16; passing `None` uses the
+    // default security descriptor.
+    let handle = unsafe { CreateMutexW(None, false, PCWSTR(name_wide.as_ptr())) }
+        .with_context(|| format!("failed to create named mutex `{trimmed}`"))?;
+    let last_error = unsafe { GetLastError() };
+    if last_error == ERROR_ALREADY_EXISTS {
+        unsafe {
+            let _ = CloseHandle(handle);
+        }
+        return Ok(false);
+    }
+    let mut held = HELD_MUTEXES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    held.push(handle.0 as usize);
+    Ok(true)
+}
+
+#[cfg(test)]
+pub(crate) fn release_held_mutexes() {
+    let mut held = HELD_MUTEXES
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    for raw in held.drain(..) {
+        unsafe {
+            let _ = CloseHandle(HANDLE(raw as *mut core::ffi::c_void));
+        }
     }
 }
 

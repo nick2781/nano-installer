@@ -71,12 +71,23 @@ fn log() -> MutexGuard<'static, Option<RunLog>> {
         .unwrap_or_else(|error| error.into_inner())
 }
 
+/// Whether a run log file is already open for this process.
+pub(crate) fn is_open() -> bool {
+    log().is_some()
+}
+
 /// Opens the log this run writes to and returns where it is.
 ///
 /// `at` is the file a `--log` flag named, or `None` for the temporary directory
 /// the run falls back to. A run that never called this writes nothing, which is
 /// what every in-process caller that is not an installation does.
 pub(crate) fn begin(kind: RunKind, at: Option<PathBuf>) -> Result<PathBuf> {
+    begin_with_mode(kind, at, false)
+}
+
+/// Opens the run log either by replacing any previous file (`append == false`)
+/// or by appending a new session block to an existing log (`append == true`).
+pub(crate) fn begin_with_mode(kind: RunKind, at: Option<PathBuf>, append: bool) -> Result<PathBuf> {
     let path = match at {
         Some(path) => path,
         None => default_path(kind),
@@ -88,13 +99,27 @@ pub(crate) fn begin(kind: RunKind, at: Option<PathBuf>) -> Result<PathBuf> {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to prepare {}", parent.display()))?;
     }
-    let mut file = OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
+    let existing_len = if append {
+        fs::metadata(&path).map(|meta| meta.len()).unwrap_or(0)
+    } else {
+        0
+    };
+    let mut options = OpenOptions::new();
+    options.create(true);
+    if append {
+        options.append(true);
+    } else {
+        options.write(true).truncate(true);
+    }
+    let mut file = options
         .open(&path)
         .with_context(|| format!("failed to open {}", path.display()))?;
-    let header = vec![
+    let mut header = Vec::new();
+    if append && existing_len > 0 {
+        header.push(String::new());
+        header.push("----------------------------------------".to_string());
+    }
+    header.extend([
         "nano-installer setup log".to_string(),
         format!("run: {}", kind.word()),
         format!("image: {}", image().display()),
@@ -104,13 +129,11 @@ pub(crate) fn begin(kind: RunKind, at: Option<PathBuf>) -> Result<PathBuf> {
         format!("locale: {}", user_locale()),
         format!("started: {}", now_stamp()),
         String::new(),
-    ];
+    ]);
     let mut written = 0;
     for line in header {
         written += write_line(&mut file, &line)?;
     }
-    // A run replaces the log of an earlier run of the same name rather than
-    // failing on it: the file is the record of what happened this time.
     *log() = Some(RunLog {
         path: path.clone(),
         file,
@@ -320,7 +343,7 @@ fn machine() -> String {
 
 /// The language of the user who started the run, which is what the product's
 /// own localization is chosen against when the machine offers several.
-fn user_locale() -> String {
+pub(crate) fn user_locale() -> String {
     use windows::Win32::Globalization::GetUserDefaultLocaleName;
     let mut buffer = [0u16; 85];
     let length = unsafe { GetUserDefaultLocaleName(&mut buffer) };
@@ -423,6 +446,25 @@ mod tests {
 
         // A run reports its own failure once: a second call has nothing to add.
         assert!(end(Outcome::Failed(&anyhow::anyhow!("again"))).is_none());
+        *log() = None;
+        Ok(())
+    }
+
+    #[test]
+    fn append_mode_preserves_previous_run_lines() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let path = temp.path().join("install.log");
+        begin_with_mode(RunKind::Install, Some(path.clone()), true)?;
+        note("info", "first session");
+        end(Outcome::Finished);
+
+        begin_with_mode(RunKind::Install, Some(path.clone()), true)?;
+        note("info", "second session");
+        end(Outcome::Finished);
+
+        let contents = std::fs::read_to_string(&path)?;
+        assert!(contents.contains("first session"), "{contents}");
+        assert!(contents.contains("second session"), "{contents}");
         *log() = None;
         Ok(())
     }

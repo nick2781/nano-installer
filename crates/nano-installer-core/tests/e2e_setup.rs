@@ -8658,3 +8658,213 @@ fn client_size(window: HWND) -> (i32, i32) {
     unsafe { GetClientRect(window, &mut rect) }.expect("the window has a client area");
     (rect.right - rect.left, rect.bottom - rect.top)
 }
+
+#[test]
+fn build_overrides_export_and_reuse_uninstaller_end_to_end() -> anyhow::Result<()> {
+    let Some(fixture) = Fixture::new(PayloadFormat::Zip, true, true) else {
+        skip_missing_stubs()?;
+        return Ok(());
+    };
+    let scripts_dir = fixture.project.join("scripts");
+    std::fs::create_dir_all(&scripts_dir)?;
+    std::fs::write(
+        scripts_dir.join("install.rhai"),
+        r#"
+            extract_payload();
+            copy_uninstaller();
+            let channel = get_config_value("tap.channel");
+            write_file(path_join(get_install_path(), "channel.conf"), channel);
+        "#,
+    )?;
+
+    let exported_uninst = fixture.case_path("exported-uninst.exe");
+    let mut first = BuildRequest::new(&fixture.project);
+    first.stub_directory = Some(fixture.stubs.clone());
+    first.output = Some(fixture.case_path("Setup-default.exe"));
+    first.config_overrides = vec![
+        ("project.comments".to_string(), "ch:default".to_string()),
+        ("tap.channel".to_string(), "default".to_string()),
+    ];
+    first.export_uninstaller = Some(exported_uninst.clone());
+    build_project(first)?;
+    anyhow::ensure!(exported_uninst.is_file(), "exported uninstaller is missing");
+    let exported_bytes = std::fs::read(&exported_uninst)?;
+
+    // Configure a failing `finalize.uninstaller` to prove `--reuse-uninstaller`
+    // bypasses rebuilding/re-finalizing `uninst.exe` on subsequent channel builds.
+    fixture.edit_config(|config| {
+        config["finalize"] = serde_json::json!({
+            "uninstaller": "exit /b 99"
+        });
+    })?;
+    let second_setup = fixture.case_path("Setup-sem.exe");
+    let mut second = BuildRequest::new(&fixture.project);
+    second.stub_directory = Some(fixture.stubs.clone());
+    second.output = Some(second_setup.clone());
+    second.config_overrides = vec![
+        ("project.comments".to_string(), "ch:sem-151502".to_string()),
+        ("tap.channel".to_string(), "sem-151502".to_string()),
+    ];
+    second.reuse_uninstaller = Some(exported_uninst.clone());
+    build_project(second)?;
+
+    let install_dir = fixture.case_path("installed-sem");
+    let output = Command::new(&second_setup)
+        .arg("--silent")
+        .arg("--dir")
+        .arg(&install_dir)
+        .output()?;
+    anyhow::ensure!(
+        output.status.success(),
+        "second channel setup failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        std::fs::read_to_string(install_dir.join("channel.conf"))?,
+        "sem-151502"
+    );
+    let deployed_uninst = std::fs::read(install_dir.join("uninst.exe"))?;
+    assert_eq!(
+        deployed_uninst, exported_bytes,
+        "deployed uninstaller must match reused uninstaller byte-for-byte"
+    );
+
+    // Clean up uninstall registry entry via silent uninstall.
+    let uninstall_out = Command::new(install_dir.join("uninst.exe"))
+        .arg("--silent")
+        .output()?;
+    anyhow::ensure!(
+        uninstall_out.status.success(),
+        "silent uninstall failed: {}",
+        String::from_utf8_lossy(&uninstall_out.stderr)
+    );
+    Ok(())
+}
+
+#[test]
+fn bootstrap_script_drives_custom_cli_exit_codes_headless_mode_and_append_log() -> anyhow::Result<()>
+{
+    let Some(fixture) = Fixture::new(PayloadFormat::Zip, true, true) else {
+        skip_missing_stubs()?;
+        return Ok(());
+    };
+    let scripts_dir = fixture.project.join("scripts");
+    std::fs::create_dir_all(&scripts_dir)?;
+    std::fs::write(
+        scripts_dir.join("bootstrap.rhai"),
+        r#"
+            if get_mode() == "uninstall" {
+                return;
+            }
+            let args = get_cli_args();
+            let silent = false;
+            let mode = "";
+            let target = "";
+            let log_path = "";
+            let i = 0;
+            while i < args.len() {
+                if args[i] == "/S" {
+                    silent = true;
+                } else if args[i] == "--mode" && i + 1 < args.len() {
+                    mode = args[i + 1];
+                    i += 1;
+                } else if args[i] == "--target" && i + 1 < args.len() {
+                    target = args[i + 1];
+                    i += 1;
+                } else if args[i] == "--log-path" && i + 1 < args.len() {
+                    log_path = args[i + 1];
+                    i += 1;
+                } else {
+                    exit_with(10);
+                }
+                i += 1;
+            }
+            if log_path != "" {
+                set_log_file(log_path);
+            }
+            if !silent || (mode != "install" && mode != "fail-precheck") {
+                log_error("invalid mode combination");
+                exit_with(10);
+            }
+            if target != "" {
+                set_install_dir(target);
+            }
+            set_state("cli_mode", mode);
+            set_state("channel", get_config_value("tap.channel"));
+            log_info("bootstrap accepted mode=" + mode);
+            set_run_mode("headless");
+        "#,
+    )?;
+    std::fs::write(
+        scripts_dir.join("install.rhai"),
+        r#"
+            if get_state("cli_mode") == "fail-precheck" {
+                log_error("simulated precheck failure");
+                exit_with(20);
+            }
+            extract_payload();
+            copy_uninstaller();
+            write_file(path_join(get_install_path(), "channel.conf"), get_state("channel"));
+        "#,
+    )?;
+
+    let setup_path = fixture.case_path("Setup-bootstrap.exe");
+    let mut request = BuildRequest::new(&fixture.project);
+    request.stub_directory = Some(fixture.stubs.clone());
+    request.output = Some(setup_path.clone());
+    request.config_overrides = vec![("tap.channel".to_string(), "sem-e2e".to_string())];
+    build_project(request)?;
+
+    let log_file = fixture.case_path("logs").join("install.log");
+    let install_dir = fixture.case_path("headless-install");
+
+    // 1. Invalid CLI flag exits immediately with exact exit code 10.
+    let invalid = Command::new(&setup_path).arg("--unknown-flag").output()?;
+    assert_eq!(invalid.status.code(), Some(10));
+
+    // 2. Simulated precheck failure inside install.rhai exits with exact code 20
+    // and leaves no installed executable behind.
+    let precheck_fail = Command::new(&setup_path)
+        .args(["/S", "--mode", "fail-precheck", "--target"])
+        .arg(&install_dir)
+        .arg("--log-path")
+        .arg(&log_file)
+        .output()?;
+    assert_eq!(precheck_fail.status.code(), Some(20));
+    assert!(!install_dir.join("E2eProbe.exe").exists());
+
+    // 3. Valid headless install succeeds (exit 0), writes channel.conf from
+    // shared bootstrap state, and appends to the same log file.
+    let ok = Command::new(&setup_path)
+        .args(["/S", "--mode", "install", "--target"])
+        .arg(&install_dir)
+        .arg("--log-path")
+        .arg(&log_file)
+        .output()?;
+    anyhow::ensure!(
+        ok.status.success(),
+        "bootstrap headless install failed (code {:?}): {}",
+        ok.status.code(),
+        String::from_utf8_lossy(&ok.stderr)
+    );
+    assert_eq!(
+        std::fs::read_to_string(install_dir.join("channel.conf"))?,
+        "sem-e2e"
+    );
+    let log_text = std::fs::read_to_string(&log_file)?;
+    assert!(
+        log_text.contains("bootstrap accepted mode=fail-precheck"),
+        "append log lost earlier session:\n{log_text}"
+    );
+    assert!(
+        log_text.contains("bootstrap accepted mode=install"),
+        "append log missing second session:\n{log_text}"
+    );
+
+    // Clean up registry via silent uninstall.
+    let uninst = Command::new(install_dir.join("uninst.exe"))
+        .arg("--silent")
+        .output()?;
+    anyhow::ensure!(uninst.status.success());
+    Ok(())
+}

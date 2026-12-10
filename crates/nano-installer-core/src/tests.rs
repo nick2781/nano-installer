@@ -6895,3 +6895,46 @@ fn a_scrollbar_takes_the_colours_the_scheme_keeps_for_it() -> anyhow::Result<()>
     );
     Ok(())
 }
+
+#[test]
+fn config_overrides_preserve_existing_scalar_types_and_create_custom_sections() -> anyhow::Result<()>
+{
+    let mut config = serde_json::json!({
+        "project": {
+            "name": "TapTap",
+            "version": "1.0.0"
+        },
+        "install": {
+            "require_admin": true,
+            "required_space_mb": 500
+        }
+    });
+    let overrides = vec![
+        crate::parse_config_override("project.version=2026.9")?,
+        crate::parse_config_override("project.comments=ch:sem-151502")?,
+        crate::parse_config_override("install.require_admin=false")?,
+        crate::parse_config_override("install.required_space_mb=750")?,
+        crate::parse_config_override("tap.channel=sem-151502")?,
+        crate::parse_config_override("tap.ver_code=2026092202")?,
+        crate::parse_config_override("tap.flags.canary=json:true")?,
+    ];
+    crate::builder::apply_config_overrides(&mut config, &overrides)?;
+
+    assert_eq!(config["project"]["version"], serde_json::json!("2026.9"));
+    assert_eq!(
+        config["project"]["comments"],
+        serde_json::json!("ch:sem-151502")
+    );
+    assert_eq!(config["install"]["require_admin"], serde_json::json!(false));
+    assert_eq!(
+        config["install"]["required_space_mb"],
+        serde_json::json!(750)
+    );
+    assert_eq!(config["tap"]["channel"], serde_json::json!("sem-151502"));
+    assert_eq!(config["tap"]["ver_code"], serde_json::json!("2026092202"));
+    assert_eq!(config["tap"]["flags"]["canary"], serde_json::json!(true));
+
+    assert!(crate::parse_config_override("missing_equals").is_err());
+    assert!(crate::parse_config_override("project..version=1").is_err());
+    Ok(())
+}

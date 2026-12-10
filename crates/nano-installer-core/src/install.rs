@@ -33,6 +33,10 @@ pub(super) struct InstallSelection {
     /// What each choice control held, under the id of the control that owns the
     /// choice: a select's own id, or the group a radio button belongs to.
     choices: std::collections::HashMap<String, String>,
+    /// Shared cross-hook key/value state populated by `bootstrap.rhai`.
+    shared_state: Arc<Mutex<std::collections::HashMap<String, String>>>,
+    /// Raw CLI arguments passed to the executable.
+    cli_args: Vec<String>,
 }
 
 impl InstallSelection {
@@ -49,6 +53,16 @@ impl InstallSelection {
     /// What the page's choice controls held when the user started the task.
     pub(super) fn choices(&self) -> &std::collections::HashMap<String, String> {
         &self.choices
+    }
+
+    /// Shared key/value state carried from `bootstrap.rhai`.
+    pub(super) fn shared_state(&self) -> Arc<Mutex<std::collections::HashMap<String, String>>> {
+        self.shared_state.clone()
+    }
+
+    /// Raw CLI arguments passed to the executable.
+    pub(super) fn cli_args(&self) -> &[String] {
+        &self.cli_args
     }
 
     /// A selection carrying the values a page handed over, for a caller that
@@ -172,6 +186,8 @@ pub(super) fn start_install() {
                 checkboxes: state.interaction.checkbox_states.clone(),
                 texts: state.interaction.text_input_values.clone(),
                 choices: state.interaction.choices.clone(),
+                shared_state: state.shared_state.clone(),
+                cli_args: state.cli_args.clone(),
             })
         });
     let Some(selection) = selection else {
@@ -338,6 +354,9 @@ fn parse_silent_arguments(arguments: &[std::ffi::OsString]) -> Result<SilentOpti
 /// create the file carries on without it: the wizard keeps its own tail of the
 /// run in memory, and a windowless run reports through its exit code.
 fn begin_log(kind: install_log::RunKind, at: Option<PathBuf>) {
+    if at.is_none() && install_log::is_open() {
+        return;
+    }
     if let Err(error) = install_log::begin(kind, at) {
         eprintln!("cannot write the log of this run: {error:#}");
     }
@@ -347,6 +366,18 @@ fn begin_log(kind: install_log::RunKind, at: Option<PathBuf>) {
 /// it: nothing on success, and on failure the error followed by the file that
 /// holds the whole run.
 fn finish_run(result: Result<()>) -> Result<()> {
+    if let Err(error) = &result
+        && let Some(code) = crate::requested_exit_code(error)
+    {
+        install_log::note("info", &format!("script requested exit code {code}"));
+        let outcome = if code == 0 {
+            install_log::Outcome::Finished
+        } else {
+            install_log::Outcome::Failed(error)
+        };
+        let _ = install_log::end(outcome);
+        return result;
+    }
     let outcome = match result.as_ref() {
         Ok(()) => install_log::Outcome::Finished,
         Err(error) => install_log::Outcome::Failed(error),
@@ -395,24 +426,66 @@ fn require_silent_support(config: &Value, key: &str) -> Result<()> {
 /// anything is written: whether the project agreed to a windowless run, and
 /// where it wants to be installed. The read is the bundle index alone, a footer
 /// and a small table; the payload stays on disk and is streamed later.
-pub(super) fn run_silent_install(arguments: &[std::ffi::OsString]) -> Result<()> {
+pub(super) fn run_silent_install(
+    arguments: &[std::ffi::OsString],
+    bootstrap: Option<&crate::script::bootstrap::BootstrapOutcome>,
+    cli_args: Vec<String>,
+) -> Result<()> {
     let mut options = parse_silent_arguments(arguments)?;
+    if options.directory.is_none()
+        && let Some(dir) = bootstrap.and_then(|outcome| outcome.install_dir.clone())
+    {
+        options.directory = Some(dir);
+    }
     let setup = std::env::current_exe()?;
     // The log opens before the image is read, so a run that is refused for what
     // the image says still leaves a record of why.
     begin_log(install_log::RunKind::Install, options.log.take());
-    finish_run(install_silently(&setup, &options))
+    let shared_state = bootstrap
+        .map(|outcome| outcome.shared_state.clone())
+        .unwrap_or_default();
+    finish_run(install_silently(
+        &setup,
+        options.directory.as_deref(),
+        shared_state,
+        cli_args,
+    ))
 }
 
-fn install_silently(setup: &Path, options: &SilentOptions) -> Result<()> {
+/// Runs a headless install triggered by `scripts/bootstrap.rhai`
+/// (`set_run_mode("headless")`), without re-parsing `--silent`-only CLI flags.
+pub(super) fn run_headless_install(
+    bootstrap: &crate::script::bootstrap::BootstrapOutcome,
+    cli_args: Vec<String>,
+) -> Result<()> {
+    let setup = std::env::current_exe()?;
+    begin_log(install_log::RunKind::Install, None);
+    finish_run(install_silently(
+        &setup,
+        bootstrap.install_dir.as_deref(),
+        bootstrap.shared_state.clone(),
+        cli_args,
+    ))
+}
+
+fn install_silently(
+    setup: &Path,
+    directory: Option<&Path>,
+    shared_state: std::collections::HashMap<String, String>,
+    cli_args: Vec<String>,
+) -> Result<()> {
     let bundle = BundleIndex::read(setup)?.context("installer resource bundle missing")?;
     let config = bundle.read_config()?;
     require_silent_support(&config, "silent_mode_support")?;
-    let destination = resolve_install_destination(&config, options.directory.as_deref())?;
+    let destination = resolve_install_destination(&config, directory)?;
     // No window means no checkbox and no field is there to be read, so every
     // shortcut, autostart and value decision falls back to what the project
     // configured.
-    let selection = InstallSelection::default();
+    let selection = InstallSelection {
+        shared_state: Arc::new(Mutex::new(shared_state)),
+        cli_args,
+        ..InstallSelection::default()
+    };
     install_setup(setup, &destination, &selection, &Cancellation::default())
 }
 
@@ -420,7 +493,11 @@ fn install_silently(setup: &Path, options: &SilentOptions) -> Result<()> {
 ///
 /// User data is kept: a silent run has no keep-data checkbox to clear, and the
 /// runtime never destroys data the user did not ask to remove.
-pub(super) fn run_silent_uninstall(arguments: &[std::ffi::OsString]) -> Result<()> {
+pub(super) fn run_silent_uninstall(
+    arguments: &[std::ffi::OsString],
+    bootstrap: Option<&crate::script::bootstrap::BootstrapOutcome>,
+    cli_args: Vec<String>,
+) -> Result<()> {
     let options = parse_silent_arguments(arguments)?;
     ensure!(
         options.directory.is_none(),
@@ -428,24 +505,51 @@ pub(super) fn run_silent_uninstall(arguments: &[std::ffi::OsString]) -> Result<(
     );
     let uninstaller = std::env::current_exe()?;
     begin_log(install_log::RunKind::Uninstall, options.log);
-    finish_run(uninstall_removals(&uninstaller))
+    let shared_state = bootstrap
+        .map(|outcome| outcome.shared_state.clone())
+        .unwrap_or_default();
+    finish_run(uninstall_removals(&uninstaller, shared_state, cli_args))
 }
 
-fn uninstall_removals(uninstaller: &Path) -> Result<()> {
+/// Runs a headless uninstall triggered by `scripts/bootstrap.rhai`.
+pub(super) fn run_headless_uninstall(
+    bootstrap: &crate::script::bootstrap::BootstrapOutcome,
+    cli_args: Vec<String>,
+) -> Result<()> {
+    let uninstaller = std::env::current_exe()?;
+    begin_log(install_log::RunKind::Uninstall, None);
+    finish_run(uninstall_removals(
+        &uninstaller,
+        bootstrap.shared_state.clone(),
+        cli_args,
+    ))
+}
+
+fn uninstall_removals(
+    uninstaller: &Path,
+    shared_state: std::collections::HashMap<String, String>,
+    cli_args: Vec<String>,
+) -> Result<()> {
     let bundle = BundleIndex::read(uninstaller)?.context("uninstaller bundle missing")?;
     let config = bundle.read_config()?;
     require_silent_support(&config, "uninstall_mode_support")?;
-    uninstall(uninstaller, true, &Cancellation::default())
+    uninstall_with_context(
+        uninstaller,
+        true,
+        &Cancellation::default(),
+        Arc::new(Mutex::new(shared_state)),
+        cli_args,
+    )
 }
 
 pub(super) fn start_uninstall() {
     // Data is preserved unless the user explicitly clears the keep-data box;
     // an uninstall page without that checkbox therefore never destroys data.
-    let keep_data = UI
+    let (keep_data, shared_state, cli_args) = UI
         .get()
         .and_then(|runtime| runtime.lock().ok())
-        .and_then(|state| {
-            matches!(state.mode, RuntimeMode::Uninstaller)
+        .map(|state| {
+            let keep = matches!(state.mode, RuntimeMode::Uninstaller)
                 .then(|| {
                     state
                         .interaction
@@ -454,12 +558,20 @@ pub(super) fn start_uninstall() {
                         .copied()
                 })
                 .flatten()
+                .unwrap_or(true);
+            (keep, state.shared_state.clone(), state.cli_args.clone())
         })
-        .unwrap_or(true);
+        .unwrap_or_else(|| {
+            (
+                true,
+                Arc::new(Mutex::new(std::collections::HashMap::new())),
+                Vec::new(),
+            )
+        });
     run_worker(move |task| {
         let uninstaller = std::env::current_exe()?;
         begin_log(install_log::RunKind::Uninstall, None);
-        uninstall(&uninstaller, keep_data, task)
+        uninstall_with_context(&uninstaller, keep_data, task, shared_state, cli_args)
     });
 }
 
@@ -506,13 +618,36 @@ fn run_worker(work: impl FnOnce(&Cancellation) -> Result<()> + Send + 'static) {
             (Err(error), false) => install_log::end(install_log::Outcome::Failed(error)),
         };
         match &result {
-            // The completion page reports the outcome and owns the next action.
-            Ok(()) => match completion {
-                Some(index) => {
-                    let _ = super::show_page(index);
+            // The completion page reports the outcome and owns the next action,
+            // unless `bootstrap.rhai` requested automatic launch/close on finish.
+            Ok(()) => {
+                let (auto_launch, auto_close) = UI
+                    .get()
+                    .and_then(|runtime| runtime.lock().ok())
+                    .map(|state| (state.auto_launch_on_finish, state.auto_close_on_finish))
+                    .unwrap_or((false, false));
+                if auto_launch {
+                    let _ = crate::window::launch_installed_app();
                 }
-                None => show_result(Ok(()), None),
-            },
+                if auto_close {
+                    crate::request_close_window();
+                } else {
+                    match completion {
+                        Some(index) => {
+                            let _ = super::show_page(index);
+                        }
+                        None => show_result(Ok(()), None),
+                    }
+                }
+            }
+            // Explicit exit_with(code) from a task script closes the window and
+            // returns that exact process exit code.
+            Err(error) if crate::requested_exit_code(error).is_some() => {
+                if let Some(code) = crate::requested_exit_code(error) {
+                    crate::record_requested_exit_code(code);
+                }
+                crate::request_close_window();
+            }
             // Stopping is the user's own doing, so the wizard returns to the
             // page the task was started from instead of reporting a failure.
             Err(_) if stopped => {
@@ -2418,7 +2553,13 @@ fn write_uninstall_registration(
     result
 }
 
-fn uninstall(uninstaller: &Path, keep_data: bool, task: &Cancellation) -> Result<()> {
+fn uninstall_with_context(
+    uninstaller: &Path,
+    keep_data: bool,
+    task: &Cancellation,
+    shared_state: Arc<Mutex<std::collections::HashMap<String, String>>>,
+    cli_args: Vec<String>,
+) -> Result<()> {
     let destination = uninstaller
         .parent()
         .context("uninstaller has no parent directory")?;
@@ -2477,6 +2618,8 @@ fn uninstall(uninstaller: &Path, keep_data: bool, task: &Cancellation) -> Result
             root: expected.root,
             registry_path: expected.path.clone(),
             cancel: task.clone(),
+            shared_state,
+            cli_args,
         });
     }
     if config["install"]["kill_process_on_uninstall"].as_bool() == Some(true)
