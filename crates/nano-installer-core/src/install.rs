@@ -5,16 +5,17 @@ use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND};
+use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, ERROR_PATH_NOT_FOUND};
 use windows::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_READ, KEY_SET_VALUE,
-    KEY_WOW64_32KEY, KEY_WOW64_64KEY, KEY_WRITE, REG_CREATE_KEY_DISPOSITION, REG_CREATED_NEW_KEY,
-    REG_DWORD, REG_EXPAND_SZ, REG_OPTION_NON_VOLATILE, REG_QWORD, REG_SAM_FLAGS, REG_SZ,
-    REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW, RegDeleteKeyW, RegDeleteTreeW, RegDeleteValueW,
-    RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
+    HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_ENUMERATE_SUB_KEYS,
+    KEY_QUERY_VALUE, KEY_READ, KEY_SET_VALUE, KEY_WOW64_32KEY, KEY_WOW64_64KEY, KEY_WRITE,
+    REG_CREATE_KEY_DISPOSITION, REG_CREATED_NEW_KEY, REG_DWORD, REG_EXPAND_SZ,
+    REG_OPTION_NON_VOLATILE, REG_QWORD, REG_SAM_FLAGS, REG_SZ, REG_VALUE_TYPE, RegCloseKey,
+    RegCreateKeyExW, RegDeleteKeyW, RegDeleteTreeW, RegDeleteValueW, RegEnumKeyExW, RegOpenKeyExW,
+    RegQueryValueExW, RegSetValueExW,
 };
-use windows::core::PCWSTR;
+use windows::core::{PCWSTR, PWSTR};
 
 use super::delta::UpdatePlan;
 use super::{BundleIndex, RuntimeMode, UI, dependency, install_log, script, shell};
@@ -1492,6 +1493,8 @@ fn read_chunk(reader: &mut impl io::Read, buffer: &mut [u8]) -> io::Result<usize
 struct InstallArtifacts {
     /// The installed application executable the artifacts point at.
     target: PathBuf,
+    /// Optional command-line arguments appended to the autostart Run value.
+    autostart_arguments: Option<String>,
     shortcuts: Vec<ShortcutPlan>,
     /// Directories this run created for shortcuts. Only removed while empty, so
     /// a shared Start Menu folder that holds other products survives.
@@ -1535,11 +1538,20 @@ impl InstallArtifacts {
     ) -> Result<Self> {
         let project_name = config["project"]["name"].as_str().unwrap_or("Application");
         let target = destination.join(exe_name);
+        let autostart_arguments = config["autostart"]["arguments"]
+            .as_str()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(str::to_string);
         let mut artifacts = Self {
             target: target.clone(),
+            autostart_arguments,
             ..Self::default()
         };
         let shortcuts = &config["shortcuts"];
+        let all_users = shortcuts["scope"]
+            .as_str()
+            .is_some_and(|scope| scope.eq_ignore_ascii_case("all_users"));
         if shortcuts["desktop_shortcut"].as_bool() == Some(true)
             && selection.checked(
                 "chkShotcut",
@@ -1547,7 +1559,7 @@ impl InstallArtifacts {
             )
         {
             artifacts.shortcuts.push(ShortcutPlan::new(
-                shell::desktop_directory()?.join(format!("{project_name}.lnk")),
+                shell::desktop_directory_for(all_users)?.join(format!("{project_name}.lnk")),
                 target.clone(),
                 destination.to_path_buf(),
             ));
@@ -1556,7 +1568,7 @@ impl InstallArtifacts {
             let folder = shortcuts["start_menu_folder"]
                 .as_str()
                 .unwrap_or(project_name);
-            let programs = shell::programs_directory()?.join(folder);
+            let programs = shell::programs_directory_for(all_users)?.join(folder);
             artifacts.shortcut_dirs.push(programs.clone());
             artifacts.shortcuts.push(ShortcutPlan::new(
                 programs.join(format!("{project_name}.lnk")),
@@ -1647,11 +1659,15 @@ impl InstallArtifacts {
                     )?;
                 }
                 AutostartAction::Write => {
+                    let command = match self.autostart_arguments.as_deref() {
+                        Some(arguments) => format!("\"{}\" {arguments}", self.target.display()),
+                        None => format!("\"{}\"", self.target.display()),
+                    };
                     write_registry_string(
                         change.entry.root,
                         &change.entry.path,
                         &change.entry.value_name,
-                        &format!("\"{}\"", self.target.display()),
+                        &command,
                     )?;
                 }
             }
@@ -2187,36 +2203,100 @@ impl RegistryKey {
         Ok(())
     }
 
+    /// Lists the direct subkey names under this key; returns empty when the key
+    /// does not exist.
+    pub(super) fn enum_subkeys(&self) -> Result<Vec<String>> {
+        let Some(key) = self.open(KEY_ENUMERATE_SUB_KEYS)? else {
+            return Ok(Vec::new());
+        };
+        let mut names = Vec::new();
+        let mut index = 0u32;
+        let mut buffer = vec![0u16; 260];
+        loop {
+            let mut len = buffer.len() as u32;
+            let status = unsafe {
+                RegEnumKeyExW(
+                    key,
+                    index,
+                    Some(PWSTR(buffer.as_mut_ptr())),
+                    &mut len,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            };
+            if status == ERROR_NO_MORE_ITEMS {
+                break;
+            }
+            if status.is_err() {
+                unsafe {
+                    let _ = RegCloseKey(key);
+                }
+                status.ok()?;
+            }
+            names.push(String::from_utf16_lossy(&buffer[..len as usize]));
+            index += 1;
+        }
+        unsafe {
+            let _ = RegCloseKey(key);
+        }
+        Ok(names)
+    }
+
     /// Deletes the key and everything below it; a key that is not there is not an
     /// error.
     ///
     /// The view belongs to a handle rather than to a call, so the tree comes down
     /// through a handle on the branch above it, opened in this key's view. A key
-    /// with no branch above it is refused: `HKCU\Software` and its like belong to
-    /// Windows and to every product on the machine.
+    /// with no branch above it is refused under `HKCU`/`HKLM`: `HKCU\Software`
+    /// and its like belong to Windows and to every product on the machine.
+    /// Single-segment keys under `HKCR` (such as custom URL schemes like
+    /// `HKCR\myapp`) are permitted.
     pub(super) fn delete_key(&self) -> Result<()> {
-        let (parent, name) = self.path.rsplit_once('\\').with_context(|| {
-            format!(
-                "refusing to delete {} itself: name a subkey below it",
-                self.path
-            )
-        })?;
-        let parent = Self {
-            root: self.root,
-            path: parent.to_string(),
-            view: self.view,
-        };
-        let Some(key) = parent.open(KEY_READ | KEY_WRITE)? else {
+        if let Some((parent, name)) = self.path.rsplit_once('\\') {
+            let parent = Self {
+                root: self.root,
+                path: parent.to_string(),
+                view: self.view,
+            };
+            let Some(key) = parent.open(KEY_READ | KEY_WRITE)? else {
+                return Ok(());
+            };
+            let status = unsafe { RegDeleteTreeW(key, PCWSTR(wide(name).as_ptr())) };
+            unsafe {
+                let _ = RegCloseKey(key);
+            }
+            if status != ERROR_FILE_NOT_FOUND && status != ERROR_PATH_NOT_FOUND {
+                status.ok()?;
+            }
             return Ok(());
-        };
-        let status = unsafe { RegDeleteTreeW(key, PCWSTR(wide(name).as_ptr())) };
-        unsafe {
-            let _ = RegCloseKey(key);
         }
-        if status != ERROR_FILE_NOT_FOUND && status != ERROR_PATH_NOT_FOUND {
-            status.ok()?;
+        if self.root == HKEY_CLASSES_ROOT && !self.path.is_empty() {
+            let mut root_handle = Default::default();
+            let opened = unsafe {
+                RegOpenKeyExW(
+                    self.root,
+                    PCWSTR::null(),
+                    Some(0),
+                    KEY_READ | KEY_WRITE | self.view.flags(),
+                    &mut root_handle,
+                )
+            };
+            opened.ok()?;
+            let status = unsafe { RegDeleteTreeW(root_handle, PCWSTR(wide(&self.path).as_ptr())) };
+            unsafe {
+                let _ = RegCloseKey(root_handle);
+            }
+            if status != ERROR_FILE_NOT_FOUND && status != ERROR_PATH_NOT_FOUND {
+                status.ok()?;
+            }
+            return Ok(());
         }
-        Ok(())
+        bail!(
+            "refusing to delete {} itself: name a subkey below it",
+            self.path
+        )
     }
 }
 
@@ -2303,11 +2383,16 @@ pub(super) fn parse_registry_key(raw: &str) -> Result<RegistryKey> {
     let (root, view) = match hive.as_str() {
         "HKCU" | "HKEY_CURRENT_USER" => (HKEY_CURRENT_USER, RegistryView::Native),
         "HKLM" | "HKEY_LOCAL_MACHINE" => (HKEY_LOCAL_MACHINE, RegistryView::Native),
+        "HKCR" | "HKEY_CLASSES_ROOT" => (HKEY_CLASSES_ROOT, RegistryView::Native),
         "HKCU32" | "HKEY_CURRENT_USER32" => (HKEY_CURRENT_USER, RegistryView::Wow6432),
         "HKLM32" | "HKEY_LOCAL_MACHINE32" => (HKEY_LOCAL_MACHINE, RegistryView::Wow6432),
+        "HKCR32" | "HKEY_CLASSES_ROOT32" => (HKEY_CLASSES_ROOT, RegistryView::Wow6432),
         "HKCU64" | "HKEY_CURRENT_USER64" => (HKEY_CURRENT_USER, RegistryView::Wow64),
         "HKLM64" | "HKEY_LOCAL_MACHINE64" => (HKEY_LOCAL_MACHINE, RegistryView::Wow64),
-        _ => bail!("registry key must start with HKCU or HKLM, optionally with a 32 or 64 suffix"),
+        "HKCR64" | "HKEY_CLASSES_ROOT64" => (HKEY_CLASSES_ROOT, RegistryView::Wow64),
+        _ => bail!(
+            "registry key must start with HKCU, HKLM, or HKCR, optionally with a 32 or 64 suffix"
+        ),
     };
     let path = parts.collect::<Vec<_>>().join("\\");
     if path.is_empty() || path.contains("..") {
@@ -2323,6 +2408,9 @@ pub(super) fn parse_registry_key(raw: &str) -> Result<RegistryKey> {
 /// subkey alone, so a view here would be recorded and then forgotten.
 pub(super) fn registry_path(raw: &str) -> Result<(HKEY, String)> {
     let key = parse_registry_key(raw)?;
+    if key.root == HKEY_CLASSES_ROOT {
+        bail!("{raw} uses HKCR, which is not supported for uninstall or autostart keys");
+    }
     if !key.view.is_native() {
         bail!(
             "{raw} names a registry view, which only a project script's own key and a dependency's detection rule can use"
@@ -2449,7 +2537,7 @@ fn write_uninstall_registration(
     // the two flags are what keep it from offering actions this installer does
     // not have: there is no separate repair or modify step, and a button that
     // leads nowhere is worse than no button.
-    let fields = [
+    let mut fields = vec![
         (
             "DisplayName",
             UninstallField::Text(
@@ -2506,6 +2594,13 @@ fn write_uninstall_registration(
         ("NoModify", UninstallField::Dword(1)),
         ("NoRepair", UninstallField::Dword(1)),
     ];
+    if let Some(help_link) = config["registry"]["help_link"]
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        fields.push(("HelpLink", UninstallField::Text(help_link.to_string())));
+    }
     let result = fields
         .into_iter()
         .try_for_each(|(name, field)| -> Result<()> {
@@ -3750,5 +3845,31 @@ mod tests {
                 "the error should name the switch to set"
             );
         }
+    }
+
+    #[test]
+    fn registry_hkcr_parses_while_registry_path_rejects_it() -> Result<()> {
+        let parsed = parse_registry_key(r"HKCR\nano-test-proto\shell\open\command")?;
+        assert_eq!(parsed.root, HKEY_CLASSES_ROOT);
+        assert_eq!(parsed.path, r"nano-test-proto\shell\open\command");
+        assert!(registry_path(r"HKCR\nano-test-proto").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn registry_enum_subkeys_lists_created_children() -> Result<()> {
+        let root_path = format!(r"Software\nano-installer-test-enum-{}", std::process::id());
+        let parent = RegistryKey::new(HKEY_CURRENT_USER, &root_path);
+        let child_a = RegistryKey::new(HKEY_CURRENT_USER, format!(r"{root_path}\alpha"));
+        let child_b = RegistryKey::new(HKEY_CURRENT_USER, format!(r"{root_path}\beta"));
+        child_a.write_string("v", "1")?;
+        child_b.write_string("v", "2")?;
+
+        let mut names = parent.enum_subkeys()?;
+        names.sort();
+        let _ = parent.delete_key();
+
+        assert_eq!(names, vec!["alpha".to_string(), "beta".to_string()]);
+        Ok(())
     }
 }

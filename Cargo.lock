@@ -4008,6 +4008,7 @@ version = "2026.10.10"
 dependencies = [
  "anyhow",
  "gpui-kit",
+ "regex",
  "rhai",
  "roxmltree",
  "serde",

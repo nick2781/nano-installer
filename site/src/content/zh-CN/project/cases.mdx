@@ -433,3 +433,10 @@ Rust doc comment，再退回用例名。
 | `config_overrides_preserve_existing_scalar_types_and_create_custom_sections` | `--set key.path=value` 覆写会保留原有标量类型（确保版本号保持字符串），支持 `json:` 显式类型字面量，自动创建嵌套自定义配置节，并拒绝非法路径。 |
 | `build_overrides_export_and_reuse_uninstaller_end_to_end` | 端到端验证 `--set` 覆写、`--export-uninstaller` 与 `--reuse-uninstaller`：复用已构建卸载器时跳过重复打包与 `finalize.uninstaller`，同时部署字节完全一致的卸载器与覆写后的渠道配置。 |
 | `bootstrap_script_drives_custom_cli_exit_codes_headless_mode_and_append_log` | 端到端验证 `scripts/bootstrap.rhai` 与 `scripts/install.rhai` 组合处理自定义命令行参数、返回精确退出码（`10`、`20`、`0`）、通过共享状态驱动无头安装并向同一日志文件追加多次会话记录。 |
+| `hashes_files_with_md5_and_sha256` | 验证 `hash_file` 基于 Windows 原生加密提供程序计算标准 MD5 与 SHA-256 摘要，并拒绝不支持的算法名称。 |
+| `http_get_fetches_headers_body_and_non_2xx_status` | 验证 `http_get` 能透传自定义请求头、返回 200 响应的状态码、`Content-Type` 与正文，并在遇到 404 等非 2xx 响应时正常返回状态而非报错中止。 |
+| `verify_signature_rejects_unsigned_file` | 验证 `verify_authenticode_signature` 对未签名文件无论是否指定签名主体均返回 `false`。 |
+| `registry_hkcr_parses_while_registry_path_rejects_it` | 验证 `parse_registry_key` 允许脚本访问 `HKCR`（如自定义 URL 协议注册），同时 `registry_path` 仍拒绝将卸载项或自启动项写入 `HKCR`。 |
+| `registry_enum_subkeys_lists_created_children` | 验证 `RegistryKey::enum_subkeys` 通过 `RegEnumKeyExW` 枚举注册表键下的直接子键列表。 |
+| `script_primitives_regex_ini_url_uuid_and_file_lock` | 单元测试验证 `read_ini`（兼容 UTF-8 与 UTF-16LE BOM）、`is_file_locked`、`regex_captures`、RFC 3986 `url_encode` 与 RFC 4122 UUID v4 生成。 |
+| `install_writes_help_link_autostart_arguments_and_runs_net_verify_primitives` | 端到端验证 `registry.help_link`、`autostart.arguments`，以及脚本层的 `http_get`、`hash_file`、`verify_signature`、`regex_captures`、`read_ini`、`generate_uuid`、`url_encode`、`get_os_version`、`get_screen_resolution` 与 `get_known_folder`。 |

@@ -46,7 +46,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
             "detect_running_process",
         ],
     ),
-    ("registry", &["uninstall_key"]),
+    ("registry", &["uninstall_key", "help_link"]),
     (
         "shortcuts",
         &[
@@ -54,11 +54,18 @@ const SECTIONS: &[(&str, &[&str])] = &[
             "desktop_default",
             "start_menu",
             "start_menu_folder",
+            "scope",
         ],
     ),
     (
         "autostart",
-        &["enabled", "default", "registry_key", "registry_value_name"],
+        &[
+            "enabled",
+            "default",
+            "registry_key",
+            "registry_value_name",
+            "arguments",
+        ],
     ),
     (
         "resources",
@@ -153,10 +160,6 @@ const INACTIVE_KEYS: &[(&str, &str)] = &[
     (
         "registry.install_path_key",
         "the install path is not written into a registry value",
-    ),
-    (
-        "registry.help_link",
-        "put the URL under links and open it with action=\"open_url:<key>\"",
     ),
     ("resources.installer_icon", "use output.installer_icon"),
     (
@@ -271,6 +274,11 @@ pub(super) fn audit(config: &Value) -> Result<()> {
                         problems.push(format!(
                             "{path}: must be a 6-digit hex color such as \"#009789\""
                         ));
+                    }
+                }
+                ("shortcuts", "scope") => {
+                    if !matches!(entry.as_str(), Some("current_user" | "all_users")) {
+                        problems.push(format!("{path}: must be \"current_user\" or \"all_users\""));
                     }
                 }
                 ("finalize", "installer" | "uninstaller" | "package") => {

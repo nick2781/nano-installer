@@ -6,10 +6,11 @@
 //! half way through still rolls back cleanly.
 
 use rhai::Engine;
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use super::context::{ScriptContext, checked_delete_target, log};
-use crate::install;
+use crate::{install, shell};
 
 /// Registers the primitives that only look at the machine.
 ///
@@ -68,6 +69,112 @@ pub(super) fn register_queries(engine: &mut Engine) {
     engine.register_fn("get_temp_path", || -> String {
         std::env::temp_dir().to_string_lossy().to_string()
     });
+
+    engine.register_fn("get_known_folder", |name: &str| -> String {
+        match shell::known_folder_by_name(name) {
+            Ok(path) => path.to_string_lossy().to_string(),
+            Err(error) => {
+                log(
+                    "warn",
+                    &format!("get_known_folder `{name}` failed: {error:#}"),
+                );
+                String::new()
+            }
+        }
+    });
+
+    engine.register_fn("is_file_locked", |path: &str| -> bool {
+        is_file_locked(Path::new(path))
+    });
+
+    engine.register_fn(
+        "read_ini",
+        |path: &str, section: &str, key: &str| -> String {
+            read_ini_value(Path::new(path), section, key).unwrap_or_default()
+        },
+    );
+}
+
+/// Returns true when an existing file is currently held open by another handle
+/// (such as a running executable or locked database file).
+pub(super) fn is_file_locked(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() {
+        return false;
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true).share_mode(0);
+    if !metadata.permissions().readonly() {
+        options.write(true);
+    }
+    match options.open(path) {
+        Ok(_) => false,
+        Err(error) => matches!(error.raw_os_error(), Some(32 | 33)),
+    }
+}
+
+/// Reads a single INI value (case-insensitive section and key), supporting both
+/// UTF-8 (with or without BOM) and UTF-16LE/BE BOM files.
+pub(super) fn read_ini_value(path: &Path, section: &str, key: &str) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    let text = decode_ini_text(&bytes);
+    parse_ini_value(&text, section, key)
+}
+
+fn decode_ini_text(bytes: &[u8]) -> String {
+    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        let units: Vec<u16> = rest
+            .chunks_exact(2)
+            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .collect();
+        return String::from_utf16_lossy(&units);
+    }
+    if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = rest
+            .chunks_exact(2)
+            .map(|pair| u16::from_be_bytes([pair[0], pair[1]]))
+            .collect();
+        return String::from_utf16_lossy(&units);
+    }
+    let trimmed = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
+    String::from_utf8_lossy(trimmed).into_owned()
+}
+
+pub(super) fn parse_ini_value(text: &str, section: &str, key: &str) -> Option<String> {
+    let target_section = section.trim();
+    let target_key = key.trim();
+    let mut current_section = String::new();
+    for raw_line in text.lines() {
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with(';') || line.starts_with('#') {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix('[')
+            && let Some(end) = rest.find(']')
+        {
+            current_section = rest[..end].trim().to_string();
+            continue;
+        }
+        if !current_section.eq_ignore_ascii_case(target_section) {
+            continue;
+        }
+        let Some((k, v)) = line.split_once('=') else {
+            continue;
+        };
+        if !k.trim().eq_ignore_ascii_case(target_key) {
+            continue;
+        }
+        let value = v.trim();
+        let unquoted = value
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .or_else(|| value.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')))
+            .unwrap_or(value);
+        return Some(unquoted.to_string());
+    }
+    None
 }
 
 pub(super) fn register(engine: &mut Engine, context: ScriptContext) {

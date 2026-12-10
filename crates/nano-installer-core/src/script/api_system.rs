@@ -1,7 +1,7 @@
 //! System primitives: environment, drives, dialogs, elevation, and the
 //! manifest-driven uninstall a script can call mid-step.
 
-use rhai::{Dynamic, Engine};
+use rhai::{Array, Dynamic, Engine, Map};
 use std::path::PathBuf;
 
 use super::context::{ScriptContext, json_to_dynamic, log};
@@ -88,6 +88,142 @@ pub(super) fn register_queries(engine: &mut Engine, context: ScriptContext) {
         let _ = &c;
         crate::shell::is_elevated()
     });
+
+    engine.register_fn("regex_captures", |pattern: &str, text: &str| -> Array {
+        match regex_captures(pattern, text) {
+            Ok(groups) => groups.into_iter().map(Dynamic::from).collect(),
+            Err(error) => {
+                log(
+                    "warn",
+                    &format!("regex_captures `{pattern}` failed: {error}"),
+                );
+                Array::new()
+            }
+        }
+    });
+
+    engine.register_fn("url_encode", |text: &str| -> String { url_encode(text) });
+
+    engine.register_fn("generate_uuid", || -> String {
+        generate_uuid_v4().unwrap_or_default()
+    });
+
+    engine.register_fn("get_os_version", || -> Map { os_version_map() });
+
+    engine.register_fn("get_screen_resolution", || -> Map {
+        let width = unsafe {
+            windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(
+                windows::Win32::UI::WindowsAndMessaging::SM_CXSCREEN,
+            )
+        };
+        let height = unsafe {
+            windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(
+                windows::Win32::UI::WindowsAndMessaging::SM_CYSCREEN,
+            )
+        };
+        let mut map = Map::new();
+        map.insert("width".into(), Dynamic::from(i64::from(width)));
+        map.insert("height".into(), Dynamic::from(i64::from(height)));
+        map
+    });
+}
+
+pub(super) fn regex_captures(pattern: &str, text: &str) -> Result<Vec<String>, regex::Error> {
+    let compiled = regex::Regex::new(pattern)?;
+    let Some(caps) = compiled.captures(text) else {
+        return Ok(Vec::new());
+    };
+    Ok((0..caps.len())
+        .map(|idx| caps.get(idx).map(|m| m.as_str()).unwrap_or("").to_string())
+        .collect())
+}
+
+pub(super) fn url_encode(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+pub(super) fn generate_uuid_v4() -> anyhow::Result<String> {
+    let mut bytes = [0u8; 16];
+    crate::net::random_bytes(&mut bytes)?;
+    bytes[6] = (bytes[6] & 0x0F) | 0x40;
+    bytes[8] = (bytes[8] & 0x3F) | 0x80;
+    Ok(format!(
+        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        bytes[0],
+        bytes[1],
+        bytes[2],
+        bytes[3],
+        bytes[4],
+        bytes[5],
+        bytes[6],
+        bytes[7],
+        bytes[8],
+        bytes[9],
+        bytes[10],
+        bytes[11],
+        bytes[12],
+        bytes[13],
+        bytes[14],
+        bytes[15]
+    ))
+}
+
+fn os_version_map() -> Map {
+    let mut map = Map::new();
+    let key = install::parse_registry_key(r"HKLM64\SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+    let (major, minor, build, ubr, product_name) = match key {
+        Ok(key) => {
+            let major = key
+                .read_text("CurrentMajorVersionNumber")
+                .ok()
+                .flatten()
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(10);
+            let minor = key
+                .read_text("CurrentMinorVersionNumber")
+                .ok()
+                .flatten()
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0);
+            let build = key
+                .read_text("CurrentBuildNumber")
+                .ok()
+                .flatten()
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0);
+            let ubr = key
+                .read_text("UBR")
+                .ok()
+                .flatten()
+                .and_then(|v| v.parse::<i64>().ok())
+                .unwrap_or(0);
+            let product_name = key
+                .read_string("ProductName")
+                .ok()
+                .flatten()
+                .unwrap_or_default();
+            (major, minor, build, ubr, product_name)
+        }
+        Err(_) => (10, 0, 0, 0, String::new()),
+    };
+    map.insert("major".into(), Dynamic::from(major));
+    map.insert("minor".into(), Dynamic::from(minor));
+    map.insert("build".into(), Dynamic::from(build));
+    map.insert("ubr".into(), Dynamic::from(ubr));
+    map.insert(
+        "version".into(),
+        Dynamic::from(format!("{major}.{minor}.{build}")),
+    );
+    map.insert("product_name".into(), Dynamic::from(product_name));
+    map
 }
 
 pub(super) fn register(engine: &mut Engine, context: ScriptContext) {

@@ -28,9 +28,38 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
 
     let c = context.clone();
     engine.register_fn(
+        "create_desktop_shortcut_in",
+        move |scope: &str, name: &str, target: &str| -> bool {
+            let Some(all_users) = parse_scope(scope, "create_desktop_shortcut_in") else {
+                return false;
+            };
+            let directory = match shell::desktop_directory_for(all_users) {
+                Ok(directory) => directory,
+                Err(error) => {
+                    log("error", &format!("cannot resolve the desktop: {error:#}"));
+                    return false;
+                }
+            };
+            create(&c, &directory, name, target, false)
+        },
+    );
+
+    let c = context.clone();
+    engine.register_fn(
         "create_start_menu_shortcut",
         move |name: &str, target: &str, folder: &str| -> bool {
-            start_menu(&c, name, target, folder)
+            start_menu(&c, false, name, target, folder)
+        },
+    );
+
+    let c = context.clone();
+    engine.register_fn(
+        "create_start_menu_shortcut_in",
+        move |scope: &str, name: &str, target: &str, folder: &str| -> bool {
+            let Some(all_users) = parse_scope(scope, "create_start_menu_shortcut_in") else {
+                return false;
+            };
+            start_menu(&c, all_users, name, target, folder)
         },
     );
 
@@ -38,7 +67,7 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
     engine.register_fn(
         "create_uninstall_shortcut",
         move |name: &str, target: &str, folder: &str| -> bool {
-            start_menu(&c, name, target, folder)
+            start_menu(&c, false, name, target, folder)
         },
     );
 
@@ -49,28 +78,77 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
         remove(&directory.join(format!("{name}.lnk")))
     });
 
+    engine.register_fn(
+        "delete_desktop_shortcut_in",
+        |scope: &str, name: &str| -> bool {
+            let Some(all_users) = parse_scope(scope, "delete_desktop_shortcut_in") else {
+                return false;
+            };
+            let Ok(directory) = shell::desktop_directory_for(all_users) else {
+                return false;
+            };
+            remove(&directory.join(format!("{name}.lnk")))
+        },
+    );
+
     engine.register_fn("delete_start_menu_folder", |folder: &str| -> bool {
-        let Ok(programs) = shell::programs_directory() else {
-            return false;
-        };
-        let folder = programs.join(folder);
-        match std::fs::remove_dir_all(&folder) {
-            Ok(()) => true,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
-            Err(error) => {
-                log(
-                    "warn",
-                    &format!("cannot remove {}: {error}", folder.display()),
-                );
-                false
-            }
-        }
+        remove_start_menu_folder(false, folder)
     });
+
+    engine.register_fn(
+        "delete_start_menu_folder_in",
+        |scope: &str, folder: &str| -> bool {
+            let Some(all_users) = parse_scope(scope, "delete_start_menu_folder_in") else {
+                return false;
+            };
+            remove_start_menu_folder(all_users, folder)
+        },
+    );
+}
+
+fn parse_scope(scope: &str, primitive: &str) -> Option<bool> {
+    match scope.trim().to_ascii_lowercase().as_str() {
+        "current_user" => Some(false),
+        "all_users" => Some(true),
+        other => {
+            log(
+                "error",
+                &format!(
+                    "{primitive}: invalid scope `{other}` (expected current_user or all_users)"
+                ),
+            );
+            None
+        }
+    }
+}
+
+fn remove_start_menu_folder(all_users: bool, folder: &str) -> bool {
+    let Ok(programs) = shell::programs_directory_for(all_users) else {
+        return false;
+    };
+    let folder = programs.join(folder);
+    match std::fs::remove_dir_all(&folder) {
+        Ok(()) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+        Err(error) => {
+            log(
+                "warn",
+                &format!("cannot remove {}: {error}", folder.display()),
+            );
+            false
+        }
+    }
 }
 
 /// Writes a link into the Start Menu folder `folder` names.
-fn start_menu(context: &ScriptContext, name: &str, target: &str, folder: &str) -> bool {
-    let directory = match shell::programs_directory() {
+fn start_menu(
+    context: &ScriptContext,
+    all_users: bool,
+    name: &str,
+    target: &str,
+    folder: &str,
+) -> bool {
+    let directory = match shell::programs_directory_for(all_users) {
         Ok(directory) => directory.join(folder),
         Err(error) => {
             log(

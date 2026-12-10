@@ -20,7 +20,7 @@ use anyhow::{Result, anyhow};
 use rhai::{Dynamic, Engine, EvalAltResult, Position, Scope};
 
 use super::context::{PageEnvironment, ScriptContext, log, log_tail, reset_log};
-use super::{Mode, api_file, api_registry, api_system};
+use super::{Mode, api_download, api_file, api_process, api_registry, api_system};
 use crate::{BundleIndex, install_log, shell};
 
 /// The optional script executed before UI or silent task startup.
@@ -96,6 +96,8 @@ pub(crate) fn run_bootstrap_source(
     api_registry::register_queries(&mut engine);
     api_file::register_queries(&mut engine);
     api_system::register_queries(&mut engine, query_ctx);
+    api_process::register_queries(&mut engine);
+    api_download::register_queries(&mut engine);
 
     let mode_text = match mode {
         Mode::Install => "install",

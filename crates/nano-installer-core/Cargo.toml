@@ -23,6 +23,7 @@ anyhow.workspace = true
 roxmltree.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+regex.workspace = true
 rhai.workspace = true
 gpui-kit = { workspace = true, optional = true }
 # An update package carries only the files that changed, and the builder
@@ -69,6 +70,7 @@ features = [
     # engine writes.
     "Win32_System_ApplicationInstallationAndServicing",
     "Win32_Security_Cryptography",
+    "Win32_Security_WinTrust",
     "Win32_Security",
     "Win32_Storage_FileSystem",
     # `PrintWindow` lives in the Xps module of the bindings, and the end-to-end

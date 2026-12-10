@@ -14,24 +14,37 @@
 use anyhow::{Context, Result, bail};
 use std::io::Write;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::GetLastError;
+use windows::Win32::Foundation::{GetLastError, HANDLE, HWND};
 use windows::Win32::Networking::WinHttp::{
-    WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_FLAG_REFRESH, WINHTTP_FLAG_SECURE,
-    WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3,
+    WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_ADDREQ_FLAG_ADD, WINHTTP_FLAG_REFRESH,
+    WINHTTP_FLAG_SECURE, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3,
     WINHTTP_OPEN_REQUEST_FLAGS, WINHTTP_OPTION_REDIRECT_POLICY,
-    WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP, WINHTTP_OPTION_SECURE_PROTOCOLS,
-    WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+    WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP, WINHTTP_OPTION_REDIRECT_POLICY_NEVER,
+    WINHTTP_OPTION_SECURE_PROTOCOLS, WINHTTP_QUERY_CONTENT_LENGTH, WINHTTP_QUERY_CONTENT_TYPE,
+    WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE, WinHttpAddRequestHeaders,
     WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest, WinHttpQueryDataAvailable,
     WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse, WinHttpSendRequest,
     WinHttpSetOption, WinHttpSetTimeouts,
 };
 use windows::Win32::Security::Cryptography::{
-    CALG_SHA_256, CRYPT_VERIFYCONTEXT, CryptAcquireContextW, CryptCreateHash, CryptDestroyHash,
-    CryptGetHashParam, CryptHashData, CryptReleaseContext, HP_HASHVAL, MS_ENH_RSA_AES_PROV,
-    PROV_RSA_AES,
+    ALG_ID, CALG_MD5, CALG_SHA_256, CERT_FIND_SUBJECT_CERT, CERT_INFO,
+    CERT_NAME_SIMPLE_DISPLAY_TYPE, CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED,
+    CERT_QUERY_FORMAT_FLAG_BINARY, CERT_QUERY_OBJECT_FILE, CMSG_SIGNER_INFO,
+    CMSG_SIGNER_INFO_PARAM, CRYPT_VERIFYCONTEXT, CertCloseStore, CertFindCertificateInStore,
+    CertFreeCertificateContext, CertGetNameStringW, CryptAcquireContextW, CryptCreateHash,
+    CryptDestroyHash, CryptGenRandom, CryptGetHashParam, CryptHashData, CryptMsgClose,
+    CryptMsgGetParam, CryptQueryObject, CryptReleaseContext, HCERTSTORE, HP_HASHVAL,
+    MS_ENH_RSA_AES_PROV, PKCS_7_ASN_ENCODING, PROV_RSA_AES, X509_ASN_ENCODING,
 };
-use windows::core::PCWSTR;
+use windows::Win32::Security::WinTrust::{
+    WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0,
+    WINTRUST_DATA_PROVIDER_FLAGS, WINTRUST_DATA_UICONTEXT, WINTRUST_FILE_INFO, WTD_CHOICE_FILE,
+    WTD_REVOKE_NONE, WTD_STATEACTION_CLOSE, WTD_STATEACTION_VERIFY, WTD_UI_NONE, WinVerifyTrust,
+};
+use windows::core::{PCWSTR, PWSTR};
 
 use crate::install::{Cancellation, check_cancelled, wide};
 
@@ -41,6 +54,41 @@ const USER_AGENT: &str = concat!("nano-installer/", env!("CARGO_PKG_VERSION"));
 
 /// How much of a response is read at a time.
 const CHUNK: usize = 64 * 1024;
+
+/// Default cap on in-memory `http_get` responses so an unexpectedly large
+/// server payload cannot exhaust memory.
+const DEFAULT_MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+
+/// Number of fire-and-forget HTTP requests currently in flight.
+static IN_FLIGHT_HTTP: AtomicUsize = AtomicUsize::new(0);
+
+/// Options governing a script-driven HTTP GET request.
+#[derive(Clone, Debug)]
+pub(super) struct HttpOptions {
+    pub(super) timeout_ms: u32,
+    pub(super) headers: Vec<(String, String)>,
+    pub(super) follow_redirects: bool,
+    pub(super) max_body_bytes: usize,
+}
+
+impl Default for HttpOptions {
+    fn default() -> Self {
+        Self {
+            timeout_ms: 30_000,
+            headers: Vec::new(),
+            follow_redirects: true,
+            max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+        }
+    }
+}
+
+/// Response returned by [`http_get`].
+#[derive(Clone, Debug)]
+pub(super) struct HttpResponse {
+    pub(super) status: u32,
+    pub(super) body: String,
+    pub(super) content_type: String,
+}
 
 /// Fetches `url` into `target`, checking the SHA-256 when one is named.
 ///
@@ -63,11 +111,180 @@ pub(super) fn download(
     outcome
 }
 
-/// The SHA-256 of a file, in lower-case hexadecimal.
-pub(super) fn sha256_file(path: &Path) -> Result<String> {
+/// Issues an HTTP GET and returns the status, `Content-Type`, and UTF-8 body.
+///
+/// Unlike [`download`], non-2xx status codes are returned inside [`HttpResponse`]
+/// so scripts can branch on `304`, `404`, or API error payloads directly.
+pub(super) fn http_get(
+    url: &str,
+    options: &HttpOptions,
+    task: &Cancellation,
+) -> Result<HttpResponse> {
+    let (_session, _connection, request) = open_and_send_get(url, options)?;
+    let status = query_u32(request.0, WINHTTP_QUERY_STATUS_CODE)?;
+    let content_type = query_string(request.0, WINHTTP_QUERY_CONTENT_TYPE).unwrap_or_default();
+    let mut body = Vec::new();
+    let mut buffer = vec![0u8; CHUNK];
+    loop {
+        check_cancelled(task)?;
+        let mut available = 0u32;
+        if unsafe { WinHttpQueryDataAvailable(request.0, &mut available) }.is_err() {
+            return Err(last_error(&format!("reading {url}")));
+        }
+        if available == 0 {
+            break;
+        }
+        let remaining = options.max_body_bytes.saturating_sub(body.len());
+        if remaining == 0 {
+            bail!("{url} response exceeded {} bytes", options.max_body_bytes);
+        }
+        let wanted = available.min(CHUNK as u32).min(remaining as u32);
+        let mut read = 0u32;
+        if unsafe { WinHttpReadData(request.0, buffer.as_mut_ptr().cast(), wanted, &mut read) }
+            .is_err()
+        {
+            return Err(last_error(&format!("reading {url}")));
+        }
+        if read == 0 {
+            break;
+        }
+        body.extend_from_slice(&buffer[..read as usize]);
+    }
+    Ok(HttpResponse {
+        status,
+        body: String::from_utf8_lossy(&body).into_owned(),
+        content_type,
+    })
+}
+
+/// Issues an HTTP GET and streams the response body to `target`.
+///
+/// Returns the HTTP status code. Removes `target` if the request fails or the
+/// status code is not 2xx.
+pub(super) fn http_get_to_file(
+    url: &str,
+    target: &Path,
+    options: &HttpOptions,
+    on_progress: &mut dyn FnMut(u64, Option<u64>),
+    task: &Cancellation,
+) -> Result<u32> {
+    let outcome = fetch_to_file(url, target, options, on_progress, task);
+    match &outcome {
+        Ok(status) if (200..300).contains(status) => {}
+        _ => {
+            let _ = std::fs::remove_file(target);
+        }
+    }
+    outcome
+}
+
+fn fetch_to_file(
+    url: &str,
+    target: &Path,
+    options: &HttpOptions,
+    on_progress: &mut dyn FnMut(u64, Option<u64>),
+    task: &Cancellation,
+) -> Result<u32> {
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("cannot create {}", parent.display()))?;
+    }
+    let (_session, _connection, request) = open_and_send_get(url, options)?;
+    let status = query_u32(request.0, WINHTTP_QUERY_STATUS_CODE)?;
+    if !(200..300).contains(&status) {
+        return Ok(status);
+    }
+    let announced = query_u64(request.0, WINHTTP_QUERY_CONTENT_LENGTH)
+        .ok()
+        .filter(|length| *length > 0);
+    let mut file = std::fs::File::create(target)
+        .with_context(|| format!("cannot write {}", target.display()))?;
+    let mut buffer = vec![0u8; CHUNK];
+    let mut read_total = 0u64;
+    loop {
+        check_cancelled(task)?;
+        let mut available = 0u32;
+        if unsafe { WinHttpQueryDataAvailable(request.0, &mut available) }.is_err() {
+            return Err(last_error(&format!("reading {url}")));
+        }
+        if available == 0 {
+            break;
+        }
+        let wanted = available.min(CHUNK as u32);
+        let mut read = 0u32;
+        if unsafe { WinHttpReadData(request.0, buffer.as_mut_ptr().cast(), wanted, &mut read) }
+            .is_err()
+        {
+            return Err(last_error(&format!("reading {url}")));
+        }
+        if read == 0 {
+            break;
+        }
+        let chunk = &buffer[..read as usize];
+        file.write_all(chunk)
+            .with_context(|| format!("cannot write {}", target.display()))?;
+        read_total += u64::from(read);
+        on_progress(read_total, announced);
+    }
+    file.flush()?;
+    if let Some(announced) = announced
+        && read_total != announced
+    {
+        bail!("{url} stopped after {read_total} of {announced} bytes");
+    }
+    Ok(status)
+}
+
+/// Dispatches a non-blocking, best-effort HTTP GET on a background thread.
+///
+/// Errors are silently discarded; designed for telemetry beacons and event
+/// pings that must never stall or fail an install.
+pub(super) fn http_fire_and_forget(url: String, timeout_ms: u32) {
+    if endpoint(&url).is_err() {
+        return;
+    }
+    let timeout_ms = timeout_ms.clamp(200, 10_000);
+    IN_FLIGHT_HTTP.fetch_add(1, Ordering::AcqRel);
+    let spawned = std::thread::Builder::new()
+        .name("nano-http-ping".to_string())
+        .spawn(move || {
+            let options = HttpOptions {
+                timeout_ms,
+                headers: Vec::new(),
+                follow_redirects: true,
+                max_body_bytes: 64 * 1024,
+            };
+            let _ = http_get(&url, &options, &Cancellation::default());
+            IN_FLIGHT_HTTP.fetch_sub(1, Ordering::AcqRel);
+        });
+    if spawned.is_err() {
+        IN_FLIGHT_HTTP.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+/// Waits briefly for any in-flight fire-and-forget requests to finish before
+/// process exit, bounded by `max_wait` so a stalled network never delays exit.
+pub(super) fn flush_background_http(max_wait: Duration) {
+    if IN_FLIGHT_HTTP.load(Ordering::Acquire) == 0 {
+        return;
+    }
+    let deadline = Instant::now() + max_wait;
+    while IN_FLIGHT_HTTP.load(Ordering::Acquire) > 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// Computes a file digest using the named algorithm (`"sha256"` or `"md5"`),
+/// returned in lower-case hexadecimal.
+pub(super) fn hash_file(path: &Path, algorithm: &str) -> Result<String> {
+    let alg = match algorithm.trim().to_ascii_lowercase().as_str() {
+        "sha256" | "sha-256" => HashAlgorithm::Sha256,
+        "md5" => HashAlgorithm::Md5,
+        other => bail!("unsupported hash algorithm '{other}' (expected sha256 or md5)"),
+    };
     let mut file = std::fs::File::open(path)
-        .with_context(|| format!("cannot read {} to check its SHA-256", path.display()))?;
-    let mut hasher = Sha256::new()?;
+        .with_context(|| format!("cannot read {} to compute {algorithm}", path.display()))?;
+    let mut hasher = CryptoHash::new(alg)?;
     let mut buffer = vec![0u8; CHUNK];
     loop {
         let read = std::io::Read::read(&mut file, &mut buffer)
@@ -77,7 +294,195 @@ pub(super) fn sha256_file(path: &Path) -> Result<String> {
         }
         hasher.update(&buffer[..read])?;
     }
-    Ok(hex_digest(&hasher.finish()?))
+    Ok(hex_slice(&hasher.finish()?))
+}
+
+/// Verifies a file's embedded Authenticode signature via Windows `WinVerifyTrust`.
+///
+/// When `expected_subject` is `Some` and non-empty, also extracts the signer
+/// certificate's simple display name and requires a case-insensitive substring
+/// match.
+pub(super) fn verify_authenticode_signature(
+    path: &Path,
+    expected_subject: Option<&str>,
+) -> Result<bool> {
+    if !path.is_file() {
+        return Ok(false);
+    }
+    let wide_path = wide(&path.to_string_lossy());
+    let mut file_info = WINTRUST_FILE_INFO {
+        cbStruct: std::mem::size_of::<WINTRUST_FILE_INFO>() as u32,
+        pcwszFilePath: PCWSTR(wide_path.as_ptr()),
+        hFile: HANDLE::default(),
+        pgKnownSubject: std::ptr::null_mut(),
+    };
+    let mut data = WINTRUST_DATA {
+        cbStruct: std::mem::size_of::<WINTRUST_DATA>() as u32,
+        pPolicyCallbackData: std::ptr::null_mut(),
+        pSIPClientData: std::ptr::null_mut(),
+        dwUIChoice: WTD_UI_NONE,
+        fdwRevocationChecks: WTD_REVOKE_NONE,
+        dwUnionChoice: WTD_CHOICE_FILE,
+        Anonymous: WINTRUST_DATA_0 {
+            pFile: &mut file_info,
+        },
+        dwStateAction: WTD_STATEACTION_VERIFY,
+        hWVTStateData: HANDLE::default(),
+        pwszURLReference: PWSTR::null(),
+        dwProvFlags: WINTRUST_DATA_PROVIDER_FLAGS(0),
+        dwUIContext: WINTRUST_DATA_UICONTEXT(0),
+        pSignatureSettings: std::ptr::null_mut(),
+    };
+    let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    let status = unsafe {
+        WinVerifyTrust(
+            HWND::default(),
+            &mut action,
+            (&mut data as *mut WINTRUST_DATA).cast(),
+        )
+    };
+    data.dwStateAction = WTD_STATEACTION_CLOSE;
+    let _ = unsafe {
+        WinVerifyTrust(
+            HWND::default(),
+            &mut action,
+            (&mut data as *mut WINTRUST_DATA).cast(),
+        )
+    };
+    if status != 0 {
+        return Ok(false);
+    }
+    let Some(expected) = expected_subject.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(true);
+    };
+    let Some(signer) = signer_display_name(&wide_path)? else {
+        return Ok(false);
+    };
+    Ok(signer
+        .to_ascii_lowercase()
+        .contains(&expected.to_ascii_lowercase()))
+}
+
+fn signer_display_name(wide_path: &[u16]) -> Result<Option<String>> {
+    let mut store = HCERTSTORE::default();
+    let mut msg: *mut core::ffi::c_void = std::ptr::null_mut();
+    let queried = unsafe {
+        CryptQueryObject(
+            CERT_QUERY_OBJECT_FILE,
+            wide_path.as_ptr().cast(),
+            CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED,
+            CERT_QUERY_FORMAT_FLAG_BINARY,
+            0,
+            None,
+            None,
+            None,
+            Some(&mut store),
+            Some(&mut msg),
+            None,
+        )
+    };
+    if queried.is_err() {
+        return Ok(None);
+    }
+    let result = (|| -> Result<Option<String>> {
+        let mut signer_size = 0u32;
+        unsafe {
+            CryptMsgGetParam(msg, CMSG_SIGNER_INFO_PARAM, 0, None, &mut signer_size)?;
+        }
+        if signer_size == 0 {
+            return Ok(None);
+        }
+        let mut signer_buf = vec![0u8; signer_size as usize];
+        unsafe {
+            CryptMsgGetParam(
+                msg,
+                CMSG_SIGNER_INFO_PARAM,
+                0,
+                Some(signer_buf.as_mut_ptr().cast()),
+                &mut signer_size,
+            )?;
+        }
+        if signer_buf.len() < std::mem::size_of::<CMSG_SIGNER_INFO>() {
+            return Ok(None);
+        }
+        let signer_info = unsafe { &*(signer_buf.as_ptr().cast::<CMSG_SIGNER_INFO>()) };
+        let mut cert_info: CERT_INFO = unsafe { std::mem::zeroed() };
+        cert_info.Issuer = signer_info.Issuer;
+        cert_info.SerialNumber = signer_info.SerialNumber;
+        let cert_ctx = unsafe {
+            CertFindCertificateInStore(
+                store,
+                X509_ASN_ENCODING | PKCS_7_ASN_ENCODING,
+                0,
+                CERT_FIND_SUBJECT_CERT,
+                Some((&cert_info as *const CERT_INFO).cast()),
+                None,
+            )
+        };
+        if cert_ctx.is_null() {
+            return Ok(None);
+        }
+        let needed =
+            unsafe { CertGetNameStringW(cert_ctx, CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, None, None) };
+        let name = if needed > 1 {
+            let mut buf = vec![0u16; needed as usize];
+            let written = unsafe {
+                CertGetNameStringW(
+                    cert_ctx,
+                    CERT_NAME_SIMPLE_DISPLAY_TYPE,
+                    0,
+                    None,
+                    Some(&mut buf),
+                )
+            };
+            if written > 1 {
+                Some(String::from_utf16_lossy(&buf[..(written as usize - 1)]))
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        unsafe {
+            let _ = CertFreeCertificateContext(Some(cert_ctx));
+        }
+        Ok(name)
+    })();
+    unsafe {
+        if !msg.is_null() {
+            let _ = CryptMsgClose(Some(msg));
+        }
+        if !store.0.is_null() {
+            let _ = CertCloseStore(Some(store), 0);
+        }
+    }
+    result
+}
+
+/// Fills `buffer` with cryptographically strong random bytes from the Windows
+/// cryptographic provider.
+pub(super) fn random_bytes(buffer: &mut [u8]) -> Result<()> {
+    let mut provider = 0usize;
+    unsafe {
+        CryptAcquireContextW(
+            &mut provider,
+            PCWSTR::null(),
+            MS_ENH_RSA_AES_PROV,
+            PROV_RSA_AES,
+            CRYPT_VERIFYCONTEXT,
+        )
+    }
+    .context("cannot acquire cryptographic provider for random bytes")?;
+    let result = unsafe { CryptGenRandom(provider, buffer) }.context("CryptGenRandom failed");
+    unsafe {
+        let _ = CryptReleaseContext(provider, 0);
+    }
+    result
+}
+
+/// The SHA-256 of a file, in lower-case hexadecimal.
+pub(super) fn sha256_file(path: &Path) -> Result<String> {
+    hash_file(path, "sha256")
 }
 
 /// The SHA-256 of `bytes`, as the raw digest the bundle index stores.
@@ -93,6 +498,10 @@ pub(super) fn sha256_bytes(bytes: &[u8]) -> Result<[u8; 32]> {
 /// A digest as the lower-case hexadecimal a project writes in its configuration
 /// and a message shows a user.
 pub(super) fn hex_digest(digest: &[u8; 32]) -> String {
+    hex_slice(digest)
+}
+
+fn hex_slice(digest: &[u8]) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -102,19 +511,14 @@ pub(super) fn sha256_hex(bytes: &[u8]) -> Result<String> {
     Ok(hex_digest(&sha256_bytes(bytes)?))
 }
 
-fn fetch(
-    url: &str,
-    target: &Path,
-    expected_sha256: Option<&str>,
-    on_progress: &mut dyn FnMut(u64, Option<u64>),
-    task: &Cancellation,
-) -> Result<()> {
+fn open_and_send_get(url: &str, options: &HttpOptions) -> Result<(Handle, Handle, Handle)> {
     let endpoint = endpoint(url)?;
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("cannot create {}", parent.display()))?;
-    }
-    let agent = wide(USER_AGENT);
+    let custom_ua = options
+        .headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("user-agent"))
+        .map(|(_, v)| v.as_str());
+    let agent = wide(custom_ua.unwrap_or(USER_AGENT));
     let session = Handle::open(
         unsafe {
             WinHttpOpen(
@@ -127,9 +531,9 @@ fn fetch(
         },
         "starting an HTTP session",
     )?;
-    // Bound synchronous WinHTTP operations so a stalled peer cannot hang the
-    // installer indefinitely and cancellation checkpoints stay reachable.
-    unsafe { WinHttpSetTimeouts(session.0, 30_000, 30_000, 30_000, 60_000) }
+    let timeout = i32::try_from(options.timeout_ms.max(100)).unwrap_or(30_000);
+    let recv_timeout = timeout.saturating_mul(2).max(timeout);
+    unsafe { WinHttpSetTimeouts(session.0, timeout, timeout, timeout, recv_timeout) }
         .map_err(|_| last_error("configuring HTTP timeouts"))?;
     let host = wide(&endpoint.host);
     let connection = Handle::open(
@@ -157,10 +561,12 @@ fn fetch(
         },
         &format!("preparing the request for {url}"),
     )?;
-    // A release is normally announced behind a redirect, so the request follows
-    // one rather than reporting the server that answered first, while refusing
-    // HTTPS-to-HTTP downgrades.
-    let policy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP.to_ne_bytes();
+    let policy_val = if options.follow_redirects {
+        WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP
+    } else {
+        WINHTTP_OPTION_REDIRECT_POLICY_NEVER
+    };
+    let policy = policy_val.to_ne_bytes();
     unsafe {
         WinHttpSetOption(
             Some(request.0),
@@ -170,9 +576,6 @@ fn fetch(
     }
     .map_err(|_| last_error("setting the redirect policy"))?;
     if endpoint.secure {
-        // WinHTTP's own default on older systems can leave out TLS 1.2, while
-        // Windows 7 rejects the TLS 1.3 flag. Prefer TLS 1.2+1.3 and fall back
-        // to TLS 1.2 when the host OS does not recognize TLS 1.3.
         let modern: u32 = WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2 | WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3;
         let modern_result = unsafe {
             WinHttpSetOption(
@@ -193,10 +596,34 @@ fn fetch(
             .map_err(|_| last_error("enabling TLS 1.2"))?;
         }
     }
+    for (name, value) in &options.headers {
+        if name.eq_ignore_ascii_case("user-agent") {
+            continue;
+        }
+        let header_line = format!("{name}: {value}\r\n");
+        let utf16: Vec<u16> = header_line.encode_utf16().collect();
+        unsafe { WinHttpAddRequestHeaders(request.0, &utf16, WINHTTP_ADDREQ_FLAG_ADD) }
+            .map_err(|_| last_error(&format!("adding header {name}")))?;
+    }
     unsafe { WinHttpSendRequest(request.0, None, None, 0, 0, 0) }
         .map_err(|_| last_error(&format!("asking for {url}")))?;
     unsafe { WinHttpReceiveResponse(request.0, std::ptr::null_mut()) }
         .map_err(|_| last_error(&format!("reading the answer from {url}")))?;
+    Ok((session, connection, request))
+}
+
+fn fetch(
+    url: &str,
+    target: &Path,
+    expected_sha256: Option<&str>,
+    on_progress: &mut dyn FnMut(u64, Option<u64>),
+    task: &Cancellation,
+) -> Result<()> {
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("cannot create {}", parent.display()))?;
+    }
+    let (_session, _connection, request) = open_and_send_get(url, &HttpOptions::default())?;
 
     let status = query_u32(request.0, WINHTTP_QUERY_STATUS_CODE)?;
     if !(200..300).contains(&status) {
@@ -381,17 +808,56 @@ fn query_u64(request: *mut core::ffi::c_void, header: u32) -> Result<u64> {
         .with_context(|| format!("HTTP header is not an unsigned 64-bit integer: {text}"))
 }
 
-/// A running SHA-256, backed by the machine's own cryptographic provider.
-///
-/// A bundle entry is hashed while it is streamed out of the setup, so the
-/// hasher is shared with the bundler rather than kept to this module.
-pub(super) struct Sha256 {
-    provider: usize,
-    hash: usize,
+/// Reads a textual response header (such as `Content-Type`).
+fn query_string(request: *mut core::ffi::c_void, header: u32) -> Result<String> {
+    let mut buffer = [0u16; 256];
+    let mut size = std::mem::size_of_val(&buffer) as u32;
+    unsafe {
+        WinHttpQueryHeaders(
+            request,
+            header,
+            PCWSTR::null(),
+            Some(buffer.as_mut_ptr().cast()),
+            &mut size,
+            std::ptr::null_mut(),
+        )?;
+    }
+    let units = ((size as usize) / std::mem::size_of::<u16>()).min(buffer.len());
+    Ok(String::from_utf16_lossy(&buffer[..units])
+        .trim()
+        .to_string())
 }
 
-impl Sha256 {
-    pub(super) fn new() -> Result<Self> {
+#[derive(Clone, Copy)]
+enum HashAlgorithm {
+    Sha256,
+    Md5,
+}
+
+impl HashAlgorithm {
+    fn alg_id(self) -> ALG_ID {
+        match self {
+            Self::Sha256 => CALG_SHA_256,
+            Self::Md5 => CALG_MD5,
+        }
+    }
+
+    fn digest_len(self) -> usize {
+        match self {
+            Self::Sha256 => 32,
+            Self::Md5 => 16,
+        }
+    }
+}
+
+struct CryptoHash {
+    provider: usize,
+    hash: usize,
+    algorithm: HashAlgorithm,
+}
+
+impl CryptoHash {
+    fn new(algorithm: HashAlgorithm) -> Result<Self> {
         let mut provider = 0usize;
         unsafe {
             CryptAcquireContextW(
@@ -402,26 +868,31 @@ impl Sha256 {
                 CRYPT_VERIFYCONTEXT,
             )
         }
-        .context("the machine has no SHA-256 provider")?;
+        .context("the machine has no cryptographic hash provider")?;
         let mut hash = 0usize;
-        match unsafe { CryptCreateHash(provider, CALG_SHA_256, 0, 0, &mut hash) } {
-            Ok(()) => Ok(Self { provider, hash }),
+        match unsafe { CryptCreateHash(provider, algorithm.alg_id(), 0, 0, &mut hash) } {
+            Ok(()) => Ok(Self {
+                provider,
+                hash,
+                algorithm,
+            }),
             Err(error) => {
                 unsafe {
                     let _ = CryptReleaseContext(provider, 0);
                 }
-                Err(error).context("cannot start a SHA-256")
+                Err(error).context("cannot start cryptographic hash")
             }
         }
     }
 
-    pub(super) fn update(&mut self, data: &[u8]) -> Result<()> {
+    fn update(&mut self, data: &[u8]) -> Result<()> {
         unsafe { CryptHashData(self.hash, data, 0) }.context("cannot hash the bytes")
     }
 
-    pub(super) fn finish(self) -> Result<[u8; 32]> {
-        let mut digest = [0u8; 32];
-        let mut length = digest.len() as u32;
+    fn finish(self) -> Result<Vec<u8>> {
+        let expected = self.algorithm.digest_len();
+        let mut digest = vec![0u8; expected];
+        let mut length = expected as u32;
         let result = unsafe {
             CryptGetHashParam(
                 self.hash,
@@ -432,21 +903,48 @@ impl Sha256 {
             )
         };
         if let Err(error) = result {
-            return Err(error).context("cannot finish the SHA-256");
+            return Err(error).context("cannot finish cryptographic hash");
         }
-        if length as usize != digest.len() {
-            bail!("the machine's provider returned a {length}-byte SHA-256");
+        if length as usize != expected {
+            bail!("the machine's provider returned a {length}-byte digest (expected {expected})");
         }
         Ok(digest)
     }
 }
 
-impl Drop for Sha256 {
+impl Drop for CryptoHash {
     fn drop(&mut self) {
         unsafe {
             let _ = CryptDestroyHash(self.hash);
             let _ = CryptReleaseContext(self.provider, 0);
         }
+    }
+}
+
+/// A running SHA-256, backed by the machine's own cryptographic provider.
+///
+/// A bundle entry is hashed while it is streamed out of the setup, so the
+/// hasher is shared with the bundler rather than kept to this module.
+pub(super) struct Sha256 {
+    inner: CryptoHash,
+}
+
+impl Sha256 {
+    pub(super) fn new() -> Result<Self> {
+        Ok(Self {
+            inner: CryptoHash::new(HashAlgorithm::Sha256)?,
+        })
+    }
+
+    pub(super) fn update(&mut self, data: &[u8]) -> Result<()> {
+        self.inner.update(data)
+    }
+
+    pub(super) fn finish(self) -> Result<[u8; 32]> {
+        let bytes = self.inner.finish()?;
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&bytes);
+        Ok(out)
     }
 }
 
@@ -525,6 +1023,96 @@ mod tests {
         let contents: Vec<u8> = (0..200_000u32).map(|index| index as u8).collect();
         std::fs::write(&path, &contents)?;
         assert_eq!(sha256_file(&path)?, sha256_hex(&contents)?);
+        Ok(())
+    }
+
+    #[test]
+    fn hashes_files_with_md5_and_sha256() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("sample.txt");
+        std::fs::write(&path, b"abc")?;
+        assert_eq!(hash_file(&path, "md5")?, "900150983cd24fb0d6963f7d28e17f72");
+        assert_eq!(
+            hash_file(&path, "SHA-256")?,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+        assert!(hash_file(&path, "crc32").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn http_get_fetches_headers_body_and_non_2xx_status() -> Result<()> {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let addr = listener.local_addr()?;
+        let server = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    break;
+                };
+                let mut req = [0u8; 4096];
+                let read = stream.read(&mut req).unwrap_or(0);
+                let text = String::from_utf8_lossy(&req[..read]);
+                if text.starts_with("GET /ok ") {
+                    let has_header = text.to_ascii_lowercase().contains("x-probe: nano-check");
+                    let body = if has_header {
+                        "{\"ok\":true}"
+                    } else {
+                        "{\"ok\":false}"
+                    };
+                    let response = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(response.as_bytes());
+                } else {
+                    let body = "missing";
+                    let response = format!(
+                        "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        body.len(),
+                        body
+                    );
+                    let _ = stream.write_all(response.as_bytes());
+                }
+            }
+        });
+
+        let options = HttpOptions {
+            timeout_ms: 5_000,
+            headers: vec![("X-Probe".to_string(), "nano-check".to_string())],
+            ..HttpOptions::default()
+        };
+        let ok = http_get(
+            &format!("http://{addr}/ok"),
+            &options,
+            &Cancellation::default(),
+        )?;
+        assert_eq!(ok.status, 200);
+        assert_eq!(ok.body, "{\"ok\":true}");
+        assert!(ok.content_type.contains("application/json"));
+
+        let missing = http_get(
+            &format!("http://{addr}/missing"),
+            &HttpOptions::default(),
+            &Cancellation::default(),
+        )?;
+        assert_eq!(missing.status, 404);
+        assert_eq!(missing.body, "missing");
+
+        let _ = server.join();
+        Ok(())
+    }
+
+    #[test]
+    fn verify_signature_rejects_unsigned_file() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("unsigned.bin");
+        std::fs::write(&path, b"not a signed PE binary")?;
+        assert!(!verify_authenticode_signature(&path, None)?);
+        assert!(!verify_authenticode_signature(&path, Some("Example"))?);
         Ok(())
     }
 }

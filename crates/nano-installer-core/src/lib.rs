@@ -829,10 +829,19 @@ fn current_bundle_requests_uninstall() -> bool {
         .is_ok_and(|value| value == bundle::RUNTIME_MODE_UNINSTALL)
 }
 
+struct HttpFlushGuard;
+
+impl Drop for HttpFlushGuard {
+    fn drop(&mut self) {
+        net::flush_background_http(std::time::Duration::from_millis(600));
+    }
+}
+
 pub fn run_installer_runtime() -> Result<()> {
     if current_bundle_requests_uninstall() {
         return run_uninstaller_runtime();
     }
+    let _flush_http = HttpFlushGuard;
     let arguments: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
     let cli_args: Vec<String> = arguments
         .iter()
@@ -891,6 +900,7 @@ pub fn run_installer_runtime() -> Result<()> {
 pub const CLEANUP_FLAG: &str = "--cleanup";
 
 pub fn run_uninstaller_runtime() -> Result<()> {
+    let _flush_http = HttpFlushGuard;
     // A finished uninstall leaves a copy of this executable in the temporary
     // directory to remove what the running process cannot remove about itself,
     // so the argument is handled before any window is created.

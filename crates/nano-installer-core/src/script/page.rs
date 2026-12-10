@@ -27,6 +27,7 @@ use anyhow::{Result, anyhow, bail};
 use rhai::{Dynamic, Engine, ImmutableString, Scope};
 
 use super::api_file;
+use super::api_process;
 use super::api_registry;
 use super::api_system;
 use super::api_ui;
@@ -69,6 +70,7 @@ pub(crate) fn next_page(request: PageRequest) -> Result<Option<String>> {
     api_system::register_queries(&mut engine, context.clone());
     api_registry::register_queries(&mut engine);
     api_file::register_queries(&mut engine);
+    api_process::register_queries(&mut engine);
     let ast = engine
         .compile(&request.hook)
         .map_err(|error| anyhow!("{PAGE_SCRIPT} does not parse: {error}"))?;

@@ -2637,4 +2637,64 @@ mod tests {
         assert_eq!(missing.text()?, "empty=true\n");
         Ok(())
     }
+
+    #[test]
+    fn script_primitives_regex_ini_url_uuid_and_file_lock() -> Result<()> {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let temp = tempfile::tempdir()?;
+        let utf8_ini = temp.path().join("utf8.ini");
+        std::fs::write(
+            &utf8_ini,
+            "; comment\n[Setup]\nChannel = \"sem-42\"\nVersion=1.2.3\n",
+        )?;
+        assert_eq!(
+            api_file::read_ini_value(&utf8_ini, "setup", "channel").as_deref(),
+            Some("sem-42")
+        );
+        assert_eq!(
+            api_file::read_ini_value(&utf8_ini, "Setup", "version").as_deref(),
+            Some("1.2.3")
+        );
+
+        let utf16_ini = temp.path().join("utf16.ini");
+        let mut utf16_bytes = vec![0xFFu8, 0xFEu8];
+        for unit in "[App]\r\nLang=zh-CN\r\n".encode_utf16() {
+            utf16_bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        std::fs::write(&utf16_ini, &utf16_bytes)?;
+        assert_eq!(
+            api_file::read_ini_value(&utf16_ini, "app", "lang").as_deref(),
+            Some("zh-CN")
+        );
+
+        let lock_file = temp.path().join("locked.dat");
+        std::fs::write(&lock_file, b"held")?;
+        assert!(!api_file::is_file_locked(&lock_file));
+        {
+            let _held = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .share_mode(0)
+                .open(&lock_file)?;
+            assert!(api_file::is_file_locked(&lock_file));
+        }
+        assert!(!api_file::is_file_locked(&lock_file));
+
+        let groups =
+            api_system::regex_captures(r"taptap_([a-z0-9]+)_(\d+)\.exe", "taptap_sem123_2026.exe")?;
+        assert_eq!(groups, vec!["taptap_sem123_2026.exe", "sem123", "2026"]);
+        assert!(api_system::regex_captures(r"nomatch", "abc")?.is_empty());
+
+        assert_eq!(
+            api_system::url_encode("a b+c/你好"),
+            "a%20b%2Bc%2F%E4%BD%A0%E5%A5%BD"
+        );
+
+        let uuid = api_system::generate_uuid_v4()?;
+        assert_eq!(uuid.len(), 36);
+        assert_eq!(&uuid[14..15], "4");
+        assert!(matches!(&uuid[19..20], "8" | "9" | "a" | "b"));
+        Ok(())
+    }
 }
