@@ -1093,7 +1093,12 @@ impl WizardView {
                 if is_language {
                     write_runtime(|state| {
                         state.locale = val_clone.clone();
+                        state
+                            .interaction
+                            .choices
+                            .insert(key_clone.clone(), val_clone.clone());
                     });
+                    crate::set_active_locale(&val_clone);
                     this.sync_from_runtime(cx);
                 } else {
                     write_runtime(|state| {

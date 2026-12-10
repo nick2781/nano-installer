@@ -110,6 +110,16 @@ pub(super) fn register_queries(engine: &mut Engine, context: ScriptContext) {
 
     engine.register_fn("get_os_version", || -> Map { os_version_map() });
 
+    engine.register_fn("parse_json", |raw: &str| -> Dynamic {
+        match serde_json::from_str::<serde_json::Value>(raw) {
+            Ok(value) => json_to_dynamic(&value),
+            Err(error) => {
+                log("warn", &format!("parse_json failed: {error}"));
+                Dynamic::UNIT
+            }
+        }
+    });
+
     engine.register_fn("get_screen_resolution", || -> Map {
         let width = unsafe {
             windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(
@@ -241,32 +251,41 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
 
     engine.register_fn("shell_notify", crate::shell::notify_shell);
 
-    engine.register_fn("show_message", |title: &str, message: &str| {
+    let c = context.clone();
+    engine.register_fn("show_message", move |title: &str, message: &str| {
+        let title = c.resolve_ui_text(title);
+        let message = c.resolve_ui_text(message);
         // The product's own dialog carries its skin and stays with the wizard,
         // which is what a person is looking at; a run with nothing to draw in
         // keeps the system box it used before.
-        if crate::show_script_message(title, message) {
+        if crate::show_script_message(&title, &message) {
             return;
         }
         message_box(
-            title,
-            message,
+            &title,
+            &message,
             windows::Win32::UI::WindowsAndMessaging::MB_ICONINFORMATION,
         );
     });
 
-    engine.register_fn("show_error", |title: &str, message: &str| {
-        if crate::show_script_message(title, message) {
+    let c = context.clone();
+    engine.register_fn("show_error", move |title: &str, message: &str| {
+        let title = c.resolve_ui_text(title);
+        let message = c.resolve_ui_text(message);
+        if crate::show_script_message(&title, &message) {
             return;
         }
         message_box(
-            title,
-            message,
+            &title,
+            &message,
             windows::Win32::UI::WindowsAndMessaging::MB_ICONERROR,
         );
     });
 
-    engine.register_fn("ask_yes_no", |title: &str, message: &str| -> bool {
+    let c = context.clone();
+    engine.register_fn("ask_yes_no", move |title: &str, message: &str| -> bool {
+        let title = c.resolve_ui_text(title);
+        let message = c.resolve_ui_text(message);
         // A silent run cannot wait for an answer, and the safe answer to "may I
         // do this" is no, so the question is recorded and declined.
         if crate::silent_mode() {
@@ -276,7 +295,7 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
             );
             return false;
         }
-        if let Some(answer) = crate::ask_script_question(title, message) {
+        if let Some(answer) = crate::ask_script_question(&title, &message) {
             return answer;
         }
         // A project that ships no dialog layout keeps the system question,
@@ -293,10 +312,16 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
         result == windows::Win32::UI::WindowsAndMessaging::IDYES
     });
 
+    let c = context.clone();
     engine.register_fn(
         "show_dialog",
-        |title: &str, message: &str, buttons: Array| -> String {
-            let parsed = parse_dialog_buttons(buttons);
+        move |title: &str, message: &str, buttons: Array| -> String {
+            let title = c.resolve_ui_text(title);
+            let message = c.resolve_ui_text(message);
+            let mut parsed = parse_dialog_buttons(buttons);
+            for button in &mut parsed {
+                button.label = c.resolve_ui_text(&button.label);
+            }
             if parsed.is_empty() {
                 return String::new();
             }
@@ -307,7 +332,7 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
                 );
                 return String::new();
             }
-            if let Some(chosen) = crate::show_script_dialog(title, message, parsed.clone()) {
+            if let Some(chosen) = crate::show_script_dialog(&title, &message, parsed.clone()) {
                 return chosen;
             }
             // Fallback when running without GPUI dialog chrome: map 1-3 buttons

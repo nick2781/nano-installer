@@ -1115,7 +1115,12 @@ unsafe fn select_language(window: HWND, locale: String) -> Result<()> {
         let mut state = runtime
             .lock()
             .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-        state.locale = locale;
+        state.locale = locale.clone();
+        state
+            .interaction
+            .choices
+            .insert("language".to_string(), locale.clone());
+        crate::set_active_locale(&locale);
         state.open_select = None;
         state.interaction.highlighted_option = None;
         rebuild_runtime_ui(&mut state)?;

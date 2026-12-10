@@ -2775,4 +2775,34 @@ mod tests {
         crate::mark_silent(previous);
         result
     }
+
+    #[test]
+    fn install_script_supports_locale_translation_and_parse_json() -> Result<()> {
+        let report = Observation::new("script-locale-and-json");
+        let f = fixture(
+            &deploying_script(&format!(
+                r#"
+                let loc = get_locale();
+                let parsed = parse_json("{{\"items\":[10,20],\"ok\":true}}");
+                let bad = parse_json("not-json");
+                let out = "loc=" + loc
+                    + "|t=" + t("@missing_key")
+                    + "|ok=" + parsed.ok
+                    + "|item1=" + parsed.items[1]
+                    + "|bad=" + (bad == ());
+                write_file({report}, out);
+                "#,
+                report = report.script_path()
+            )),
+            "",
+        )?;
+        f.install()?;
+        let text = report.text()?;
+        assert!(text.contains("loc=en-US"), "unexpected output: {text}");
+        assert!(text.contains("t=missing_key"), "unexpected output: {text}");
+        assert!(text.contains("ok=true"), "unexpected output: {text}");
+        assert!(text.contains("item1=20"), "unexpected output: {text}");
+        assert!(text.contains("bad=true"), "unexpected output: {text}");
+        Ok(())
+    }
 }

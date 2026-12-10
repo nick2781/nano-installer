@@ -66,18 +66,22 @@ static IN_FLIGHT_HTTP: AtomicUsize = AtomicUsize::new(0);
 #[derive(Clone, Debug)]
 pub(super) struct HttpOptions {
     pub(super) timeout_ms: u32,
+    pub(super) connect_timeout_ms: Option<u32>,
+    pub(super) receive_timeout_ms: Option<u32>,
     pub(super) headers: Vec<(String, String)>,
     pub(super) follow_redirects: bool,
-    pub(super) max_body_bytes: usize,
+    pub(super) max_body_bytes: Option<u64>,
 }
 
 impl Default for HttpOptions {
     fn default() -> Self {
         Self {
             timeout_ms: 30_000,
+            connect_timeout_ms: None,
+            receive_timeout_ms: None,
             headers: Vec::new(),
             follow_redirects: true,
-            max_body_bytes: DEFAULT_MAX_BODY_BYTES,
+            max_body_bytes: None,
         }
     }
 }
@@ -123,6 +127,10 @@ pub(super) fn http_get(
     let (_session, _connection, request) = open_and_send_get(url, options)?;
     let status = query_u32(request.0, WINHTTP_QUERY_STATUS_CODE)?;
     let content_type = query_string(request.0, WINHTTP_QUERY_CONTENT_TYPE).unwrap_or_default();
+    let max_body_bytes = options
+        .max_body_bytes
+        .and_then(|limit| usize::try_from(limit).ok())
+        .unwrap_or(DEFAULT_MAX_BODY_BYTES);
     let mut body = Vec::new();
     let mut buffer = vec![0u8; CHUNK];
     loop {
@@ -134,9 +142,9 @@ pub(super) fn http_get(
         if available == 0 {
             break;
         }
-        let remaining = options.max_body_bytes.saturating_sub(body.len());
+        let remaining = max_body_bytes.saturating_sub(body.len());
         if remaining == 0 {
-            bail!("{url} response exceeded {} bytes", options.max_body_bytes);
+            bail!("{url} response exceeded {max_body_bytes} bytes");
         }
         let wanted = available.min(CHUNK as u32).min(remaining as u32);
         let mut read = 0u32;
@@ -197,6 +205,11 @@ fn fetch_to_file(
     let announced = query_u64(request.0, WINHTTP_QUERY_CONTENT_LENGTH)
         .ok()
         .filter(|length| *length > 0);
+    if let (Some(max_bytes), Some(expected)) = (options.max_body_bytes, announced)
+        && expected > max_bytes
+    {
+        bail!("{url} announced {expected} bytes, exceeding limit of {max_bytes} bytes");
+    }
     let mut file = std::fs::File::create(target)
         .with_context(|| format!("cannot write {}", target.display()))?;
     let mut buffer = vec![0u8; CHUNK];
@@ -210,6 +223,11 @@ fn fetch_to_file(
         if available == 0 {
             break;
         }
+        if let Some(max_bytes) = options.max_body_bytes
+            && read_total >= max_bytes
+        {
+            bail!("{url} response exceeded {max_bytes} bytes");
+        }
         let wanted = available.min(CHUNK as u32);
         let mut read = 0u32;
         if unsafe { WinHttpReadData(request.0, buffer.as_mut_ptr().cast(), wanted, &mut read) }
@@ -219,6 +237,11 @@ fn fetch_to_file(
         }
         if read == 0 {
             break;
+        }
+        if let Some(max_bytes) = options.max_body_bytes
+            && read_total.saturating_add(u64::from(read)) > max_bytes
+        {
+            bail!("{url} response exceeded {max_bytes} bytes");
         }
         let chunk = &buffer[..read as usize];
         file.write_all(chunk)
@@ -250,9 +273,11 @@ pub(super) fn http_fire_and_forget(url: String, timeout_ms: u32) {
         .spawn(move || {
             let options = HttpOptions {
                 timeout_ms,
+                connect_timeout_ms: Some(timeout_ms),
+                receive_timeout_ms: Some(timeout_ms),
                 headers: Vec::new(),
                 follow_redirects: true,
-                max_body_bytes: 64 * 1024,
+                max_body_bytes: Some(64 * 1024),
             };
             let _ = http_get(&url, &options, &Cancellation::default());
             IN_FLIGHT_HTTP.fetch_sub(1, Ordering::AcqRel);
@@ -532,9 +557,24 @@ fn open_and_send_get(url: &str, options: &HttpOptions) -> Result<(Handle, Handle
         "starting an HTTP session",
     )?;
     let timeout = i32::try_from(options.timeout_ms.max(100)).unwrap_or(30_000);
-    let recv_timeout = timeout.saturating_mul(2).max(timeout);
-    unsafe { WinHttpSetTimeouts(session.0, timeout, timeout, timeout, recv_timeout) }
-        .map_err(|_| last_error("configuring HTTP timeouts"))?;
+    let connect_timeout = options
+        .connect_timeout_ms
+        .and_then(|ms| i32::try_from(ms.max(100)).ok())
+        .unwrap_or(timeout);
+    let recv_timeout = options
+        .receive_timeout_ms
+        .and_then(|ms| i32::try_from(ms.max(100)).ok())
+        .unwrap_or_else(|| timeout.saturating_mul(2).max(timeout));
+    unsafe {
+        WinHttpSetTimeouts(
+            session.0,
+            connect_timeout,
+            connect_timeout,
+            timeout,
+            recv_timeout,
+        )
+    }
+    .map_err(|_| last_error("configuring HTTP timeouts"))?;
     let host = wide(&endpoint.host);
     let connection = Handle::open(
         unsafe { WinHttpConnect(session.0, PCWSTR(host.as_ptr()), endpoint.port, 0) },
@@ -1101,6 +1141,52 @@ mod tests {
         )?;
         assert_eq!(missing.status, 404);
         assert_eq!(missing.body, "missing");
+
+        let _ = server.join();
+        Ok(())
+    }
+
+    #[test]
+    fn http_get_to_file_enforces_max_body_bytes() -> Result<()> {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let addr = listener.local_addr()?;
+        let server = std::thread::spawn(move || {
+            if let Ok((mut stream, _)) = listener.accept() {
+                let mut buf = [0u8; 2048];
+                let _ = stream.read(&mut buf);
+                let body = "0123456789abcdef0123456789abcdef";
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = stream.write_all(response.as_bytes());
+            }
+        });
+
+        let dir = tempfile::tempdir()?;
+        let target = dir.path().join("capped.bin");
+        let options = HttpOptions {
+            timeout_ms: 5_000,
+            max_body_bytes: Some(16),
+            ..HttpOptions::default()
+        };
+        let err = http_get_to_file(
+            &format!("http://{addr}/big"),
+            &target,
+            &options,
+            &mut |_, _| {},
+            &Cancellation::default(),
+        )
+        .expect_err("response exceeding max_body_bytes must fail");
+        assert!(
+            err.to_string().contains("exceeding") || err.to_string().contains("exceeded"),
+            "unexpected error: {err:#}"
+        );
+        assert!(!target.exists());
 
         let _ = server.join();
         Ok(())

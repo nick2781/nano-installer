@@ -71,6 +71,12 @@ pub(super) fn register_queries(engine: &mut Engine, context: ScriptContext) {
 
     engine.register_fn("get_system_locale", crate::install_log::user_locale);
 
+    let c = context.clone();
+    engine.register_fn("get_locale", move || -> String { c.active_locale() });
+
+    let c = context.clone();
+    engine.register_fn("t", move |key: &str| -> String { c.translate(key) });
+
     engine.register_fn("expand_env", |value: &str| -> String {
         crate::shell::expand_environment(value).unwrap_or_else(|_| value.to_string())
     });

@@ -2,8 +2,8 @@
 
 const USAGE: &str = "\
 usage:
-  nano-installer-native-x64.exe build --project <directory> [--output <exe>] [--stubs <directory>] [--delta-from <archive>] [--msi <package>] [--set <key.path=value>]... [--export-uninstaller <exe>] [--reuse-uninstaller <exe>]
-  nano-installer-native-x64.exe inspect --project <directory>
+  nano-installer-native-x64.exe build --project <directory> [--output <exe>] [--stubs <directory>] [--payload <archive>] [--tools-dir <directory>] [--delta-from <archive>] [--msi <package>] [--set <key.path=value>]... [--export-uninstaller <exe>] [--reuse-uninstaller <exe>]
+  nano-installer-native-x64.exe inspect --project <directory> [--payload <archive>] [--tools-dir <directory>]
   nano-installer-native-x64.exe --version
   nano-installer-native-x64.exe --help";
 
@@ -46,9 +46,13 @@ fn run() -> anyhow::Result<()> {
         }
         "inspect" => {
             let mut project = None;
+            let mut payload = None;
+            let mut tools_dir = None;
             while let Some(arg) = args.next() {
                 match arg.to_string_lossy().as_ref() {
                     "--project" => project = Some(take_path("--project", &mut args)?),
+                    "--payload" => payload = Some(take_path("--payload", &mut args)?),
+                    "--tools-dir" => tools_dir = Some(take_path("--tools-dir", &mut args)?),
                     "-h" | "--help" => {
                         println!("{USAGE}");
                         return Ok(());
@@ -56,14 +60,22 @@ fn run() -> anyhow::Result<()> {
                     value => bail!("unsupported argument: {value}"),
                 }
             }
-            let summary =
-                nano_installer_core::inspect_project(project.context("--project is required")?)?;
+            let summary = nano_installer_core::inspect_project_with_options(
+                project.context("--project is required")?,
+                payload.as_deref(),
+                tools_dir.as_deref(),
+            )?;
+            let payload_label = if summary.payload_path.as_os_str().is_empty() {
+                "none (payload-less bootstrapper)"
+            } else {
+                summary.payload_format.label()
+            };
             println!(
                 "{} {} (file version: {}, payload: {}, runtime: {})",
                 summary.project_name,
                 summary.project_version,
                 summary.file_version,
-                summary.payload_format.label(),
+                payload_label,
                 summary.payload_format.stub_name()
             );
             println!("output: {}", summary.output_path.display());
@@ -79,6 +91,8 @@ fn run() -> anyhow::Result<()> {
     let mut project = None;
     let mut output = None;
     let mut stubs = None;
+    let mut payload = None;
+    let mut tools_dir = None;
     let mut delta_from = None;
     let mut msi = None;
     let mut config_overrides = Vec::new();
@@ -89,6 +103,8 @@ fn run() -> anyhow::Result<()> {
             "--project" => project = Some(take_path("--project", &mut args)?),
             "--output" => output = Some(take_path("--output", &mut args)?),
             "--stubs" => stubs = Some(take_path("--stubs", &mut args)?),
+            "--payload" => payload = Some(take_path("--payload", &mut args)?),
+            "--tools-dir" => tools_dir = Some(take_path("--tools-dir", &mut args)?),
             "--delta-from" => delta_from = Some(take_path("--delta-from", &mut args)?),
             "--msi" => msi = Some(take_path("--msi", &mut args)?),
             "--export-uninstaller" => {
@@ -116,6 +132,8 @@ fn run() -> anyhow::Result<()> {
         nano_installer_core::BuildRequest::new(project.context("--project is required")?);
     request.output = output;
     request.stub_directory = stubs;
+    request.payload = payload;
+    request.tools_dir = tools_dir;
     request.delta_from = delta_from;
     request.msi = msi;
     request.config_overrides = config_overrides;

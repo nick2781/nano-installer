@@ -36,7 +36,8 @@ mod window;
 #[cfg(feature = "builder")]
 pub use builder::{
     BuildEvent, BuildRequest, BuildResult, BuildStage, MsiSummary, PayloadFormat, ProjectSummary,
-    build_project, build_project_with_progress, inspect_project, parse_config_override,
+    build_project, build_project_with_progress, inspect_project, inspect_project_with_options,
+    parse_config_override,
 };
 #[cfg(feature = "builder")]
 pub use delta::UpdateSummary;
@@ -834,6 +835,7 @@ pub const SILENT_FLAG: &str = "--silent";
 /// never comes, which hangs an unattended install and any test driving one.
 /// Everything that would draw therefore asks here first.
 static SILENT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static ACTIVE_LOCALE: Mutex<Option<String>> = Mutex::new(None);
 
 pub fn silent_mode() -> bool {
     SILENT.load(std::sync::atomic::Ordering::Acquire)
@@ -841,6 +843,42 @@ pub fn silent_mode() -> bool {
 
 fn mark_silent(flag: bool) {
     SILENT.store(flag, std::sync::atomic::Ordering::Release);
+}
+
+pub(crate) fn set_active_locale(locale: &str) {
+    let trimmed = locale.trim();
+    if let Ok(mut slot) = ACTIVE_LOCALE.lock() {
+        *slot = (!trimmed.is_empty()).then(|| trimmed.to_string());
+    }
+}
+
+pub(crate) fn current_runtime_locale() -> Option<String> {
+    if let Some(ui_locale) = UI
+        .get()
+        .and_then(|state| state.lock().ok())
+        .map(|state| state.locale.clone())
+        .filter(|locale| !locale.trim().is_empty())
+    {
+        return Some(ui_locale);
+    }
+    ACTIVE_LOCALE
+        .lock()
+        .ok()
+        .and_then(|slot| slot.clone())
+        .filter(|locale| !locale.trim().is_empty())
+}
+
+pub(crate) fn read_runtime_bundle_file(path: &str) -> Option<Vec<u8>> {
+    UI.get()
+        .and_then(|state| state.lock().ok())
+        .and_then(|state| state.files.get(path).cloned())
+}
+
+fn is_silent_arg(arg: &std::ffi::OsStr) -> bool {
+    arg == std::ffi::OsStr::new(SILENT_FLAG)
+        || arg
+            .to_str()
+            .is_some_and(|text| text.eq_ignore_ascii_case("/S"))
 }
 
 fn current_bundle_requests_uninstall() -> bool {
@@ -874,15 +912,16 @@ pub fn run_installer_runtime() -> Result<()> {
         .map(|arg| arg.to_string_lossy().to_string())
         .collect();
     let exe = std::env::current_exe().context("failed to resolve current executable")?;
-    let has_silent_flag = arguments
-        .iter()
-        .any(|arg| arg.as_os_str() == std::ffi::OsStr::new(SILENT_FLAG));
+    let has_silent_flag = arguments.iter().any(|arg| is_silent_arg(arg.as_os_str()));
     if has_silent_flag {
         mark_silent(true);
     }
     let bundle = BundleIndex::read(&exe)?.context("native resource bundle is missing")?;
     let bootstrap = if bundle.contains(script::bootstrap::BOOTSTRAP_SCRIPT) {
         let outcome = script::bootstrap::run_bootstrap(&bundle, script::Mode::Install, &cli_args)?;
+        if let Some(locale) = outcome.locale.as_deref() {
+            set_active_locale(locale);
+        }
         if let Some(code) = outcome.exit_code {
             return finish_bootstrap_exit(code);
         }
@@ -942,9 +981,7 @@ pub fn run_uninstaller_runtime() -> Result<()> {
         .map(|arg| arg.to_string_lossy().to_string())
         .collect();
     let exe = std::env::current_exe().context("failed to resolve current executable")?;
-    let has_silent_flag = arguments
-        .iter()
-        .any(|arg| arg.as_os_str() == std::ffi::OsStr::new(SILENT_FLAG));
+    let has_silent_flag = arguments.iter().any(|arg| is_silent_arg(arg.as_os_str()));
     if has_silent_flag {
         mark_silent(true);
     }
@@ -952,6 +989,9 @@ pub fn run_uninstaller_runtime() -> Result<()> {
     let bootstrap = if bundle.contains(script::bootstrap::BOOTSTRAP_SCRIPT) {
         let outcome =
             script::bootstrap::run_bootstrap(&bundle, script::Mode::Uninstall, &cli_args)?;
+        if let Some(locale) = outcome.locale.as_deref() {
+            set_active_locale(locale);
+        }
         if let Some(code) = outcome.exit_code {
             return finish_bootstrap_exit(code);
         }
@@ -1176,6 +1216,12 @@ fn run_embedded(
                 interaction.page_index = index;
             }
         }
+    }
+    if !locale.trim().is_empty() {
+        interaction
+            .choices
+            .insert("language".to_string(), locale.clone());
+        set_active_locale(&locale);
     }
     let first_layout = runtime_layout_path_at(&config, mode, interaction.page_index)?;
     #[cfg(feature = "gpui-ui")]
