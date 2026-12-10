@@ -2,7 +2,7 @@
 
 const USAGE: &str = "\
 usage:
-  nano-installer-native-x64.exe build --project <directory> [--output <exe>] [--stubs <directory>] [--delta-from <archive>] [--msi <package>]
+  nano-installer-native-x64.exe build --project <directory> [--output <exe>] [--stubs <directory>] [--delta-from <archive>] [--msi <package>] [--set <key.path=value>]... [--export-uninstaller <exe>] [--reuse-uninstaller <exe>]
   nano-installer-native-x64.exe inspect --project <directory>
   nano-installer-native-x64.exe --version
   nano-installer-native-x64.exe --help";
@@ -81,6 +81,9 @@ fn run() -> anyhow::Result<()> {
     let mut stubs = None;
     let mut delta_from = None;
     let mut msi = None;
+    let mut config_overrides = Vec::new();
+    let mut export_uninstaller = None;
+    let mut reuse_uninstaller = None;
     while let Some(arg) = args.next() {
         match arg.to_string_lossy().as_ref() {
             "--project" => project = Some(take_path("--project", &mut args)?),
@@ -88,6 +91,20 @@ fn run() -> anyhow::Result<()> {
             "--stubs" => stubs = Some(take_path("--stubs", &mut args)?),
             "--delta-from" => delta_from = Some(take_path("--delta-from", &mut args)?),
             "--msi" => msi = Some(take_path("--msi", &mut args)?),
+            "--export-uninstaller" => {
+                export_uninstaller = Some(take_path("--export-uninstaller", &mut args)?)
+            }
+            "--reuse-uninstaller" => {
+                reuse_uninstaller = Some(take_path("--reuse-uninstaller", &mut args)?)
+            }
+            "--set" => {
+                let raw = args
+                    .next()
+                    .context("--set requires a `key.path=value` argument")?;
+                config_overrides.push(nano_installer_core::parse_config_override(
+                    &raw.to_string_lossy(),
+                )?);
+            }
             "-h" | "--help" => {
                 println!("{USAGE}");
                 return Ok(());
@@ -101,6 +118,9 @@ fn run() -> anyhow::Result<()> {
     request.stub_directory = stubs;
     request.delta_from = delta_from;
     request.msi = msi;
+    request.config_overrides = config_overrides;
+    request.export_uninstaller = export_uninstaller;
+    request.reuse_uninstaller = reuse_uninstaller;
     let result = nano_installer_core::build_project_with_progress(request, |event| {
         eprintln!("{}", event.message);
     })?;

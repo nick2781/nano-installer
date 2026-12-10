@@ -20,6 +20,7 @@ mod api_service;
 mod api_shortcut;
 mod api_system;
 mod api_ui;
+pub(crate) mod bootstrap;
 mod context;
 pub(crate) mod page;
 
@@ -27,6 +28,7 @@ use anyhow::{Context, Result, bail};
 use rhai::{Engine, Scope};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use crate::BundleIndex;
 use crate::install::{self, InstallPrep, InstallSelection};
@@ -86,6 +88,8 @@ pub(super) fn run_install(request: InstallRequest) -> Result<()> {
         texts: selection.texts().clone(),
         choices: selection.choices().clone(),
         components,
+        shared_state: selection.shared_state(),
+        cli_args: selection.cli_args().to_vec(),
         keep_data: false,
         manifest: serde_json::Value::Null,
         previous: prep.previous.take(),
@@ -99,6 +103,9 @@ pub(super) fn run_install(request: InstallRequest) -> Result<()> {
     if let Err(error) = run(&context, &source) {
         undo(&context);
         return Err(error);
+    }
+    if context.requested_exit_code() == Some(0) {
+        return Ok(());
     }
     // A cancel asked while the script ran is honoured before the library
     // registers anything: the script has had its chance to notice it through
@@ -133,6 +140,10 @@ pub(super) struct UninstallRequest {
     pub(super) registry_path: String,
     /// The task this script is part of, so it can be asked to stop.
     pub(super) cancel: install::Cancellation,
+    /// Shared cross-hook key/value state populated by `bootstrap.rhai`.
+    pub(super) shared_state: Arc<Mutex<HashMap<String, String>>>,
+    /// Raw CLI arguments passed to the uninstaller executable.
+    pub(super) cli_args: Vec<String>,
 }
 
 /// Runs `scripts/uninstall.rhai` in place of the built-in removal steps.
@@ -148,6 +159,8 @@ pub(super) fn run_uninstall(request: UninstallRequest) -> Result<()> {
         root,
         registry_path,
         cancel,
+        shared_state,
+        cli_args,
     } = request;
     let source = read_script(&bundle, UNINSTALL_SCRIPT)?;
     let context = begin(ScriptEnvironment {
@@ -162,6 +175,8 @@ pub(super) fn run_uninstall(request: UninstallRequest) -> Result<()> {
         // Nothing is being installed, so no component is: an uninstall script
         // reads what is on disk, not what a page chose.
         components: Vec::new(),
+        shared_state,
+        cli_args,
         keep_data,
         manifest: manifest.clone(),
         previous: None,
@@ -173,6 +188,9 @@ pub(super) fn run_uninstall(request: UninstallRequest) -> Result<()> {
     })?;
 
     run(&context, &source)?;
+    if context.requested_exit_code() == Some(0) {
+        return Ok(());
+    }
     publish(crate::report_progress(97, "uninstall.status.finishing"));
     // A script that never replayed the manifest would leave the product
     // installed, so the library steps run as the fallback.
@@ -371,7 +389,15 @@ fn run(context: &ScriptContext, source: &str) -> Result<()> {
     api_system::register(&mut engine, context.clone());
     let mut scope = Scope::new();
     reset_log();
-    engine.run_with_scope(&mut scope, source).map_err(|error| {
+    let result = engine.run_with_scope(&mut scope, source);
+    if let Some(code) = context.requested_exit_code() {
+        return if code == 0 {
+            Ok(())
+        } else {
+            Err(crate::ProcessExit(code).into())
+        };
+    }
+    result.map_err(|error| {
         // The script's own messages usually name the step that failed, so they
         // travel with the error the wizard shows.
         let tail = log_tail();
@@ -688,6 +714,8 @@ mod tests {
                 root: key.root,
                 registry_path: key.path,
                 cancel: install::Cancellation::default(),
+                shared_state: Arc::new(Mutex::new(HashMap::new())),
+                cli_args: Vec::new(),
             });
             remove_cleanup_helpers();
             result

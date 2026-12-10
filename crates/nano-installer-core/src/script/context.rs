@@ -100,6 +100,8 @@ pub(super) struct ScriptState {
     pub(super) plugins: Option<PathBuf>,
     /// The plugin DLLs this run has loaded, by the name a script calls them by.
     pub(super) libraries: crate::plugin::Loaded,
+    /// Explicit process exit code requested by the script via `exit_with(code)`.
+    pub(super) exit_code: Option<i32>,
 }
 
 struct Inner {
@@ -118,6 +120,10 @@ struct Inner {
     choices: HashMap<String, String>,
     /// The components this run installs; empty while uninstalling.
     components: Vec<String>,
+    /// Shared cross-hook key/value state populated by `bootstrap.rhai` and scripts.
+    shared_state: Arc<Mutex<HashMap<String, String>>>,
+    /// Raw CLI arguments passed to the runtime executable.
+    cli_args: Vec<String>,
     keep_data: bool,
     /// The manifest the uninstaller replays; `Null` while installing.
     manifest: Value,
@@ -149,6 +155,10 @@ pub(super) struct ScriptEnvironment {
     /// The components this run installs, which a script reads through
     /// `is_component_selected` and `selected_components`.
     pub(super) components: Vec<String>,
+    /// Shared key/value state populated by `bootstrap.rhai` and scripts.
+    pub(super) shared_state: Arc<Mutex<HashMap<String, String>>>,
+    /// Raw CLI arguments passed to the runtime executable.
+    pub(super) cli_args: Vec<String>,
     pub(super) keep_data: bool,
     pub(super) manifest: Value,
     pub(super) previous: Option<PreviousInstall>,
@@ -175,6 +185,10 @@ pub(crate) struct PageEnvironment {
     pub(crate) choices: HashMap<String, String>,
     /// The components the wizard's current answers say a run would install.
     pub(crate) components: Vec<String>,
+    /// Shared key/value state populated by `bootstrap.rhai`.
+    pub(crate) shared_state: Arc<Mutex<HashMap<String, String>>>,
+    /// Raw CLI arguments passed to the runtime executable.
+    pub(crate) cli_args: Vec<String>,
 }
 
 impl ScriptContext {
@@ -192,6 +206,8 @@ impl ScriptContext {
             texts: environment.texts,
             choices: environment.choices,
             components: environment.components,
+            shared_state: environment.shared_state,
+            cli_args: environment.cli_args,
             keep_data: environment.keep_data,
             manifest: environment.manifest,
             previous: environment.previous,
@@ -219,6 +235,8 @@ impl ScriptContext {
             texts: environment.texts,
             choices: environment.choices,
             components: environment.components,
+            shared_state: environment.shared_state,
+            cli_args: environment.cli_args,
             keep_data: false,
             manifest: Value::Null,
             previous: None,
@@ -247,6 +265,7 @@ impl ScriptContext {
                 tools: None,
                 plugins: None,
                 libraries: crate::plugin::Loaded::default(),
+                exit_code: None,
             })),
         }
     }
@@ -358,6 +377,41 @@ impl ScriptContext {
     /// Whether the component `id` is one of them.
     pub(super) fn component_selected(&self, id: &str) -> bool {
         self.inner.components.iter().any(|chosen| chosen == id)
+    }
+
+    /// Reads one entry from the shared cross-hook state map.
+    pub(super) fn get_shared_state(&self, key: &str) -> String {
+        self.inner
+            .shared_state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(key)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Writes one entry into the shared cross-hook state map.
+    pub(super) fn set_shared_state(&self, key: &str, value: &str) {
+        self.inner
+            .shared_state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(key.to_string(), value.to_string());
+    }
+
+    /// Raw CLI arguments passed to the executable.
+    pub(super) fn cli_args(&self) -> &[String] {
+        &self.inner.cli_args
+    }
+
+    /// Records an explicit process exit code requested by the script.
+    pub(super) fn set_exit_code(&self, code: i32) {
+        self.state().exit_code = Some(code);
+    }
+
+    /// Returns any explicit exit code requested by the script via `exit_with`.
+    pub(super) fn requested_exit_code(&self) -> Option<i32> {
+        self.state().exit_code
     }
 
     /// Recovers the state even if an earlier script panicked while holding it;

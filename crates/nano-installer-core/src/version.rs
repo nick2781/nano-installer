@@ -10,6 +10,7 @@ pub struct VersionInfo {
     pub file_version: String,
     pub company_name: Option<String>,
     pub copyright: Option<String>,
+    pub comments: Option<String>,
     pub internal_name: String,
     pub original_filename: String,
     pub language_id: u16,
@@ -51,14 +52,22 @@ pub fn replace_exe_version_info(exe_path: &Path, info: &VersionInfo) -> Result<(
 }
 
 pub fn language_id(locale: &str) -> u16 {
-    match locale.to_ascii_lowercase().as_str() {
-        "zh-cn" => 0x0804,
-        "zh-tw" => 0x0404,
-        "en-us" => 0x0409,
+    match locale
+        .trim()
+        .replace('_', "-")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "zh-cn" | "zh-hans" => 0x0804,
+        "zh-tw" | "zh-hant" => 0x0404,
+        "en" | "en-us" => 0x0409,
+        "de" | "de-de" => 0x0407,
         "es" | "es-es" => 0x0c0a,
+        "fr" | "fr-fr" => 0x040c,
         "id" | "id-id" => 0x0421,
         "ja" | "ja-jp" => 0x0411,
         "ko" | "ko-kr" => 0x0412,
+        "pt-pt" => 0x0816,
         "pt" | "pt-br" => 0x0416,
         "ru" | "ru-ru" => 0x0419,
         "th" | "th-th" => 0x041e,
@@ -92,6 +101,12 @@ fn build_version_info(info: &VersionInfo) -> Result<Vec<u8>> {
         info.copyright
             .as_deref()
             .map(|value| ("LegalCopyright", value)),
+    )
+    .chain(
+        info.comments
+            .as_deref()
+            .filter(|value| !value.is_empty())
+            .map(|value| ("Comments", value)),
     )
     .collect::<Vec<_>>();
     if strings
@@ -275,6 +290,7 @@ mod tests {
             file_version: "1.0.0".to_string(),
             company_name: Some("易玩（上海）网络科技有限公司".to_string()),
             copyright: Some("© 2025 TapTap".to_string()),
+            comments: Some("ch:sem".to_string()),
             internal_name: "TapTap".to_string(),
             original_filename: "TapTap_Setup.exe".to_string(),
             language_id: language_id("zh-CN"),
@@ -287,6 +303,14 @@ mod tests {
             data.windows(company_utf16.len())
                 .any(|window| window == company_utf16)
         );
+        let comments_utf16 = "ch:sem"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>();
+        assert!(
+            data.windows(comments_utf16.len())
+                .any(|window| window == comments_utf16)
+        );
         assert!(data.len() > 52);
         Ok(())
     }
@@ -294,6 +318,11 @@ mod tests {
     #[test]
     fn maps_default_locale_to_version_language() {
         assert_eq!(language_id("zh-CN"), 0x0804);
+        assert_eq!(language_id("zh_TW"), 0x0404);
+        assert_eq!(language_id("de"), 0x0407);
+        assert_eq!(language_id("fr"), 0x040c);
+        assert_eq!(language_id("pt_PT"), 0x0816);
+        assert_eq!(language_id("pt-BR"), 0x0416);
         assert_eq!(language_id("ru"), 0x0419);
         assert_eq!(language_id("unknown"), 0x0409);
     }

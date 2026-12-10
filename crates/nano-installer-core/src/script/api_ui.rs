@@ -56,6 +56,25 @@ pub(super) fn register_queries(engine: &mut Engine, context: ScriptContext) {
         }
     });
 
+    let c = context.clone();
+    engine.register_fn("get_state", move |key: &str| -> String {
+        c.get_shared_state(key)
+    });
+
+    let c = context.clone();
+    engine.register_fn("get_cli_args", move || -> rhai::Array {
+        c.cli_args()
+            .iter()
+            .map(|arg| rhai::Dynamic::from(arg.clone()))
+            .collect()
+    });
+
+    engine.register_fn("get_system_locale", crate::install_log::user_locale);
+
+    engine.register_fn("expand_env", |value: &str| -> String {
+        crate::shell::expand_environment(value).unwrap_or_else(|_| value.to_string())
+    });
+
     engine.register_fn("log_info", |message: &str| log("info", message));
     engine.register_fn("log_warn", |message: &str| log("warn", message));
     engine.register_fn("log_error", |message: &str| log("error", message));
@@ -63,6 +82,24 @@ pub(super) fn register_queries(engine: &mut Engine, context: ScriptContext) {
 
 pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
     register_queries(engine, context.clone());
+
+    let c = context.clone();
+    engine.register_fn("set_state", move |key: &str, value: &str| {
+        c.set_shared_state(key, value);
+    });
+
+    let c = context.clone();
+    engine.register_fn(
+        "exit_with",
+        move |code: i64| -> Result<(), Box<rhai::EvalAltResult>> {
+            let clamped = i32::try_from(code).unwrap_or(1);
+            c.set_exit_code(clamped);
+            Err(Box::new(rhai::EvalAltResult::ErrorTerminated(
+                rhai::Dynamic::from(code),
+                rhai::Position::NONE,
+            )))
+        },
+    );
 
     let c = context.clone();
     engine.register_fn("set_progress", move |percent: f64| c.progress(percent));
