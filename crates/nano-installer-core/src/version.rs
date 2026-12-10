@@ -19,23 +19,90 @@ pub struct VersionInfo {
     pub language_id: u16,
 }
 
-pub fn replace_exe_version_info(exe_path: &Path, info: &VersionInfo) -> Result<()> {
+/// Opens, updates, and commits PE resources on `exe_path`, retrying briefly
+/// when Windows Defender or another real-time scanner transiently locks the
+/// freshly written executable during `BeginUpdateResourceW`/`EndUpdateResourceW`.
+pub(crate) fn update_pe_resources<F>(exe_path: &Path, mut apply: F) -> Result<()>
+where
+    F: FnMut(windows::Win32::Foundation::HANDLE) -> Result<()>,
+{
     use std::os::windows::ffi::OsStrExt;
-    use windows::Win32::System::LibraryLoader::{
-        BeginUpdateResourceW, EndUpdateResourceW, UpdateResourceW,
-    };
+    use std::time::Duration;
+    use windows::Win32::System::LibraryLoader::{BeginUpdateResourceW, EndUpdateResourceW};
     use windows::core::PCWSTR;
 
-    let version_data = build_version_info(info)?;
+    const RETRY_DELAYS_MS: [u64; 6] = [100, 200, 400, 600, 1_000, 1_500];
     let exe_path_wide: Vec<u16> = exe_path
         .as_os_str()
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
-    unsafe {
-        let handle = BeginUpdateResourceW(PCWSTR::from_raw(exe_path_wide.as_ptr()), false)
-            .with_context(|| format!("failed to open PE resources: {}", exe_path.display()))?;
-        let update_result = UpdateResourceW(
+
+    let mut retry_delays = RETRY_DELAYS_MS.iter().copied();
+    loop {
+        let result: std::result::Result<(), (anyhow::Error, bool)> = unsafe {
+            match BeginUpdateResourceW(PCWSTR::from_raw(exe_path_wide.as_ptr()), false) {
+                Err(error) => {
+                    let retryable = is_transient_pe_lock(&error);
+                    Err((
+                        anyhow::Error::from(error).context(format!(
+                            "failed to open PE resources: {}",
+                            exe_path.display()
+                        )),
+                        retryable,
+                    ))
+                }
+                Ok(handle) => match apply(handle) {
+                    Err(error) => {
+                        let _ = EndUpdateResourceW(handle, true);
+                        Err((error, false))
+                    }
+                    Ok(()) => match EndUpdateResourceW(handle, false) {
+                        Ok(()) => Ok(()),
+                        Err(error) => {
+                            let retryable = is_transient_pe_lock(&error);
+                            Err((
+                                anyhow::Error::from(error).context(format!(
+                                    "failed to commit PE resources: {}",
+                                    exe_path.display()
+                                )),
+                                retryable,
+                            ))
+                        }
+                    },
+                },
+            }
+        };
+        match result {
+            Ok(()) => return Ok(()),
+            Err((error, retryable)) => {
+                if retryable && let Some(delay_ms) = retry_delays.next() {
+                    std::thread::sleep(Duration::from_millis(delay_ms));
+                    continue;
+                }
+                return Err(error);
+            }
+        }
+    }
+}
+
+fn is_transient_pe_lock(error: &windows::core::Error) -> bool {
+    let code = error.code().0 as u32;
+    matches!(
+        code,
+        0x8007_0005 // ERROR_ACCESS_DENIED
+            | 0x8007_0020 // ERROR_SHARING_VIOLATION
+            | 0x8007_0021 // ERROR_LOCK_VIOLATION
+            | 0x8007_006E // ERROR_OPEN_FAILED (common under Windows Defender scans)
+    )
+}
+
+pub fn replace_exe_version_info(exe_path: &Path, info: &VersionInfo) -> Result<()> {
+    use windows::Win32::System::LibraryLoader::UpdateResourceW;
+
+    let version_data = build_version_info(info)?;
+    update_pe_resources(exe_path, |handle| unsafe {
+        UpdateResourceW(
             handle,
             resource_id(16),
             resource_id(1),
@@ -43,15 +110,8 @@ pub fn replace_exe_version_info(exe_path: &Path, info: &VersionInfo) -> Result<(
             Some(version_data.as_ptr().cast()),
             version_data.len() as u32,
         )
-        .context("failed to write version resource");
-        if let Err(error) = update_result {
-            let _ = EndUpdateResourceW(handle, true);
-            return Err(error);
-        }
-        EndUpdateResourceW(handle, false)
-            .with_context(|| format!("failed to commit PE resources: {}", exe_path.display()))?;
-    }
-    Ok(())
+        .context("failed to write version resource")
+    })
 }
 
 pub fn language_id(locale: &str) -> u16 {
