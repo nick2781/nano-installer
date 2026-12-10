@@ -440,3 +440,7 @@ Rust doc comment，再退回用例名。
 | `registry_enum_subkeys_lists_created_children` | 验证 `RegistryKey::enum_subkeys` 通过 `RegEnumKeyExW` 枚举注册表键下的直接子键列表。 |
 | `script_primitives_regex_ini_url_uuid_and_file_lock` | 单元测试验证 `read_ini`（兼容 UTF-8 与 UTF-16LE BOM）、`is_file_locked`、`regex_captures`、RFC 3986 `url_encode` 与 RFC 4122 UUID v4 生成。 |
 | `install_writes_help_link_autostart_arguments_and_runs_net_verify_primitives` | 端到端验证 `registry.help_link`、`autostart.arguments`，以及脚本层的 `http_get`、`hash_file`、`verify_signature`、`regex_captures`、`read_ini`、`generate_uuid`、`url_encode`、`get_os_version`、`get_screen_resolution` 与 `get_known_folder`。 |
+| `frameless_page_spec_parses_stack_positioned_gradient_and_dynamic_images` | 验证无边框 GPUI `PageSpec` 可解析圆角、`expanded_height`/`expanded_panel`、`background_bind`、`overlay_gradient`、`stack`、`positioned`、`visible_when` 与语义色 `tone`，并正确收集嵌套 `@key` 翻译键与初始化输入框默认值。 |
+| `bootstrap_set_ui_image_records_and_clears_dynamic_bindings` | 验证 `scripts/bootstrap.rhai` 中的 `set_ui_image` 能展开环境变量、将动态图片路径写入 `BootstrapOutcome::ui_images`，并在传入空路径时清除绑定。 |
+| `gpui_install_path_validation_and_image_magic_detection` | 验证 GPUI 安装路径实时校验（拒绝空路径、相对路径、盘符根目录与非法字符）以及基于文件头魔数识别 PNG/JPEG/WEBP 图片格式的能力。 |
+| `show_dialog_in_silent_mode_returns_empty_without_blocking` | 验证在静默/无窗口运行中调用 `show_dialog(title, message, buttons)` 会记录日志并立即返回空串，不会阻塞安装工作线程。 |

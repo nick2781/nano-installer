@@ -10,10 +10,10 @@ use crate::text_edit::{
     text_input_at, text_input_is_focused, toggle_caret_blink,
 };
 use crate::{
-    DEFAULT_DIALOG_LAYOUT, DIALOG_REPLY, DialogKind, DialogState, DpiContext, FocusRegion,
-    RuntimeState, UI, WM_APP_REFRESH, WM_MOUSELEAVE, WindowAction, accessibility, contrast,
-    install, navigate_back, navigate_forward, runtime_window, shell, show_runtime_error,
-    test_dpi_change,
+    CUSTOM_DIALOG_REPLY, DEFAULT_DIALOG_LAYOUT, DIALOG_REPLY, DialogButton, DialogKind,
+    DialogState, DpiContext, FocusRegion, RuntimeState, UI, WM_APP_REFRESH, WM_MOUSELEAVE,
+    WindowAction, accessibility, contrast, install, navigate_back, navigate_forward,
+    runtime_window, shell, show_runtime_error, test_dpi_change,
 };
 use anyhow::{Context, Result, bail};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -1344,9 +1344,11 @@ unsafe fn open_close_confirm_dialog(window: HWND) -> Result<()> {
             window,
             Some(DialogState {
                 kind: DialogKind::CloseConfirm,
+                title: String::new(),
                 message: question,
                 accept_label: accept,
                 dismiss_label: dismiss,
+                buttons: Vec::new(),
             }),
         )
     }
@@ -1385,9 +1387,11 @@ pub(crate) fn open_notice_dialog(message: String) -> Result<()> {
             .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
         state.interaction.dialog = Some(DialogState {
             kind: DialogKind::Notice,
+            title: String::new(),
             message,
             accept_label: accept,
             dismiss_label: String::new(),
+            buttons: Vec::new(),
         });
         return Ok(());
     }
@@ -1404,9 +1408,11 @@ pub(crate) fn open_notice_dialog(message: String) -> Result<()> {
             window,
             Some(DialogState {
                 kind: DialogKind::Notice,
+                title: String::new(),
                 message,
                 accept_label: accept,
                 dismiss_label: String::new(),
+                buttons: Vec::new(),
             }),
         )
     }
@@ -1459,9 +1465,11 @@ fn script_dialog(kind: DialogKind, title: &str, message: &str) -> Option<bool> {
         {
             state.interaction.dialog = Some(DialogState {
                 kind,
+                title: String::new(),
                 message,
                 accept_label: labels.0,
                 dismiss_label: labels.1,
+                buttons: Vec::new(),
             });
         } else {
             answer_pending_dialog(false);
@@ -1487,9 +1495,11 @@ fn script_dialog(kind: DialogKind, title: &str, message: &str) -> Option<bool> {
             window,
             Some(DialogState {
                 kind,
+                title: String::new(),
                 message,
                 accept_label: labels.0,
                 dismiss_label: labels.1,
+                buttons: Vec::new(),
             }),
         )
     };
@@ -1539,14 +1549,61 @@ fn script_dialog_labels(kind: DialogKind) -> Option<(String, String)> {
     })
 }
 
+/// Shows a composable multi-button modal dialog inside the GPUI wizard and
+/// blocks the worker thread until the user chooses one of `buttons`.
+///
+/// Returns `None` when no GPUI window is open so callers can fall back cleanly.
+pub(crate) fn show_script_dialog(
+    title: &str,
+    message: &str,
+    buttons: Vec<DialogButton>,
+) -> Option<String> {
+    let gpui = UI
+        .get()
+        .and_then(|state| state.lock().ok())
+        .is_some_and(|state| state.gpui_mode);
+    if !gpui || buttons.is_empty() {
+        return None;
+    }
+    answer_pending_dialog(false);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    *CUSTOM_DIALOG_REPLY.lock().ok()? = Some(sender);
+    if let Some(runtime) = UI.get()
+        && let Ok(mut state) = runtime.lock()
+    {
+        state.interaction.dialog = Some(DialogState {
+            kind: DialogKind::Custom,
+            title: title.to_string(),
+            message: message.to_string(),
+            accept_label: String::new(),
+            dismiss_label: String::new(),
+            buttons,
+        });
+    } else {
+        answer_pending_custom_dialog(String::new());
+        return None;
+    }
+    receiver.recv().ok()
+}
+
+/// Hands `button_id` to a script waiting on `show_dialog`.
+#[allow(dead_code)]
+pub(crate) fn answer_pending_custom_dialog(button_id: String) {
+    if let Ok(mut slot) = CUSTOM_DIALOG_REPLY.lock()
+        && let Some(sender) = slot.take()
+    {
+        let _ = sender.send(button_id);
+    }
+}
+
 /// Hands `answer` to the script waiting on the open dialog, if any.
 pub(crate) fn answer_pending_dialog(answer: bool) {
-    let Ok(mut slot) = DIALOG_REPLY.lock() else {
-        return;
-    };
-    if let Some(sender) = slot.take() {
+    if let Ok(mut slot) = DIALOG_REPLY.lock()
+        && let Some(sender) = slot.take()
+    {
         let _ = sender.send(answer);
     }
+    answer_pending_custom_dialog(String::new());
 }
 
 /// Replaces the open dialog, if any, and brings the window up to date.

@@ -801,18 +801,22 @@ fn interaction_with_dialog(dialog: DialogState) -> InteractionState {
 fn notice() -> DialogState {
     DialogState {
         kind: DialogKind::Notice,
+        title: String::new(),
         message: "Everything finished".to_string(),
         accept_label: "OK".to_string(),
         dismiss_label: String::new(),
+        buttons: Vec::new(),
     }
 }
 
 fn close_question() -> DialogState {
     DialogState {
         kind: DialogKind::CloseConfirm,
+        title: String::new(),
         message: "Leave the wizard?".to_string(),
         accept_label: "Exit".to_string(),
         dismiss_label: "Keep going".to_string(),
+        buttons: Vec::new(),
     }
 }
 
@@ -871,9 +875,11 @@ fn a_question_a_script_asks_is_drawn_with_both_of_its_answers() -> anyhow::Resul
     files.insert("layouts/msgBox.xml".to_string(), CARD.as_bytes().to_vec());
     let question = DialogState {
         kind: DialogKind::Question,
+        title: String::new(),
         message: "Install this product?".to_string(),
         accept_label: "Yes".to_string(),
         dismiss_label: "No".to_string(),
+        buttons: Vec::new(),
     };
     let ui = load_layout(
         &files,
@@ -1073,9 +1079,11 @@ fn the_example_dialog_places_its_message_and_both_buttons() -> anyhow::Result<()
         .clone();
     let dialog = DialogState {
         kind: DialogKind::CloseConfirm,
+        title: String::new(),
         message: question.clone(),
         accept_label: locale.get("ok").cloned().unwrap_or_default(),
         dismiss_label: locale.get("cancel").cloned().unwrap_or_default(),
+        buttons: Vec::new(),
     };
     files.insert(
         "locales/zh-CN.json".to_string(),
@@ -1180,12 +1188,14 @@ fn every_shipped_question_keeps_its_answers_inside_the_card() -> anyhow::Result<
         files.insert(format!("locales/{locale_name}.json"), std::fs::read(&path)?);
         let dialog = DialogState {
             kind: DialogKind::CloseConfirm,
+            title: String::new(),
             message: locale
                 .get("close_confirm_message")
                 .cloned()
                 .unwrap_or_default(),
             accept_label: locale.get("ok").cloned().unwrap_or_default(),
             dismiss_label: locale.get("cancel").cloned().unwrap_or_default(),
+            buttons: Vec::new(),
         };
         let ui = load_layout(
             &files,
@@ -6009,9 +6019,11 @@ fn a_dialog_button_is_drawn_from_the_question_rather_than_the_layout() -> anyhow
     );
     let question = DialogState {
         kind: DialogKind::CloseConfirm,
+        title: String::new(),
         message: "Discard the download?".to_string(),
         accept_label: "Continue".to_string(),
         dismiss_label: "Stay here".to_string(),
+        buttons: Vec::new(),
     };
     let ui = load_layout(
         &files,

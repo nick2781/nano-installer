@@ -2697,4 +2697,36 @@ mod tests {
         assert!(matches!(&uuid[19..20], "8" | "9" | "a" | "b"));
         Ok(())
     }
+
+    #[test]
+    fn show_dialog_in_silent_mode_returns_empty_without_blocking() -> Result<()> {
+        let report = Observation::new("script-show-dialog-silent");
+        let previous = crate::silent_mode();
+        crate::mark_silent(true);
+        let result = (|| -> Result<()> {
+            let f = fixture(
+                &deploying_script(&format!(
+                    r#"
+                    let choice = show_dialog(
+                        "App Running",
+                        "Please close the app before continuing.",
+                        [
+                            #{{ id: "kill", label: "Close & Continue", variant: "primary" }},
+                            #{{ id: "retry", label: "Retry", variant: "outline" }},
+                            "cancel"
+                        ]
+                    );
+                    write_file({report}, "choice=" + choice);
+                    "#,
+                    report = report.script_path()
+                )),
+                "",
+            )?;
+            f.install()?;
+            assert_eq!(report.text()?, "choice=");
+            Ok(())
+        })();
+        crate::mark_silent(previous);
+        result
+    }
 }

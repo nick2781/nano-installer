@@ -75,7 +75,7 @@ pub(crate) use layout::{
 };
 pub(crate) use window::{
     ask_script_question, handle_window_action, open_notice_dialog, rebuild_runtime_ui, run_window,
-    set_focused_control, show_script_message,
+    set_focused_control, show_script_dialog, show_script_message,
 };
 #[cfg(test)]
 use window::{centered_bounds, clamped_bounds, next_focus_index, next_reachable_focus_index};
@@ -139,6 +139,7 @@ static UI: OnceLock<Mutex<RuntimeState>> = OnceLock::new();
 /// A script asks on the worker thread and waits here; the click arrives on the
 /// window's thread, so the answer travels back through this channel.
 static DIALOG_REPLY: Mutex<Option<std::sync::mpsc::Sender<bool>>> = Mutex::new(None);
+static CUSTOM_DIALOG_REPLY: Mutex<Option<std::sync::mpsc::Sender<String>>> = Mutex::new(None);
 
 struct RuntimeUi {
     width: i32,
@@ -316,6 +317,14 @@ struct RuntimeState {
     close_requested: bool,
     /// Explicit exit code requested by a worker script during a GUI run.
     requested_exit: Option<i32>,
+    /// Runtime-bound image paths updated via `set_ui_image(key, path)` from
+    /// `scripts/bootstrap.rhai` or task scripts.
+    #[allow(dead_code)]
+    dynamic_images: HashMap<String, PathBuf>,
+    /// Monotonic counter incremented on every `set_ui_image` update so GPUI
+    /// invalidates cached textures cleanly.
+    #[allow(dead_code)]
+    dynamic_images_version: u64,
     /// What the last frame told a client about the task that is running.
     ///
     /// A page that reports progress reports it over and over, and what a client
@@ -420,16 +429,31 @@ struct InteractionState {
 /// another application while the wizard kept waiting for an answer. A dialog is
 /// now built from a project layout and drawn inside the installer window, which
 /// is what makes it look like part of the product and share its z-order.
+/// One button in a script-authored modal dialog (`show_dialog`).
+#[allow(dead_code)]
+#[derive(Clone, Debug)]
+pub(crate) struct DialogButton {
+    pub(crate) id: String,
+    pub(crate) label: String,
+    pub(crate) variant: ui_schema::ButtonVariant,
+}
+
 #[derive(Clone)]
 struct DialogState {
     /// What the question means, which decides what confirming it does.
     kind: DialogKind,
+    /// Optional heading shown above the message body.
+    #[allow(dead_code)]
+    title: String,
     /// Text for the layout's message label.
     message: String,
     /// Label for the layout's confirm button.
     accept_label: String,
     /// Label for the layout's secondary button.
     dismiss_label: String,
+    /// Custom button list for `DialogKind::Custom`.
+    #[allow(dead_code)]
+    buttons: Vec<DialogButton>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -441,6 +465,8 @@ enum DialogKind {
     /// A question a project script asked. Both answers go back to the script
     /// waiting for one, and neither closes the wizard.
     Question,
+    /// A multi-button dialog opened by `show_dialog(title, message, buttons)`.
+    Custom,
 }
 
 impl DialogState {
@@ -1110,6 +1136,7 @@ fn run_embedded(
     let mut auto_start = false;
     let mut auto_launch_on_finish = false;
     let mut auto_close_on_finish = false;
+    let mut dynamic_images = HashMap::new();
     let shared_state = std::sync::Arc::new(Mutex::new(
         bootstrap
             .as_ref()
@@ -1117,6 +1144,7 @@ fn run_embedded(
             .unwrap_or_default(),
     ));
     if let Some(outcome) = bootstrap {
+        dynamic_images = outcome.ui_images;
         if let Some(requested_locale) = outcome.locale
             && std::env::var("NANO_INSTALLER_TEST_LOCALE")
                 .map(|value| value.is_empty())
@@ -1186,6 +1214,8 @@ fn run_embedded(
             auto_close_on_finish,
             close_requested: false,
             requested_exit: None,
+            dynamic_images,
+            dynamic_images_version: 0,
             announced_live: None,
         }))
         .map_err(|_| anyhow::anyhow!("native UI was already initialized"))?;
@@ -1225,11 +1255,32 @@ fn run_embedded(
         auto_close_on_finish,
         close_requested: false,
         requested_exit: None,
+        dynamic_images,
+        dynamic_images_version: 0,
         announced_live,
     }))
     .map_err(|_| anyhow::anyhow!("native UI was already initialized"))?;
     run_window(width, height)?;
     check_requested_exit()
+}
+
+/// Updates a named runtime UI image binding (read by GPUI `background_bind` and
+/// `Image.bind`) and bumps the cache invalidation version.
+pub(crate) fn set_runtime_ui_image(key: &str, path: PathBuf) {
+    let trimmed = key.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if let Some(runtime) = UI.get()
+        && let Ok(mut state) = runtime.lock()
+    {
+        if path.as_os_str().is_empty() {
+            state.dynamic_images.remove(trimmed);
+        } else {
+            state.dynamic_images.insert(trimmed.to_string(), path);
+        }
+        state.dynamic_images_version = state.dynamic_images_version.wrapping_add(1);
+    }
 }
 
 fn check_requested_exit() -> Result<()> {

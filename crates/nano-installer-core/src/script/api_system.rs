@@ -293,6 +293,55 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
         result == windows::Win32::UI::WindowsAndMessaging::IDYES
     });
 
+    engine.register_fn(
+        "show_dialog",
+        |title: &str, message: &str, buttons: Array| -> String {
+            let parsed = parse_dialog_buttons(buttons);
+            if parsed.is_empty() {
+                return String::new();
+            }
+            if crate::silent_mode() {
+                log(
+                    "warn",
+                    &format!("{title}: {message} (no answer during a windowless run; returning empty button id)"),
+                );
+                return String::new();
+            }
+            if let Some(chosen) = crate::show_script_dialog(title, message, parsed.clone()) {
+                return chosen;
+            }
+            // Fallback when running without GPUI dialog chrome: map 1-3 buttons
+            // to standard Windows MessageBoxW styles.
+            let style = match parsed.len() {
+                1 => windows::Win32::UI::WindowsAndMessaging::MB_OK,
+                2 => windows::Win32::UI::WindowsAndMessaging::MB_YESNO,
+                _ => windows::Win32::UI::WindowsAndMessaging::MB_YESNOCANCEL,
+            };
+            let result = unsafe {
+                windows::Win32::UI::WindowsAndMessaging::MessageBoxW(
+                    crate::runtime_window().ok(),
+                    &windows::core::HSTRING::from(message),
+                    &windows::core::HSTRING::from(title),
+                    style | windows::Win32::UI::WindowsAndMessaging::MB_ICONQUESTION,
+                )
+            };
+            match result {
+                windows::Win32::UI::WindowsAndMessaging::IDOK
+                | windows::Win32::UI::WindowsAndMessaging::IDYES => parsed[0].id.clone(),
+                windows::Win32::UI::WindowsAndMessaging::IDNO => parsed
+                    .get(1)
+                    .map(|b| b.id.clone())
+                    .unwrap_or_default(),
+                windows::Win32::UI::WindowsAndMessaging::IDCANCEL => parsed
+                    .get(2)
+                    .or_else(|| parsed.last())
+                    .map(|b| b.id.clone())
+                    .unwrap_or_default(),
+                _ => String::new(),
+            }
+        },
+    );
+
     let c = context.clone();
     engine.register_fn(
         "run_tracked_uninstall",
@@ -413,4 +462,52 @@ fn message_box(
             windows::Win32::UI::WindowsAndMessaging::MB_OK | icon,
         );
     }
+}
+
+fn parse_dialog_buttons(items: Array) -> Vec<crate::DialogButton> {
+    let mut out = Vec::new();
+    for item in items {
+        if let Some(map) = item.clone().try_cast::<Map>() {
+            let id = map
+                .get("id")
+                .and_then(|v| v.clone().into_string().ok())
+                .unwrap_or_default();
+            let label = map
+                .get("label")
+                .and_then(|v| v.clone().into_string().ok())
+                .unwrap_or_else(|| id.clone());
+            if id.trim().is_empty() && label.trim().is_empty() {
+                continue;
+            }
+            let variant = match map
+                .get("variant")
+                .and_then(|v| v.clone().into_string().ok())
+                .unwrap_or_default()
+                .trim()
+                .to_ascii_lowercase()
+                .as_str()
+            {
+                "primary" => crate::ui_schema::ButtonVariant::Primary,
+                "outline" => crate::ui_schema::ButtonVariant::Outline,
+                "ghost" => crate::ui_schema::ButtonVariant::Ghost,
+                "danger" => crate::ui_schema::ButtonVariant::Danger,
+                _ => crate::ui_schema::ButtonVariant::Secondary,
+            };
+            out.push(crate::DialogButton {
+                id: if id.is_empty() { label.clone() } else { id },
+                label,
+                variant,
+            });
+        } else if let Ok(text) = item.into_string() {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                out.push(crate::DialogButton {
+                    id: trimmed.to_string(),
+                    label: trimmed.to_string(),
+                    variant: crate::ui_schema::ButtonVariant::Secondary,
+                });
+            }
+        }
+    }
+    out
 }
