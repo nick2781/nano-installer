@@ -351,6 +351,78 @@ impl ScriptContext {
         Some(current)
     }
 
+    /// Returns the currently active UI/runtime locale (reflecting live language
+    /// selection or `bootstrap.rhai`'s `set_locale(...)`).
+    pub(super) fn active_locale(&self) -> String {
+        if let Some(chosen) = self
+            .inner
+            .choices
+            .get("language")
+            .filter(|value| !value.trim().is_empty())
+        {
+            return chosen.clone();
+        }
+        if let Some(runtime_locale) = crate::current_runtime_locale() {
+            return runtime_locale;
+        }
+        self.inner.config["localization"]["default_locale"]
+            .as_str()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or("en-US")
+            .to_string()
+    }
+
+    /// Looks up `key` (with optional leading `@`) in the active locale file,
+    /// falling back to the project's default locale and then `key` itself.
+    pub(super) fn translate(&self, key: &str) -> String {
+        let lookup = key.strip_prefix('@').unwrap_or(key).trim();
+        if lookup.is_empty() {
+            return String::new();
+        }
+        let locales_dir = self.inner.config["resources"]["locales_dir"]
+            .as_str()
+            .unwrap_or("locales")
+            .trim_end_matches(['/', '\\']);
+        let active = self.active_locale();
+        let default = self.inner.config["localization"]["default_locale"]
+            .as_str()
+            .unwrap_or("en-US");
+        for locale in [active.as_str(), default] {
+            if locale.trim().is_empty() {
+                continue;
+            }
+            let entry = format!("{locales_dir}/{locale}.json");
+            if let Some(value) = self.read_locale_key(&entry, lookup) {
+                return value;
+            }
+        }
+        lookup.to_string()
+    }
+
+    /// Resolves `@key` references in script-supplied UI text while leaving
+    /// literal strings untouched.
+    pub(super) fn resolve_ui_text(&self, text: &str) -> String {
+        if let Some(key) = text.strip_prefix('@') {
+            let translated = self.translate(key);
+            if translated != key.trim() {
+                return translated;
+            }
+        }
+        text.to_string()
+    }
+
+    fn read_locale_key(&self, entry: &str, key: &str) -> Option<String> {
+        let bytes = self
+            .inner
+            .bundle
+            .read_file(entry)
+            .ok()
+            .or_else(|| crate::read_runtime_bundle_file(entry))?;
+        let trimmed = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
+        let map: serde_json::Value = serde_json::from_slice(trimmed).ok()?;
+        map.get(key)?.as_str().map(str::to_string)
+    }
+
     pub(super) fn checkbox(&self, id: &str) -> bool {
         self.inner.checkboxes.get(id).copied().unwrap_or(false)
     }

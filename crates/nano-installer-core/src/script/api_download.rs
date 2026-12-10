@@ -198,11 +198,24 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
             let parsed = parse_http_options(&options);
             let span = (end - start).max(0.0);
             let mut last_percent = start;
+            let mut last_reported_bytes = 0u64;
             let status = run_http_get_to_file(
                 url,
                 &target,
                 &parsed,
                 &mut |downloaded, total| {
+                    let should_update_bytes = downloaded == 0
+                        || downloaded.saturating_sub(last_reported_bytes) >= 256 * 1024
+                        || total.is_some_and(|t| downloaded >= t);
+                    if should_update_bytes {
+                        last_reported_bytes = downloaded;
+                        c.set_shared_state("download_bytes", &downloaded.to_string());
+                        c.set_shared_state("download_total_bytes", &total.unwrap_or(0).to_string());
+                        c.set_shared_state(
+                            "download_text",
+                            &format_transfer_progress(downloaded, total),
+                        );
+                    }
                     if let Some(total) = total
                         && total > 0
                     {
@@ -224,10 +237,27 @@ pub(super) fn register(engine: &mut Engine, context: ScriptContext) {
     );
 }
 
+fn format_transfer_progress(downloaded: u64, total: Option<u64>) -> String {
+    const MIB: f64 = 1024.0 * 1024.0;
+    let dl_mb = downloaded as f64 / MIB;
+    match total {
+        Some(total) if total > 0 => format!("{dl_mb:.1} MB / {:.1} MB", total as f64 / MIB),
+        _ => format!("{dl_mb:.1} MB"),
+    }
+}
+
 fn parse_http_options(map: &Map) -> HttpOptions {
     let mut options = HttpOptions::default();
     if let Some(timeout) = map.get("timeout_ms").and_then(|v| v.as_int().ok()) {
         options.timeout_ms = u32::try_from(timeout.clamp(100, 600_000)).unwrap_or(30_000);
+    }
+    if let Some(connect) = map.get("connect_timeout_ms").and_then(|v| v.as_int().ok()) {
+        options.connect_timeout_ms =
+            Some(u32::try_from(connect.clamp(100, 120_000)).unwrap_or(5_000));
+    }
+    if let Some(receive) = map.get("receive_timeout_ms").and_then(|v| v.as_int().ok()) {
+        options.receive_timeout_ms =
+            Some(u32::try_from(receive.clamp(100, 600_000)).unwrap_or(30_000));
     }
     if let Some(follow) = map.get("follow_redirects").and_then(|v| v.as_bool().ok()) {
         options.follow_redirects = follow;
@@ -235,7 +265,7 @@ fn parse_http_options(map: &Map) -> HttpOptions {
     if let Some(max_bytes) = map.get("max_body_bytes").and_then(|v| v.as_int().ok())
         && max_bytes > 0
     {
-        options.max_body_bytes = usize::try_from(max_bytes).unwrap_or(options.max_body_bytes);
+        options.max_body_bytes = u64::try_from(max_bytes).ok();
     }
     if let Some(headers) = map.get("headers").and_then(|v| v.clone().try_cast::<Map>()) {
         for (k, v) in headers {
@@ -343,5 +373,37 @@ fn download(
             log("error", &format!("download_file {url} failed: {error:#}"));
             false
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{format_transfer_progress, parse_http_options};
+    use rhai::{Dynamic, Map};
+
+    #[test]
+    fn parse_http_options_reads_timeouts_and_max_body_bytes() {
+        let mut map = Map::new();
+        map.insert("timeout_ms".into(), Dynamic::from(15_000_i64));
+        map.insert("connect_timeout_ms".into(), Dynamic::from(2_500_i64));
+        map.insert("receive_timeout_ms".into(), Dynamic::from(12_000_i64));
+        map.insert("max_body_bytes".into(), Dynamic::from(1_048_576_i64));
+        map.insert("follow_redirects".into(), Dynamic::from(false));
+        let parsed = parse_http_options(&map);
+        assert_eq!(parsed.timeout_ms, 15_000);
+        assert_eq!(parsed.connect_timeout_ms, Some(2_500));
+        assert_eq!(parsed.receive_timeout_ms, Some(12_000));
+        assert_eq!(parsed.max_body_bytes, Some(1_048_576));
+        assert!(!parsed.follow_redirects);
+    }
+
+    #[test]
+    fn format_transfer_progress_handles_known_and_unknown_totals() {
+        assert_eq!(
+            format_transfer_progress(5 * 1024 * 1024, Some(20 * 1024 * 1024)),
+            "5.0 MB / 20.0 MB"
+        );
+        assert_eq!(format_transfer_progress(1536 * 1024, None), "1.5 MB");
+        assert_eq!(format_transfer_progress(1024 * 1024, Some(0)), "1.0 MB");
     }
 }

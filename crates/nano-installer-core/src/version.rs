@@ -8,6 +8,9 @@ pub struct VersionInfo {
     pub product_version: String,
     pub file_description: String,
     pub file_version: String,
+    /// Optional free-form display string for `StringFileInfo.FileVersion` (for
+    /// example a CI run ID) while `VS_FIXEDFILEINFO` keeps numeric `file_version`.
+    pub file_version_string: Option<String>,
     pub company_name: Option<String>,
     pub copyright: Option<String>,
     pub comments: Option<String>,
@@ -83,9 +86,15 @@ fn resource_id(id: u16) -> windows::core::PCWSTR {
 fn build_version_info(info: &VersionInfo) -> Result<Vec<u8>> {
     let file_version = parse_version(&info.file_version)?;
     let product_version = parse_version(&info.product_version)?;
+    let file_version_display = info
+        .file_version_string
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .unwrap_or(info.file_version.as_str());
     let strings = [
         ("FileDescription", info.file_description.as_str()),
-        ("FileVersion", info.file_version.as_str()),
+        ("FileVersion", file_version_display),
         ("InternalName", info.internal_name.as_str()),
         ("OriginalFilename", info.original_filename.as_str()),
         ("ProductName", info.product_name.as_str()),
@@ -288,6 +297,7 @@ mod tests {
             product_version: "1.0.0".to_string(),
             file_description: "TapTap Installer".to_string(),
             file_version: "1.0.0".to_string(),
+            file_version_string: None,
             company_name: Some("易玩（上海）网络科技有限公司".to_string()),
             copyright: Some("© 2025 TapTap".to_string()),
             comments: Some("ch:sem".to_string()),
@@ -312,6 +322,32 @@ mod tests {
                 .any(|window| window == comments_utf16)
         );
         assert!(data.len() > 52);
+        Ok(())
+    }
+
+    #[test]
+    fn uses_file_version_string_override_in_string_table() -> anyhow::Result<()> {
+        let data = build_version_info(&VersionInfo {
+            product_name: "TapTap".to_string(),
+            product_version: "2.3.4".to_string(),
+            file_description: "TapTap Installer".to_string(),
+            file_version: "2.3.4.0".to_string(),
+            file_version_string: Some("987654321".to_string()),
+            company_name: None,
+            copyright: None,
+            comments: None,
+            internal_name: "TapTap".to_string(),
+            original_filename: "TapTap_Setup.exe".to_string(),
+            language_id: language_id("en-US"),
+        })?;
+        let custom_utf16 = "987654321"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect::<Vec<_>>();
+        assert!(
+            data.windows(custom_utf16.len())
+                .any(|window| window == custom_utf16)
+        );
         Ok(())
     }
 

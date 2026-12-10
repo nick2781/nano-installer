@@ -50,6 +50,14 @@ pub struct BuildRequest {
     /// uninstaller to embed via `NVPATCH1` instead of rebuilding and re-signing
     /// `uninst.exe` on every channel build.
     pub reuse_uninstaller: Option<PathBuf>,
+    /// Optional external payload archive path (outside `project_dir`), bundled
+    /// under `resources.payload_file` (or `payload/<filename>`) without mutating
+    /// the project tree.
+    pub payload: Option<PathBuf>,
+    /// Optional external tools directory (outside `project_dir`), bundled under
+    /// `tools/` with `resources.tools_dir = "tools"` without mutating the
+    /// project tree.
+    pub tools_dir: Option<PathBuf>,
 }
 
 impl BuildRequest {
@@ -63,6 +71,8 @@ impl BuildRequest {
             config_overrides: Vec::new(),
             export_uninstaller: None,
             reuse_uninstaller: None,
+            payload: None,
+            tools_dir: None,
         }
     }
 }
@@ -249,9 +259,98 @@ pub struct MsiSummary {
 }
 
 pub fn inspect_project(project: impl AsRef<Path>) -> Result<ProjectSummary> {
+    inspect_project_with_options(project, None, None)
+}
+
+pub fn inspect_project_with_options(
+    project: impl AsRef<Path>,
+    payload_override: Option<&Path>,
+    tools_dir_override: Option<&Path>,
+) -> Result<ProjectSummary> {
     let project = project.as_ref();
-    let config = read_project_config(project)?;
-    inspect_project_with_config(project, &config)
+    let mut config = read_project_config(project)?;
+    let (resolved_payload, resolved_tools) =
+        normalize_external_inputs(&mut config, payload_override, tools_dir_override)?;
+    inspect_project_with_config(
+        project,
+        &config,
+        resolved_payload.as_deref(),
+        resolved_tools.as_deref(),
+    )
+}
+
+fn normalize_external_inputs(
+    config: &mut serde_json::Value,
+    payload_override: Option<&Path>,
+    tools_dir_override: Option<&Path>,
+) -> Result<(Option<PathBuf>, Option<PathBuf>)> {
+    let mut external_payload = None;
+    if let Some(path) = payload_override {
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|n| !n.is_empty())
+            .unwrap_or("app.7z");
+        let virtual_name = format!("payload/{file_name}");
+        set_nested_string(config, &["resources", "payload_file"], &virtual_name)?;
+        external_payload = Some(path.to_path_buf());
+    } else if let Some(configured) = configured_payload_file(config).map(str::to_string) {
+        let candidate = Path::new(&configured);
+        if candidate.is_absolute() {
+            let file_name = candidate
+                .file_name()
+                .and_then(|n| n.to_str())
+                .filter(|n| !n.is_empty())
+                .unwrap_or("app.7z");
+            let virtual_name = format!("payload/{file_name}");
+            set_nested_string(config, &["resources", "payload_file"], &virtual_name)?;
+            external_payload = Some(candidate.to_path_buf());
+        }
+    }
+
+    let mut external_tools = None;
+    if let Some(dir) = tools_dir_override {
+        if !dir.is_dir() {
+            bail!("missing tools directory: {}", dir.display());
+        }
+        set_nested_string(config, &["resources", "tools_dir"], "tools")?;
+        external_tools = Some(dir.to_path_buf());
+    } else if let Some(configured) = config["resources"]["tools_dir"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+    {
+        let candidate = Path::new(&configured);
+        if candidate.is_absolute() {
+            if !candidate.is_dir() {
+                bail!("missing tools directory: {}", candidate.display());
+            }
+            set_nested_string(config, &["resources", "tools_dir"], "tools")?;
+            external_tools = Some(candidate.to_path_buf());
+        }
+    }
+
+    Ok((external_payload, external_tools))
+}
+
+fn set_nested_string(config: &mut serde_json::Value, segments: &[&str], value: &str) -> Result<()> {
+    let mut cursor = config
+        .as_object_mut()
+        .context("installer_config.json root must be a JSON object")?;
+    for segment in &segments[..segments.len() - 1] {
+        let entry = cursor
+            .entry((*segment).to_string())
+            .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()));
+        cursor = entry
+            .as_object_mut()
+            .with_context(|| format!("section `{segment}` must be a JSON object"))?;
+    }
+    cursor.insert(
+        segments[segments.len() - 1].to_string(),
+        serde_json::Value::String(value.to_string()),
+    );
+    Ok(())
 }
 
 fn configured_payload_file(config: &serde_json::Value) -> Option<&str> {
@@ -277,12 +376,16 @@ fn project_embeds_uninstaller(
 fn inspect_project_with_config(
     project: &Path,
     config: &serde_json::Value,
+    payload_override: Option<&Path>,
+    tools_dir_override: Option<&Path>,
 ) -> Result<ProjectSummary> {
     config::audit(config)?;
     let output_path = default_output_for_project(project, config)?;
-    let (payload_path, declared_format, payload_size) = if let Some(payload_rel) =
-        configured_payload_file(config)
-    {
+    let (payload_path, declared_format, payload_size) = if let Some(external) = payload_override {
+        let format = payload_format(external)?;
+        let size = std::fs::metadata(external)?.len();
+        (external.to_path_buf(), format, size)
+    } else if let Some(payload_rel) = configured_payload_file(config) {
         let path = project.join(payload_rel);
         let format = payload_format(&path)?;
         let size = std::fs::metadata(&path)?.len();
@@ -367,7 +470,13 @@ fn inspect_project_with_config(
     let default_install_path = config["install"]["default_path"]
         .as_str()
         .map(str::to_string);
-    validate_project_paths(project, config, installer_icon.as_deref())?;
+    validate_project_paths(
+        project,
+        config,
+        installer_icon.as_deref(),
+        tools_dir_override,
+    )?;
+    validate_project_scripts(project)?;
     let manifest = manifest::ManifestSettings::from_config(config);
     let ui_settings = crate::ui_schema::UiSettings::from_config(config)?;
     let (layout_format, has_json_layout) = detect_project_layout_format(config);
@@ -491,7 +600,17 @@ pub fn build_project_with_progress(
     let project = request.project_dir;
     let mut config = read_project_config(&project)?;
     apply_config_overrides(&mut config, &request.config_overrides)?;
-    let mut summary = inspect_project_with_config(&project, &config)?;
+    let (external_payload, external_tools) = normalize_external_inputs(
+        &mut config,
+        request.payload.as_deref(),
+        request.tools_dir.as_deref(),
+    )?;
+    let mut summary = inspect_project_with_config(
+        &project,
+        &config,
+        external_payload.as_deref(),
+        external_tools.as_deref(),
+    )?;
     if let Some(output) = request.output {
         summary.output_path = output;
     }
@@ -755,17 +874,23 @@ pub fn build_project_with_progress(
     }
     progress(BuildEvent {
         stage: BuildStage::Packing,
-        message: "Bundled runtime install handler (runs only after the user clicks Install): staged payload extraction, uninstaller deployment, manifest and registry registration"
-            .to_string(),
+        message: if has_payload {
+            "Bundled runtime install handler (runs only after the user clicks Install): staged payload extraction, uninstaller deployment, manifest and registry registration"
+                .to_string()
+        } else {
+            "Bundled payload-less script bootstrapper runtime".to_string()
+        },
     });
     if let Some(plan) = update_plan {
         extras.push((delta::UPDATE_PLAN.to_string(), plan));
     }
+    let effective_payload_override = update_archive.as_deref().or(external_payload.as_deref());
     let bundle = match pack_project_with_config(
         &project,
         &config,
         extras,
-        update_archive.as_deref(),
+        effective_payload_override,
+        external_tools.as_deref(),
         true,
         // The setup can open every page the project declares, so it carries them
         // all; only the icons it injects as resources stay out.
@@ -994,6 +1119,7 @@ fn build_uninstaller_executable(
         config,
         mode_marker,
         None,
+        None,
         false,
         contents,
         |message| {
@@ -1180,11 +1306,17 @@ pub(crate) fn installer_version_info(
     let locale = config["localization"]["default_locale"]
         .as_str()
         .unwrap_or("en-US");
+    let file_version_string = project["file_version_string"]
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
     Ok(version::VersionInfo {
         product_name,
         product_version: file_version.clone(),
         file_description,
         file_version,
+        file_version_string,
         company_name: project["publisher"].as_str().map(str::to_string),
         copyright: project["copyright"].as_str().map(str::to_string),
         comments: project["comments"].as_str().map(str::to_string),
@@ -1207,6 +1339,11 @@ pub(crate) fn uninstaller_version_info(
         .as_str()
         .unwrap_or(env!("CARGO_PKG_VERSION"));
     let file_version = project["file_version"].as_str().unwrap_or(project_version);
+    let file_version_string = project["file_version_string"]
+        .as_str()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
     let internal_name = project["output_name"].as_str().unwrap_or(product_name);
     let locale = config["localization"]["default_locale"]
         .as_str()
@@ -1216,6 +1353,7 @@ pub(crate) fn uninstaller_version_info(
         product_version: file_version.to_string(),
         file_description: format!("{product_name} Uninstaller"),
         file_version: file_version.to_string(),
+        file_version_string,
         company_name: project["publisher"].as_str().map(str::to_string),
         copyright: project["copyright"].as_str().map(str::to_string),
         comments: None,
@@ -1261,9 +1399,24 @@ pub(crate) fn validate_project_paths(
     project: &Path,
     config: &serde_json::Value,
     installer_icon: Option<&Path>,
+    tools_dir_override: Option<&Path>,
 ) -> Result<()> {
     if let Some(name) = config["output"]["uninstaller_name"].as_str() {
         validate_output_filename(name, "output.uninstaller_name")?;
+    }
+    if let Some(dir) = tools_dir_override {
+        if !dir.is_dir() {
+            bail!("missing tools directory: {}", dir.display());
+        }
+    } else if let Some(configured_tools) = config["resources"]["tools_dir"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let path = project.join(configured_tools);
+        if !path.is_dir() {
+            bail!("missing tools directory: {}", path.display());
+        }
     }
     for (key, fallback) in [
         ("layouts_dir", "layouts"),
@@ -1309,6 +1462,45 @@ pub(crate) fn validate_project_paths(
         .or_else(|| config["project"]["version"].as_str())
         .unwrap_or(env!("CARGO_PKG_VERSION"));
     version::validate_version(version)?;
+    Ok(())
+}
+
+/// Syntax-checks every `.rhai` file under `project/scripts/` so script syntax
+/// errors fail `inspect` and `build` rather than surfacing only on target machines.
+fn validate_project_scripts(project: &Path) -> Result<()> {
+    let scripts_dir = project.join("scripts");
+    if !scripts_dir.is_dir() {
+        return Ok(());
+    }
+    let engine = rhai::Engine::new();
+    validate_rhai_dir(&engine, project, &scripts_dir)
+}
+
+fn validate_rhai_dir(engine: &rhai::Engine, root: &Path, directory: &Path) -> Result<()> {
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            validate_rhai_dir(engine, root, &path)?;
+        } else if path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("rhai"))
+        {
+            let data = std::fs::read(&path)
+                .with_context(|| format!("failed to read script {}", path.display()))?;
+            let source = std::str::from_utf8(without_byte_order_mark(&data))
+                .with_context(|| format!("script {} is not valid UTF-8", path.display()))?;
+            let display_rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            engine
+                .compile(source)
+                .map_err(|error| anyhow::anyhow!("syntax error in {display_rel}: {error}"))?;
+        }
+    }
     Ok(())
 }
 
@@ -1680,17 +1872,20 @@ pub(crate) fn pack_project_with_progress(
         &config,
         extras,
         payload_override,
+        None,
         include_payload,
         contents,
         progress,
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn pack_project_with_config(
     project: &Path,
     config: &serde_json::Value,
     extras: Vec<(String, Vec<u8>)>,
     payload_override: Option<&Path>,
+    tools_dir_override: Option<&Path>,
     include_payload: bool,
     contents: BundleContents,
     mut progress: impl FnMut(String),
@@ -1743,17 +1938,34 @@ pub(crate) fn pack_project_with_config(
             );
         }
     }
-    // Tools are opt-in: a project that names a directory ships it whole, and a
-    // project that names none bundles nothing, however its tree looks on disk.
-    if let Some(directory) = config["resources"]["tools_dir"].as_str() {
-        let file_count_before = files.len();
-        let size_before = collected_size(&files);
-        collect_directory(project, &project.join(directory), &mut files)?;
-        progress(format!(
-            "Collected {directory}/: {} files ({})",
-            files.len() - file_count_before,
-            format_build_size(collected_size(&files) - size_before)
-        ));
+    // Tools are opt-in: a project that names a directory (or passes `--tools-dir`)
+    // ships it in the installer bundle without bloating the uninstaller.
+    if include_payload {
+        if let Some(external_tools) = tools_dir_override {
+            let prefix = config["resources"]["tools_dir"]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("tools");
+            let file_count_before = files.len();
+            let size_before = collected_size(&files);
+            collect_directory_under(external_tools, external_tools, prefix, &mut files)?;
+            progress(format!(
+                "Collected {prefix}/ (from {}): {} files ({})",
+                external_tools.display(),
+                files.len() - file_count_before,
+                format_build_size(collected_size(&files) - size_before)
+            ));
+        } else if let Some(directory) = config["resources"]["tools_dir"].as_str() {
+            let file_count_before = files.len();
+            let size_before = collected_size(&files);
+            collect_directory(project, &project.join(directory), &mut files)?;
+            progress(format!(
+                "Collected {directory}/: {} files ({})",
+                files.len() - file_count_before,
+                format_build_size(collected_size(&files) - size_before)
+            ));
+        }
     }
     // Plugins are opt-in the same way, and every DLL among them is checked here
     // rather than at install time: a 32-bit image can never be loaded by this
@@ -1918,6 +2130,42 @@ fn collect_directory(
     Ok(())
 }
 
+fn collect_directory_under(
+    root: &Path,
+    directory: &Path,
+    virtual_prefix: &str,
+    files: &mut Vec<(String, Vec<u8>)>,
+) -> Result<()> {
+    let prefix = virtual_prefix.trim_matches(['/', '\\']);
+    for entry in std::fs::read_dir(directory)
+        .with_context(|| format!("missing directory: {}", directory.display()))?
+    {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            collect_directory_under(root, &path, prefix, files)?;
+        } else {
+            let rel = path
+                .strip_prefix(root)?
+                .to_string_lossy()
+                .replace('\\', "/");
+            let name = if prefix.is_empty() {
+                rel
+            } else {
+                format!("{prefix}/{rel}")
+            };
+            let data = std::fs::read(&path)?;
+            let data = if name.to_ascii_lowercase().ends_with(".json") {
+                without_byte_order_mark(&data).to_vec()
+            } else {
+                data
+            };
+            files.push((name, data));
+        }
+    }
+    Ok(())
+}
+
 fn collect_file(root: &Path, path: &Path, files: &mut Vec<(String, Vec<u8>)>) -> Result<()> {
     if !path.is_file() {
         bail!("missing project file: {}", path.display());
@@ -1936,4 +2184,163 @@ fn collect_file(root: &Path, path: &Path, files: &mut Vec<(String, Vec<u8>)>) ->
     };
     files.push((name, data));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::BundleIndex;
+    use serde_json::json;
+
+    fn write_minimal_project(root: &Path, payload_file: Option<&str>) -> Result<()> {
+        std::fs::create_dir_all(root.join("layouts"))?;
+        std::fs::create_dir_all(root.join("assets"))?;
+        std::fs::create_dir_all(root.join("locales"))?;
+        std::fs::create_dir_all(root.join("scripts"))?;
+        let mut resources = json!({
+            "layouts_dir": "layouts",
+            "assets_dir": "assets",
+            "locales_dir": "locales"
+        });
+        if let Some(payload) = payload_file {
+            resources["payload_file"] = json!(payload);
+        }
+        std::fs::write(
+            root.join("installer_config.json"),
+            serde_json::to_vec_pretty(&json!({
+                "project": {
+                    "name": "ExternalInputsTest",
+                    "version": "1.2.3",
+                    "file_version": "1.2.3.4",
+                    "file_version_string": "987654321",
+                    "publisher": "Test"
+                },
+                "localization": {
+                    "default_locale": "en-US",
+                    "supported_locales": ["en-US"]
+                },
+                "resources": resources,
+                "output": {
+                    "installer_name": "TestSetup.exe"
+                },
+                "wizard": {
+                    "pages": [
+                        { "id": "welcome", "layout": "layouts/welcome.json" }
+                    ]
+                }
+            }))?,
+        )?;
+        std::fs::write(
+            root.join("layouts/welcome.json"),
+            r#"{"width":640,"height":420,"body":[]}"#,
+        )?;
+        std::fs::write(root.join("locales/en-US.json"), r#"{"title":"Test"}"#)?;
+        Ok(())
+    }
+
+    #[test]
+    fn inspect_and_pack_support_external_payload_and_tools_dir_without_mutating_project()
+    -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let project = dir.path().join("project");
+        write_minimal_project(&project, None)?;
+
+        let external_dir = dir.path().join("external");
+        std::fs::create_dir_all(external_dir.join("tools/sub"))?;
+        let payload_path = external_dir.join("release.7z");
+        std::fs::write(
+            &payload_path,
+            [0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0x00, 0x04],
+        )?;
+        let tools_dir = external_dir.join("tools");
+        std::fs::write(tools_dir.join("helper.exe"), b"tool-bin")?;
+        std::fs::write(tools_dir.join("sub/data.txt"), b"nested")?;
+
+        let summary =
+            inspect_project_with_options(&project, Some(&payload_path), Some(&tools_dir))?;
+        assert_eq!(summary.payload_path, payload_path);
+        assert_eq!(summary.payload_format, PayloadFormat::SevenZip);
+        assert!(!project.join("payload").exists());
+        assert!(!project.join("tools").exists());
+
+        let mut config = read_project_config(&project)?;
+        let (ext_payload, ext_tools) =
+            normalize_external_inputs(&mut config, Some(&payload_path), Some(&tools_dir))?;
+        let installer_bundle = pack_project_with_config(
+            &project,
+            &config,
+            Vec::new(),
+            ext_payload.as_deref(),
+            ext_tools.as_deref(),
+            true,
+            BundleContents::default(),
+            |_| {},
+        )?;
+        let installer_host = dir.path().join("installer.bin");
+        let mut raw = b"MZstub".to_vec();
+        raw.extend_from_slice(&installer_bundle);
+        raw.extend_from_slice(&(installer_bundle.len() as u64).to_le_bytes());
+        raw.extend_from_slice(FOOTER_MAGIC);
+        std::fs::write(&installer_host, &raw)?;
+        let index = BundleIndex::read(&installer_host)?
+            .ok_or_else(|| anyhow::anyhow!("expected installer bundle"))?;
+        assert!(index.read_file("payload/release.7z").is_ok());
+        assert_eq!(index.read_file("tools/helper.exe")?, b"tool-bin");
+        assert_eq!(index.read_file("tools/sub/data.txt")?, b"nested");
+        let bundled_cfg = index.read_config()?;
+        assert_eq!(
+            bundled_cfg["resources"]["payload_file"].as_str(),
+            Some("payload/release.7z")
+        );
+        assert_eq!(
+            bundled_cfg["resources"]["tools_dir"].as_str(),
+            Some("tools")
+        );
+
+        // Uninstaller bundle must omit payload and tools_dir.
+        let uninst_bundle = pack_project_with_config(
+            &project,
+            &config,
+            Vec::new(),
+            ext_payload.as_deref(),
+            ext_tools.as_deref(),
+            false,
+            BundleContents::default(),
+            |_| {},
+        )?;
+        let uninst_host = dir.path().join("uninst.bin");
+        let mut uninst_raw = b"MZstub".to_vec();
+        uninst_raw.extend_from_slice(&uninst_bundle);
+        uninst_raw.extend_from_slice(&(uninst_bundle.len() as u64).to_le_bytes());
+        uninst_raw.extend_from_slice(FOOTER_MAGIC);
+        std::fs::write(&uninst_host, &uninst_raw)?;
+        let uninst_index = BundleIndex::read(&uninst_host)?
+            .ok_or_else(|| anyhow::anyhow!("expected uninstaller bundle"))?;
+        assert!(uninst_index.read_file("payload/release.7z").is_err());
+        assert!(uninst_index.read_file("tools/helper.exe").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn inspect_rejects_rhai_syntax_errors_and_accepts_payloadless_projects() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let project = dir.path().join("payloadless");
+        write_minimal_project(&project, None)?;
+        std::fs::write(project.join("scripts/bootstrap.rhai"), "let x = 1 + 2;\n")?;
+
+        let summary = inspect_project(&project)?;
+        assert!(summary.payload_path.as_os_str().is_empty());
+
+        std::fs::write(
+            project.join("scripts/install.rhai"),
+            "let broken = (1 + ;\n",
+        )?;
+        let err = inspect_project(&project).expect_err("invalid Rhai syntax must fail inspect");
+        assert!(
+            err.to_string()
+                .contains("syntax error in scripts/install.rhai"),
+            "unexpected error: {err:#}"
+        );
+        Ok(())
+    }
 }

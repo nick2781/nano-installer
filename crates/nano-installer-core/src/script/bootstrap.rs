@@ -64,17 +64,40 @@ pub(crate) fn run_bootstrap(
 ) -> Result<BootstrapOutcome> {
     let config = bundle.read_config()?;
     let source = super::context::read_script(bundle, BOOTSTRAP_SCRIPT)?;
-    run_bootstrap_source(config, mode, cli_args, &source)
+    run_bootstrap_inner(Some(bundle), config, mode, cli_args, &source)
 }
 
 /// Evaluates `source` as a bootstrap script against `config`, `mode`, and `cli_args`.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn run_bootstrap_source(
     config: serde_json::Value,
     mode: Mode,
     cli_args: &[String],
     source: &str,
 ) -> Result<BootstrapOutcome> {
+    run_bootstrap_inner(None, config, mode, cli_args, source)
+}
+
+fn run_bootstrap_inner(
+    bundle: Option<&BundleIndex>,
+    config: serde_json::Value,
+    mode: Mode,
+    cli_args: &[String],
+    source: &str,
+) -> Result<BootstrapOutcome> {
     let shared_state = Arc::new(Mutex::new(HashMap::<String, String>::new()));
+    let locales_dir = config["resources"]["locales_dir"]
+        .as_str()
+        .unwrap_or("locales")
+        .trim_end_matches(['/', '\\'])
+        .to_string();
+    let default_locale = config["localization"]["default_locale"]
+        .as_str()
+        .unwrap_or("en-US")
+        .to_string();
+    let locale_tables: HashMap<String, HashMap<String, String>> = bundle
+        .map(|b| load_bootstrap_locales(b, &locales_dir))
+        .unwrap_or_default();
     let query_ctx = ScriptContext::for_page(PageEnvironment {
         mode,
         config,
@@ -115,6 +138,41 @@ pub(crate) fn run_bootstrap_source(
     });
 
     engine.register_fn("get_system_locale", install_log::user_locale);
+
+    let out = outcome.clone();
+    let default_loc = default_locale.clone();
+    engine.register_fn("get_locale", move || -> String {
+        out.lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .locale
+            .clone()
+            .unwrap_or_else(|| default_loc.clone())
+    });
+
+    let out = outcome.clone();
+    let default_loc = default_locale.clone();
+    let locales_for_t = locale_tables;
+    engine.register_fn("t", move |key: &str| -> String {
+        let lookup = key.strip_prefix('@').unwrap_or(key).trim();
+        if lookup.is_empty() {
+            return String::new();
+        }
+        let active = out
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .locale
+            .clone()
+            .unwrap_or_else(|| default_loc.clone());
+        for locale in [active.as_str(), default_loc.as_str()] {
+            if let Some(value) = locales_for_t
+                .get(locale)
+                .and_then(|table| table.get(lookup))
+            {
+                return value.clone();
+            }
+        }
+        lookup.to_string()
+    });
 
     engine.register_fn("expand_env", |value: &str| -> String {
         shell::expand_environment(value).unwrap_or_else(|_| value.to_string())
@@ -282,6 +340,38 @@ pub(crate) fn run_bootstrap_source(
     Ok(final_outcome)
 }
 
+fn load_bootstrap_locales(
+    bundle: &BundleIndex,
+    locales_dir: &str,
+) -> HashMap<String, HashMap<String, String>> {
+    let prefix = format!("{locales_dir}/");
+    let mut tables = HashMap::new();
+    for name in bundle.files.keys() {
+        let Some(rest) = name.strip_prefix(&prefix) else {
+            continue;
+        };
+        let Some(locale) = rest.strip_suffix(".json") else {
+            continue;
+        };
+        if locale.is_empty() || locale.contains('/') {
+            continue;
+        }
+        if let Ok(bytes) = bundle.read_file(name) {
+            let trimmed = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(&bytes);
+            if let Ok(serde_json::Value::Object(map)) =
+                serde_json::from_slice::<serde_json::Value>(trimmed)
+            {
+                let entries = map
+                    .into_iter()
+                    .filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string())))
+                    .collect();
+                tables.insert(locale.to_string(), entries);
+            }
+        }
+    }
+    tables
+}
+
 fn configure_log_file(run_kind: install_log::RunKind, raw: &str, append: bool) -> bool {
     let expanded = shell::expand_environment(raw).unwrap_or_else(|_| raw.to_string());
     let trimmed = expanded.trim();
@@ -411,6 +501,99 @@ mod tests {
         assert!(hero.to_string_lossy().ends_with("hero-banner.png"));
         assert!(!hero.to_string_lossy().contains("%TEMP%"));
         assert!(!outcome.ui_images.contains_key("temp_icon"));
+        Ok(())
+    }
+
+    #[test]
+    fn bootstrap_supports_get_locale_t_and_parse_json() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let project = dir.path().join("proj");
+        std::fs::create_dir_all(project.join("locales"))?;
+        std::fs::create_dir_all(project.join("layouts"))?;
+        std::fs::create_dir_all(project.join("assets"))?;
+        std::fs::write(
+            project.join("installer_config.json"),
+            serde_json::to_vec_pretty(&json!({
+                "project": {
+                    "name": "BootstrapTest",
+                    "display_name": "BootstrapTest",
+                    "version": "1.0.0",
+                    "publisher": "Test"
+                },
+                "localization": {
+                    "default_locale": "en-US",
+                    "supported_locales": ["en-US", "zh-TW"]
+                },
+                "resources": {
+                    "layouts_dir": "layouts",
+                    "assets_dir": "assets",
+                    "locales_dir": "locales"
+                },
+                "wizard": { "pages": [] }
+            }))?,
+        )?;
+        std::fs::write(
+            project.join("locales/en-US.json"),
+            r#"{"greeting":"Hello","only_en":"Fallback"}"#,
+        )?;
+        std::fs::write(project.join("locales/zh-TW.json"), r#"{"greeting":"你好"}"#)?;
+        let bundle_bytes = crate::builder::pack_project(&project, None)?;
+        let host = dir.path().join("host.bin");
+        let mut raw = b"MZstub".to_vec();
+        raw.extend_from_slice(&bundle_bytes);
+        raw.extend_from_slice(&(bundle_bytes.len() as u64).to_le_bytes());
+        raw.extend_from_slice(crate::FOOTER_MAGIC);
+        std::fs::write(&host, &raw)?;
+        let bundle = BundleIndex::read(&host)?
+            .ok_or_else(|| anyhow!("expected embedded bundle in test host"))?;
+
+        let script = r#"
+            set_state("loc_before", get_locale());
+            set_state("en_msg", t("greeting"));
+            set_locale("zh-TW");
+            set_state("loc_after", get_locale());
+            set_state("tw_msg", t("@greeting"));
+            set_state("fallback_msg", t("only_en"));
+            let parsed = parse_json("{\"game\":{\"name\":\"Tap\",\"score\":9}}");
+            set_state("json_name", parsed.game.name);
+            set_state("json_score", "" + parsed.game.score);
+            let bad = parse_json("{not-json");
+            set_state("json_bad", if bad == () { "unit" } else { "other" });
+        "#;
+        let config = bundle.read_config()?;
+        let outcome = run_bootstrap_inner(Some(&bundle), config, Mode::Install, &[], script)?;
+        assert_eq!(
+            outcome.shared_state.get("loc_before").map(String::as_str),
+            Some("en-US")
+        );
+        assert_eq!(
+            outcome.shared_state.get("en_msg").map(String::as_str),
+            Some("Hello")
+        );
+        assert_eq!(
+            outcome.shared_state.get("loc_after").map(String::as_str),
+            Some("zh-TW")
+        );
+        assert_eq!(
+            outcome.shared_state.get("tw_msg").map(String::as_str),
+            Some("你好")
+        );
+        assert_eq!(
+            outcome.shared_state.get("fallback_msg").map(String::as_str),
+            Some("Fallback")
+        );
+        assert_eq!(
+            outcome.shared_state.get("json_name").map(String::as_str),
+            Some("Tap")
+        );
+        assert_eq!(
+            outcome.shared_state.get("json_score").map(String::as_str),
+            Some("9")
+        );
+        assert_eq!(
+            outcome.shared_state.get("json_bad").map(String::as_str),
+            Some("unit")
+        );
         Ok(())
     }
 }
