@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/nano-technology.png" width="76" height="76" alt="Nano Installer">
+<img src="assets/nano-technology.png" width="88" height="88" alt="Nano Installer">
 
 # Nano Installer
 
