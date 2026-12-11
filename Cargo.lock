@@ -4023,7 +4023,7 @@ dependencies = [
 
 [[package]]
 name = "nano-installer-core"
-version = "2026.12.11"
+version = "2026.12.11-r2"
 dependencies = [
  "anyhow",
  "editpe",
@@ -4042,7 +4042,7 @@ dependencies = [
 
 [[package]]
 name = "nano-installer-gui"
-version = "2026.12.11"
+version = "2026.12.11-r2"
 dependencies = [
  "gpui-kit",
  "image",
@@ -4058,7 +4058,7 @@ dependencies = [
 
 [[package]]
 name = "nano-installer-native-cli"
-version = "2026.12.11"
+version = "2026.12.11-r2"
 dependencies = [
  "anyhow",
  "image",
@@ -4068,11 +4068,11 @@ dependencies = [
 
 [[package]]
 name = "nano-installer-plugin-sample"
-version = "2026.12.11"
+version = "2026.12.11-r2"
 
 [[package]]
 name = "nano-installer-stub-lzma"
-version = "2026.12.11"
+version = "2026.12.11-r2"
 dependencies = [
  "anyhow",
  "nano-installer-core",
@@ -4081,7 +4081,7 @@ dependencies = [
 
 [[package]]
 name = "nano-installer-stub-zlib"
-version = "2026.12.11"
+version = "2026.12.11-r2"
 dependencies = [
  "anyhow",
  "nano-installer-core",
@@ -4091,7 +4091,7 @@ dependencies = [
 
 [[package]]
 name = "nano-installer-uninstaller"
-version = "2026.12.11"
+version = "2026.12.11-r2"
 dependencies = [
  "nano-installer-core",
 ]
