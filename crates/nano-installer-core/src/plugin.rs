@@ -22,15 +22,26 @@
 //! not know either. That is the whole compatibility story, and it is why the
 //! plugin function's own three parameters can never change.
 
+#[cfg(not(windows))]
+use anyhow::Result;
+#[cfg(windows)]
 use anyhow::{Context, Result, bail};
+#[cfg(windows)]
 use std::collections::HashMap;
+#[cfg(windows)]
 use std::ffi::{CString, c_void};
+#[cfg(windows)]
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use windows::Win32::Foundation::{FreeLibrary, HMODULE};
+#[cfg(windows)]
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_WITH_ALTERED_SEARCH_PATH, LoadLibraryExW,
 };
+#[cfg(windows)]
 use windows::core::PCSTR;
+
+crate::windows_only! {
 
 /// The ABI this host speaks, matching `NANO_PLUGIN_ABI_VERSION`.
 pub const ABI_VERSION: u32 = 1;
@@ -453,6 +464,8 @@ impl Drop for Library {
     }
 }
 
+}
+
 /// Refuses a file that is not a 64-bit DLL before Windows is asked to load it.
 ///
 /// `LoadLibrary` answers a file of the wrong shape with a message about the
@@ -494,11 +507,13 @@ pub fn check_x64_dll(name: &str, bytes: &[u8]) -> Result<()> {
 }
 
 /// The plugins a run has loaded, by the name a script calls them by.
+#[cfg(windows)]
 #[derive(Default)]
 pub struct Loaded {
     libraries: HashMap<String, std::sync::Arc<Library>>,
 }
 
+#[cfg(windows)]
 impl Loaded {
     /// The library behind a plugin name, loading it the first time.
     pub fn library(&mut self, name: &str, path: &Path) -> Result<std::sync::Arc<Library>> {
@@ -552,6 +567,7 @@ mod tests {
         assert!(format!("{error:#}").contains("not a Windows executable"));
     }
 
+    #[cfg(windows)]
     #[test]
     fn a_call_is_two_names_and_a_path_is_not_one() {
         assert_eq!(
@@ -571,6 +587,7 @@ mod tests {
 
     /// The offsets the C header promises, so a field cannot be inserted or
     /// reordered without this test saying so.
+    #[cfg(windows)]
     #[test]
     fn the_host_table_is_the_abi_the_header_declares() {
         assert_eq!(std::mem::size_of::<HostTable>(), 16 + 8 * 8);

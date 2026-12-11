@@ -15,6 +15,7 @@ use anyhow::{Context, Result, bail};
 use serde::Deserialize;
 use serde_json::Value;
 
+#[cfg(windows)]
 use crate::{InteractionState, config_value_as_string};
 
 pub(crate) const DEFAULT_PAGE_WIDTH: u32 = 680;
@@ -237,6 +238,7 @@ impl PageSpec {
     }
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ChoiceOption {
@@ -557,6 +559,7 @@ fn collect_locale_keys_from_node(node: &UiNode, keys: &mut HashSet<String>) {
 }
 
 /// Seeds `InteractionState` defaults from a declarative JSON `PageSpec`.
+#[cfg(windows)]
 pub(crate) fn seed_interaction_from_spec(
     spec: &PageSpec,
     config: &Value,
@@ -595,6 +598,7 @@ pub(crate) fn input_state_key<'a>(id: &'a str, bind: Option<&'a str>) -> &'a str
     canonical_input_key(id, bind)
 }
 
+#[cfg(windows)]
 fn seed_node(node: &UiNode, config: &Value, interaction: &mut InteractionState) {
     match node {
         UiNode::Column { children, .. }
@@ -980,6 +984,7 @@ mod tests {
         assert!(UiSettings::from_config(&bad_accent).is_err());
     }
 
+    #[cfg(windows)]
     #[test]
     fn json_page_spec_seeds_interaction_defaults_from_config() {
         let spec = parse_page_spec(
@@ -1095,17 +1100,20 @@ mod tests {
         assert!(keys.contains("install_dir"));
         assert!(keys.contains("disk_low"));
 
-        let config = serde_json::json!({
-            "install": { "default_path": "C:\\Program Files\\Demo" }
-        });
-        let mut interaction = InteractionState::default();
-        seed_interaction_from_spec(&spec, &config, &mut interaction);
-        assert_eq!(
-            interaction
-                .text_input_values
-                .get("editDir")
-                .map(String::as_str),
-            Some("C:\\Program Files\\Demo")
-        );
+        #[cfg(windows)]
+        {
+            let config = serde_json::json!({
+                "install": { "default_path": "C:\\Program Files\\Demo" }
+            });
+            let mut interaction = InteractionState::default();
+            seed_interaction_from_spec(&spec, &config, &mut interaction);
+            assert_eq!(
+                interaction
+                    .text_input_values
+                    .get("editDir")
+                    .map(String::as_str),
+                Some("C:\\Program Files\\Demo")
+            );
+        }
     }
 }
