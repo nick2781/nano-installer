@@ -108,12 +108,12 @@ jobs:
           Get-Content -LiteralPath target\build.log
           exit $code
 
-      # What says a download arrived whole. The digests are of the files this run
-      # built, and the list is uploaded as an artifact here and attached to the
-      # release below, in the form `sha256sum -c` reads.
-      - name: Write the digests of the published assets
+      # Stage platform-qualified standalone Windows release assets and digests
+      # (`Nano-Installer-<ver>-windows-x64.exe`, `nano-installer-cli-<ver>-windows-x64.exe`,
+      # runtime stubs, per-binary `.sha256`, and `SHA256SUMS.txt`).
+      - name: Stage Windows x64 release assets and digests
         shell: powershell
-        run: .\scripts\release_manifest.ps1 -Output tmp\SHA256SUMS.txt
+        run: .\scripts\package-windows.ps1 -SkipBuild -Output dist
 
       # GitHub stores these attestations against the exact bytes built by this
       # run. They let a downloader verify the workflow and commit that produced
@@ -123,23 +123,17 @@ jobs:
         uses: actions/attest-build-provenance@v4.2.2
         with:
           subject-path: |
-            target/release/nano-installer-native-x64.exe
-            target/release/nano-installer-gui-x64.exe
-            target/release/stubs/lzma-stub-native.exe
-            target/release/stubs/zlib-stub-native.exe
-            target/release/stubs/uninst-stub-native.exe
+            dist/Nano-Installer-*-windows-x64.exe
+            dist/nano-installer-cli-*-windows-x64.exe
+            dist/lzma-stub-native.exe
+            dist/zlib-stub-native.exe
+            dist/uninst-stub-native.exe
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v7
         with:
-          name: nano-installer-native-x64
-          path: |
-            target/release/nano-installer-native-x64.exe
-            target/release/nano-installer-gui-x64.exe
-            target/release/stubs/lzma-stub-native.exe
-            target/release/stubs/zlib-stub-native.exe
-            target/release/stubs/uninst-stub-native.exe
-            tmp/SHA256SUMS.txt
+          name: nano-installer-windows-x64
+          path: dist/*
 
       # The published body is cut out of CHANGELOG.md by the step below, and the
       # cut only knows where the marker is, not what is above it. Refuse to
@@ -161,13 +155,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           body_path: tmp/release-notes.md
-          files: |
-            target/release/nano-installer-native-x64.exe
-            target/release/nano-installer-gui-x64.exe
-            target/release/stubs/lzma-stub-native.exe
-            target/release/stubs/zlib-stub-native.exe
-            target/release/stubs/uninst-stub-native.exe
-            tmp/SHA256SUMS.txt
+          files: dist/*
 
   native-macos-release:
     name: Native macOS arm64 Release

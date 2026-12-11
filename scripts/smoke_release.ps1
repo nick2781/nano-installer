@@ -49,18 +49,6 @@ if (-not $Workspace) {
 }
 New-Item -ItemType Directory -Force -Path $Workspace | Out-Null
 
-# The five executables a release publishes. The first two carry product resources and therefore a
-# version; the stubs are raw by design and carry none, which is why they are not asked for one. The
-# digest list beside them is checked where it is read, because only that knows about -AllowNoDigests.
-$productExecutables = @("nano-installer-native-x64.exe", "nano-installer-gui-x64.exe")
-$expectedAssets = @(
-    "nano-installer-native-x64.exe"
-    "nano-installer-gui-x64.exe"
-    "lzma-stub-native.exe"
-    "zlib-stub-native.exe"
-    "uninst-stub-native.exe"
-)
-
 Write-Output "Downloading $Tag into $Workspace"
 try {
     & gh release download $Tag --repo $Repository --dir $Workspace --clobber
@@ -71,6 +59,25 @@ try {
 catch {
     throw "could not download $Tag from ${Repository}: $($_.Exception.Message)"
 }
+
+# Releases from 2026.12.11+ publish platform-qualified names
+# (`Nano-Installer-<ver>-windows-x64.exe` and `nano-installer-cli-<ver>-windows-x64.exe`);
+# older tags published `nano-installer-gui-x64.exe` and `nano-installer-native-x64.exe`.
+$platformGuiName = "Nano-Installer-$version-windows-x64.exe"
+$platformCliName = "nano-installer-cli-$version-windows-x64.exe"
+$usePlatformNames = (Test-Path -LiteralPath (Join-Path $Workspace $platformGuiName) -PathType Leaf) -or
+    (Test-Path -LiteralPath (Join-Path $Workspace $platformCliName) -PathType Leaf)
+$cliAssetName = if ($usePlatformNames) { $platformCliName } else { "nano-installer-native-x64.exe" }
+$guiAssetName = if ($usePlatformNames) { $platformGuiName } else { "nano-installer-gui-x64.exe" }
+
+$productExecutables = @($cliAssetName, $guiAssetName)
+$expectedAssets = @(
+    $cliAssetName
+    $guiAssetName
+    "lzma-stub-native.exe"
+    "zlib-stub-native.exe"
+    "uninst-stub-native.exe"
+)
 
 $failures = @()
 
@@ -137,7 +144,7 @@ foreach ($name in $productExecutables) {
 # 4. The published bytes have to build and run a real installer. This is the same script that draws
 #    the example's pages for the documentation, pointed at the download instead of a source build.
 if (-not $SkipUi -and $failures.Count -eq 0) {
-    $builder = Join-Path $Workspace "nano-installer-native-x64.exe"
+    $builder = Join-Path $Workspace $cliAssetName
     $snapshots = Join-Path $Workspace "snapshots"
     Write-Output "Building the TapTap example with the downloaded builder and stubs"
     & (Join-Path $PSScriptRoot "capture_setup_snapshots.ps1") `

@@ -60,13 +60,13 @@ Download the latest release from [**GitHub Releases**](https://github.com/nick27
 
 ```powershell
 # Inspect configuration, layouts, locales, and Rhai scripts
-.\nano-installer-native-x64.exe inspect --project .\my-app --payload .\dist\app.7z
+.\nano-installer-cli-<version>-windows-x64.exe inspect --project .\my-app --payload .\dist\app.7z
 
 # Build a single branded installer without mutating your project folder
-.\nano-installer-native-x64.exe build --project .\my-app --payload .\dist\app.7z --output .\dist\MyApp_Setup.exe
+.\nano-installer-cli-<version>-windows-x64.exe build --project .\my-app --payload .\dist\app.7z --output .\dist\MyApp_Setup.exe
 ```
 
-Prefer a desktop UI? Launch `nano-installer-gui-x64.exe` from the same release, or follow the [**Quick Start Guide →**](https://nick2781.github.io/nano-installer/quick-start/)
+Prefer a desktop UI? Launch `Nano-Installer-<version>-windows-x64.exe` (Windows) or `Nano-Installer-<version>-macos-arm64.dmg` (macOS) from the same release, or follow the [**Quick Start Guide →**](https://nick2781.github.io/nano-installer/quick-start/)
 
 ## Documentation
 

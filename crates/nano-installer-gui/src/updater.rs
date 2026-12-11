@@ -114,13 +114,16 @@ impl HostTarget {
         }
     }
 
-    pub(crate) fn expected_asset_name(self, version: &str) -> Option<String> {
+    pub(crate) fn expected_asset_names(self, version: &str) -> Vec<String> {
         let ver = normalize_version(version);
         match self {
-            Self::MacOsArm64 => Some(format!("Nano-Installer-{ver}-macos-arm64.zip")),
-            Self::MacOsX64 => Some(format!("Nano-Installer-{ver}-macos-x64.zip")),
-            Self::WindowsX64 => Some("nano-installer-gui-x64.exe".to_string()),
-            Self::Other => None,
+            Self::MacOsArm64 => vec![format!("Nano-Installer-{ver}-macos-arm64.zip")],
+            Self::MacOsX64 => vec![format!("Nano-Installer-{ver}-macos-x64.zip")],
+            Self::WindowsX64 => vec![
+                format!("Nano-Installer-{ver}-windows-x64.exe"),
+                "nano-installer-gui-x64.exe".to_string(),
+            ],
+            Self::Other => Vec::new(),
         }
     }
 }
@@ -201,10 +204,14 @@ fn match_update_package(
     version: &str,
     target: HostTarget,
 ) -> Option<UpdatePackage> {
-    let expected_name = target.expected_asset_name(version)?;
-    let asset = assets
+    let expected_names = target.expected_asset_names(version);
+    let asset = expected_names
         .iter()
-        .find(|a| a.name.eq_ignore_ascii_case(&expected_name))?
+        .find_map(|expected_name| {
+            assets
+                .iter()
+                .find(|a| a.name.eq_ignore_ascii_case(expected_name))
+        })?
         .clone();
     let per_asset_sha = format!("{}.sha256", asset.name);
     let checksum_asset = assets
@@ -1060,9 +1067,14 @@ mod tests {
                     "size": 100
                 },
                 {
-                    "name": "nano-installer-gui-x64.exe",
-                    "browser_download_url": "https://github.com/nick2781/nano-installer/releases/download/v2026.12.12/nano-installer-gui-x64.exe",
+                    "name": "Nano-Installer-2026.12.12-windows-x64.exe",
+                    "browser_download_url": "https://github.com/nick2781/nano-installer/releases/download/v2026.12.12/Nano-Installer-2026.12.12-windows-x64.exe",
                     "size": 9876543
+                },
+                {
+                    "name": "Nano-Installer-2026.12.12-windows-x64.exe.sha256",
+                    "browser_download_url": "https://github.com/nick2781/nano-installer/releases/download/v2026.12.12/Nano-Installer-2026.12.12-windows-x64.exe.sha256",
+                    "size": 100
                 },
                 {
                     "name": "SHA256SUMS.txt",
@@ -1103,15 +1115,45 @@ mod tests {
         .unwrap();
         assert_eq!(bare_mac.blocker, Some(SelfUpdateBlocker::NotInAppBundle));
 
-        let win_exe = dir.path().join("nano-installer-gui-x64.exe");
+        let win_exe = dir.path().join("Nano-Installer-2026.12.11-windows-x64.exe");
         fs::write(&win_exe, b"MZ").unwrap();
         let win =
             parse_github_release(json, "2026.12.11", HostTarget::WindowsX64, &win_exe).unwrap();
         assert!(win.is_newer);
         assert!(win.blocker.is_none(), "{:?}", win.blocker);
         let win_pkg = win.package.unwrap();
-        assert_eq!(win_pkg.asset.name, "nano-installer-gui-x64.exe");
-        assert_eq!(win_pkg.checksum_asset.name, "SHA256SUMS.txt");
+        assert_eq!(
+            win_pkg.asset.name,
+            "Nano-Installer-2026.12.12-windows-x64.exe"
+        );
+        assert_eq!(
+            win_pkg.checksum_asset.name,
+            "Nano-Installer-2026.12.12-windows-x64.exe.sha256"
+        );
+
+        // Legacy Windows asset names remain supported as fallback.
+        let legacy_json = r###"{
+            "tag_name": "v2026.12.12",
+            "html_url": "https://github.com/nick2781/nano-installer/releases/tag/v2026.12.12",
+            "assets": [
+                {
+                    "name": "nano-installer-gui-x64.exe",
+                    "browser_download_url": "https://github.com/nick2781/nano-installer/releases/download/v2026.12.12/nano-installer-gui-x64.exe",
+                    "size": 9876543
+                },
+                {
+                    "name": "SHA256SUMS.txt",
+                    "browser_download_url": "https://github.com/nick2781/nano-installer/releases/download/v2026.12.12/SHA256SUMS.txt",
+                    "size": 512
+                }
+            ]
+        }"###;
+        let legacy_win =
+            parse_github_release(legacy_json, "2026.12.11", HostTarget::WindowsX64, &win_exe)
+                .unwrap();
+        let legacy_pkg = legacy_win.package.unwrap();
+        assert_eq!(legacy_pkg.asset.name, "nano-installer-gui-x64.exe");
+        assert_eq!(legacy_pkg.checksum_asset.name, "SHA256SUMS.txt");
     }
 
     #[test]
