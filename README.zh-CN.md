@@ -60,13 +60,13 @@
 
 ```powershell
 # 打包前校验工程配置、页面布局、语言表与 Rhai 脚本语法
-.\nano-installer-native-x64.exe inspect --project .\my-app --payload .\dist\app.7z
+.\nano-installer-cli-<version>-windows-x64.exe inspect --project .\my-app --payload .\dist\app.7z
 
 # 构建单个品牌安装包，全程不修改工程目录
-.\nano-installer-native-x64.exe build --project .\my-app --payload .\dist\app.7z --output .\dist\MyApp_Setup.exe
+.\nano-installer-cli-<version>-windows-x64.exe build --project .\my-app --payload .\dist\app.7z --output .\dist\MyApp_Setup.exe
 ```
 
-偏好图形界面？直接运行同发布包中的 `nano-installer-gui-x64.exe`，或查看完整 [**快速开始指南 →**](https://nick2781.github.io/nano-installer/zh-CN/quick-start/)
+偏好图形界面？直接运行同发布包中的 `Nano-Installer-<version>-windows-x64.exe`（Windows）或安装 `Nano-Installer-<version>-macos-arm64.dmg`（macOS），或查看完整 [**快速开始指南 →**](https://nick2781.github.io/nano-installer/zh-CN/quick-start/)
 
 ## 在线文档
 
