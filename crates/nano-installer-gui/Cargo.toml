@@ -10,14 +10,13 @@ publish.workspace = true
 description = "Visual project builder for nano-installer"
 
 [[bin]]
-name = "nano-installer-gui-x64"
+name = "nano-installer-gui"
 path = "src/main.rs"
 
 [dependencies]
 gpui-kit.workspace = true
 image.workspace = true
 nano-installer-core = { path = "../nano-installer-core" }
-rfd.workspace = true
 
 [target.'cfg(windows)'.dependencies.windows]
 workspace = true

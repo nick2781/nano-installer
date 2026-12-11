@@ -136,7 +136,7 @@ fn tr(language: UiLanguage, key: &str) -> &str {
             "stage_packing" => "Packing project resources",
             "stage_resources" => "Writing icon and version resources",
             "stage_packaging" => "Wrapping the setup in an installer package",
-            "native_builder" => "Native x64 builder",
+            "native_builder" => "Windows Setup Builder",
             "no_project_selected" => "No project selected",
             "language" => "Language",
             "project_prefix" => "Project",
@@ -190,6 +190,71 @@ fn tr(language: UiLanguage, key: &str) -> &str {
             "theme_system" => "System",
             "theme_light" => "Light",
             "theme_dark" => "Dark",
+            "hero_subtitle" => {
+                "Inspect declarative JSON or XML projects and package standalone Windows installers."
+            }
+            "open_parameters" => "Parameters",
+            "quick_examples" => "Quick start examples",
+            "workflow_step_1_title" => "1. Open project",
+            "workflow_step_1_desc" => "Pick a folder with installer_config.json.",
+            "workflow_step_2_title" => "2. Inspect assets",
+            "workflow_step_2_desc" => "Validate layouts, locales, icons, and payload.",
+            "workflow_step_3_title" => "3. Build setup",
+            "workflow_step_3_desc" => "Package a single-file .exe with icon & version info.",
+            "section_runtime_ui" => "RUNTIME & UI",
+            "section_package" => "PACKAGE",
+            "section_paths" => "Paths & Output",
+            "section_distribution" => "Distribution & Behavior",
+            "ready_to_build_hint" => "Ready to build. Click Build setup to start.",
+            "log_lines" => "lines",
+            "copy_command" => "Copy command",
+            "documentation" => "Documentation",
+            "toggle_theme" => "Toggle Light / Dark theme",
+            "quit_app" => "Quit Nano Installer",
+            "switch_project" => "Switch project",
+            "build_complete_title" => "Build succeeded",
+            "output_target" => "Target output",
+            "edit" => "Edit",
+            "window" => "Window",
+            "theme" => "Theme",
+            "undo" => "Undo",
+            "redo" => "Redo",
+            "cut" => "Cut",
+            "copy" => "Copy",
+            "paste" => "Paste",
+            "select_all" => "Select All",
+            "close_window" => "Close Window",
+            "minimize_window" => "Minimize",
+            "toggle_fullscreen" => "Toggle Full Screen",
+            "hide_app" => "Hide Nano Installer",
+            "hide_others" => "Hide Others",
+            "settings" => "Settings...",
+            "section_build_control" => "BUILD CONTROL",
+            "theme_midnight" => "Midnight",
+            "theme_onyx" => "Onyx",
+            "theme_nord" => "Nord",
+            "theme_clean" => "Clean",
+            "theme_paper" => "Paper",
+            "theme_prefix" => "Theme",
+            "about_app" => "About Nano Installer",
+            "about_tagline" => "Visual desktop builder for single-file Windows installers",
+            "check_for_updates" => "Check for Updates…",
+            "checking_updates" => "Checking GitHub Releases…",
+            "up_to_date" => "You're up to date",
+            "update_available" => "Update available",
+            "update_check_failed" => "Could not check for updates right now",
+            "check_again" => "Check again",
+            "view_releases" => "View Releases",
+            "download_release" => "Download Release",
+            "current_version" => "Version",
+            "latest_version" => "Latest",
+            "services" => "Services",
+            "show_all" => "Show All",
+            "keyboard_shortcuts" => "Keyboard Shortcuts",
+            "shortcuts_project" => "Project & Build",
+            "shortcuts_navigation" => "Navigation & View",
+            "shortcuts_window" => "Window & App",
+            "cycle_theme" => "Cycle Theme",
             _ => key,
         },
         UiLanguage::SimplifiedChinese => match key {
@@ -260,7 +325,7 @@ fn tr(language: UiLanguage, key: &str) -> &str {
             "stage_packing" => "正在打包项目资源",
             "stage_resources" => "正在写入图标和版本资源",
             "stage_packaging" => "正在把安装包封装成 MSI 安装包",
-            "native_builder" => "Native x64 构建器",
+            "native_builder" => "Windows 安装包构建器",
             "no_project_selected" => "未选择项目",
             "language" => "界面语言",
             "project_prefix" => "项目",
@@ -314,6 +379,69 @@ fn tr(language: UiLanguage, key: &str) -> &str {
             "theme_system" => "跟随系统",
             "theme_light" => "浅色",
             "theme_dark" => "深色",
+            "hero_subtitle" => "检查声明式 JSON 或 XML 安装工程，一键构建单文件 Windows 安装包。",
+            "open_parameters" => "构建参数",
+            "quick_examples" => "快速体验示例工程",
+            "workflow_step_1_title" => "1. 打开工程",
+            "workflow_step_1_desc" => "选择包含 installer_config.json 的目录。",
+            "workflow_step_2_title" => "2. 自动校验",
+            "workflow_step_2_desc" => "自动检查布局、多语言、图标与 Payload。",
+            "workflow_step_3_title" => "3. 构建安装包",
+            "workflow_step_3_desc" => "打包单文件 .exe 并写入图标与版本资源。",
+            "section_runtime_ui" => "运行时与界面",
+            "section_package" => "打包产物",
+            "section_paths" => "路径与输出",
+            "section_distribution" => "分发与构建后行为",
+            "ready_to_build_hint" => "已就绪，点击「构建安装包」开始打包。",
+            "log_lines" => "行",
+            "copy_command" => "复制命令",
+            "documentation" => "在线文档",
+            "toggle_theme" => "切换浅色 / 深色主题",
+            "quit_app" => "退出 Nano Installer",
+            "switch_project" => "切换项目",
+            "build_complete_title" => "构建成功",
+            "output_target" => "输出目标",
+            "edit" => "编辑",
+            "window" => "窗口",
+            "theme" => "主题配色",
+            "undo" => "撤销",
+            "redo" => "重做",
+            "cut" => "剪切",
+            "copy" => "复制",
+            "paste" => "粘贴",
+            "select_all" => "全选",
+            "close_window" => "关闭窗口",
+            "minimize_window" => "最小化",
+            "toggle_fullscreen" => "切换全屏",
+            "hide_app" => "隐藏 Nano Installer",
+            "hide_others" => "隐藏其他",
+            "settings" => "参数设置...",
+            "section_build_control" => "构建控制",
+            "theme_midnight" => "深夜",
+            "theme_onyx" => "曜黑",
+            "theme_nord" => "北欧",
+            "theme_clean" => "素白",
+            "theme_paper" => "暖纸",
+            "theme_prefix" => "配色",
+            "about_app" => "关于 Nano Installer",
+            "about_tagline" => "轻量级单文件 Windows 安装包可视化构建工具",
+            "check_for_updates" => "检查更新…",
+            "checking_updates" => "正在检查 GitHub Releases…",
+            "up_to_date" => "已是最新版本",
+            "update_available" => "发现新版本",
+            "update_check_failed" => "暂时无法获取更新信息",
+            "check_again" => "重新检查",
+            "view_releases" => "查看发布页",
+            "download_release" => "下载更新",
+            "current_version" => "当前版本",
+            "latest_version" => "最新版本",
+            "services" => "服务",
+            "show_all" => "全部显示",
+            "keyboard_shortcuts" => "快捷键列表",
+            "shortcuts_project" => "项目与构建",
+            "shortcuts_navigation" => "视图与主题",
+            "shortcuts_window" => "窗口与应用",
+            "cycle_theme" => "切换主题配色",
             _ => key,
         },
     }
@@ -613,53 +741,22 @@ impl BuilderApp {
         }
     }
 
-    pub(crate) fn browse_project(&mut self) {
-        let mut dialog = rfd::FileDialog::new().set_title(self.text("dialog_project"));
-        let current = PathBuf::from(self.project_dir.trim());
-        if current.is_dir() {
-            dialog = dialog.set_directory(current);
-        }
-        if let Some(path) = dialog.pick_folder() {
-            self.project_dir = path.display().to_string();
-            self.project_dirty = true;
-            self.validate_project();
-        }
+    pub(crate) fn apply_project_path(&mut self, path: &Path) {
+        self.project_dir = path.display().to_string();
+        self.project_dirty = true;
+        self.validate_project();
     }
 
-    pub(crate) fn browse_output(&mut self) {
-        let mut dialog = rfd::FileDialog::new()
-            .set_title(self.text("dialog_output"))
-            .add_filter(self.text("windows_executable"), &["exe"]);
-        if let Some(summary) = &self.summary {
-            if let Some(parent) = summary.output_path.parent() {
-                dialog = dialog.set_directory(parent);
-            }
-            if let Some(name) = summary
-                .output_path
-                .file_name()
-                .and_then(|name| name.to_str())
-            {
-                dialog = dialog.set_file_name(name);
-            }
-        }
-        if let Some(path) = dialog.save_file() {
-            self.output_path = path.display().to_string();
-            self.output_custom = true;
-            self.result = None;
-            self.follow_package_path();
-        }
+    pub(crate) fn apply_output_path(&mut self, path: &Path) {
+        self.output_path = path.display().to_string();
+        self.output_custom = true;
+        self.result = None;
+        self.follow_package_path();
     }
 
-    pub(crate) fn browse_stub_directory(&mut self) {
-        let mut dialog = rfd::FileDialog::new().set_title(self.text("dialog_stub"));
-        let current = PathBuf::from(self.stub_directory.trim());
-        if current.is_dir() {
-            dialog = dialog.set_directory(current);
-        }
-        if let Some(path) = dialog.pick_folder() {
-            self.stub_directory = path.display().to_string();
-            self.result = None;
-        }
+    pub(crate) fn apply_stub_directory(&mut self, path: &Path) {
+        self.stub_directory = path.display().to_string();
+        self.result = None;
     }
 
     pub(crate) fn reveal_output(&mut self) {
@@ -682,21 +779,10 @@ impl BuilderApp {
         }
     }
 
-    pub(crate) fn save_log(&mut self) {
-        let mut dialog = rfd::FileDialog::new()
-            .set_title(self.text("dialog_log"))
-            .add_filter(self.text("text_file"), &["txt"])
-            .set_file_name("nano-installer-build.log");
-        if let Some(summary) = &self.summary
-            && let Some(parent) = summary.output_path.parent()
-        {
-            dialog = dialog.set_directory(parent);
-        }
-        if let Some(path) = dialog.save_file() {
-            match std::fs::write(&path, self.logs.join("\r\n")) {
-                Ok(()) => self.append_log(format!("Saved build log to {}", path.display())),
-                Err(error) => self.append_log(format!("Failed to save build log: {error}")),
-            }
+    pub(crate) fn write_log_to_path(&mut self, path: &Path) {
+        match std::fs::write(path, self.logs.join("\r\n")) {
+            Ok(()) => self.append_log(format!("Saved build log to {}", path.display())),
+            Err(error) => self.append_log(format!("Failed to save build log: {error}")),
         }
     }
 
@@ -1000,7 +1086,9 @@ pub(crate) fn format_bytes(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::ui::{build_ui_snapshot, configure_menu, highlight_log, tool_icon};
+    use super::ui::{
+        app_key_bindings, build_ui_snapshot, configure_menu, highlight_log, tool_icon,
+    };
     use super::{
         BuilderApp, StatusTone, UiLanguage, WorkerMessage, WorkspaceTab, compact_path,
         format_bytes, format_inspection_time, format_log_timestamp, log_text,
@@ -2052,5 +2140,11 @@ mod tests {
         assert_eq!(summary.ui_accent.as_deref(), Some("#0EA5E9"));
         let snapshot = build_ui_snapshot(&app);
         assert!(snapshot.sidebar_rows >= 16);
+    }
+
+    #[test]
+    fn menu_keybindings_parse_cleanly() {
+        let bindings = app_key_bindings();
+        assert!(bindings.len() >= 15);
     }
 }
