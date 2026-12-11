@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nick2781/nano-installer/actions/workflows/ci.yml"><img src="https://github.com/nick2781/nano-installer/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI 状态"></a>
-  <a href="https://github.com/nick2781/nano-installer/releases/latest"><img src="https://img.shields.io/github/v/release/nick2781/nano-installer?label=release" alt="最新版本"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT 许可"></a>
+  <a href="https://github.com/nick2781/nano-installer/actions/workflows/ci.yml"><img src="https://github.com/nick2781/nano-installer/actions/workflows/ci.yml/badge.svg?branch=main" height="20" alt="CI 状态"></a>
+  <a href="https://github.com/nick2781/nano-installer/releases/latest"><img src="https://img.shields.io/github/v/release/nick2781/nano-installer?label=release" height="20" alt="最新版本"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" height="20" alt="MIT 许可"></a>
 </p>
 
 Nano Installer 把一个声明式工程目录打包成单个原生 Windows `.exe`。你只需要用清晰的文件定义产品信息、界面页面、多语言文案和自定义安装逻辑，就能构建出品牌化的完整安装包、增量更新包或轻量独立更新器——告别难以维护的 NSIS 宏脚本，也不必为了美观界面塞进一整套浏览器运行时，终端用户无需预装任何框架。

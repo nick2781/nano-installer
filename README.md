@@ -10,9 +10,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/nick2781/nano-installer/actions/workflows/ci.yml"><img src="https://github.com/nick2781/nano-installer/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
-  <a href="https://github.com/nick2781/nano-installer/releases/latest"><img src="https://img.shields.io/github/v/release/nick2781/nano-installer?label=release" alt="Latest release"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT License"></a>
+  <a href="https://github.com/nick2781/nano-installer/actions/workflows/ci.yml"><img src="https://github.com/nick2781/nano-installer/actions/workflows/ci.yml/badge.svg?branch=main" height="20" alt="CI status"></a>
+  <a href="https://github.com/nick2781/nano-installer/releases/latest"><img src="https://img.shields.io/github/v/release/nick2781/nano-installer?label=release" height="20" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" height="20" alt="MIT License"></a>
 </p>
 
 Nano Installer turns a plain project folder into a single native Windows `.exe`. You declare your product metadata, UI pages, translations, and custom lifecycle logic as readable files, and Nano Installer packages them into a branded setup, an incremental update, or a standalone online downloader — without NSIS macro scripts, without bundling a browser engine, and without asking end users to install a runtime first.
