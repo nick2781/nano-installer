@@ -18,36 +18,35 @@
 
 ## [2026.12.11]
 
+2026.12.11 是 Nano Installer 面向 Windows 10+ 的一次大版本升级：全面引入基于 GPUI 的现代原生界面、新增无载荷独立更新器模式、打通从窗口启动前到卸载收尾的全生命周期脚本定制，并针对多渠道 CI 发布与防杀软干扰做了系统性加固。
+
 ### 新增
 
-- **可编程前置生命周期钩子（`scripts/bootstrap.rhai`）**：在打开窗口或进入静默流程前执行，支持解析自定义命令行参数（`get_cli_args`）、单实例命名互斥锁（`try_acquire_mutex`）、切换运行模式（`wizard` / `headless` / `auto_progress`）、指定初始页与安装路径、动态切换语言与头图（`set_ui_image`）、跨阶段共享键值状态（`set_state` / `get_state`）以及返回精确退出码（`exit_with`）。
-- **无载荷引导器与独立更新器模式**：省略 `resources.payload_file` 即可构建不携带应用载荷的轻量独立更新器/下载器（参见 `examples/updater-bootstrapper/`），自动跳过内嵌卸载器构建；`inspect` 与 `build` 输出明确标识为无载荷脚本引导器。
-- **组合式 GPUI 声明式页面与弹窗能力**：`layouts/*.json` 新增无边框圆角窗口（`chrome: "frameless"`、`corner_radius`）、堆叠定位、背景图与渐变遮罩、动态运行时图片绑定（`background_bind`）、可滚动下拉选择器（`Select`）、共享状态文本绑定（`state:*`）以及多按钮自定义模态弹窗（`show_dialog`）。
-- **系统、网络与校验原语**：Rhai 脚本新增原生 `parse_json`、实时 `get_locale()` / `t(key)` 与弹窗 `@key` 自动翻译、WinHTTP 请求与带流式字节进度的文件下载（`http_get` / `http_get_to_file_with_progress`，自动维护 `download_bytes` / `download_total_bytes` / `download_text`、支持 `max_body_bytes` 上限与独立的 `connect_timeout_ms` / `receive_timeout_ms` 超时）、MD5 / SHA-256 哈希（`hash_file`）、Windows Authenticode 签名主题验证（`verify_signature`）、INI/进程/锁文件/正则/UUID/URL 编码等系统查询原语，以及支持旧版无清单安装目录的脚本卸载。
-- **面向 CI 的零污染外部输入与批量渠道能力**：`inspect` 与 `build` 新增 `--payload <archive>`、`--tools-dir <dir>`、`--set key=value`、`--export-uninstaller` 与 `--reuse-uninstaller` 参数，可在不修改工程源码目录的前提下完成多渠道批量打包与已签名卸载器复用；新增 `project.file_version_string` 支持将 PE `StringFileInfo.FileVersion` 与 4 段数字 `VS_FIXEDFILEINFO` 解耦。
-
-### 修复
-
-- `inspect` 与 `build` 阶段自动编译校验 `scripts/` 下所有 `.rhai` 文件，语法错误在打包前即报错阻断。
-- 启动阶段同时识别 `/S`（大小写不敏感）与 `--silent`，防止无界面模式下 `bootstrap.rhai` 报错时弹出阻塞式消息框；切换语言下拉框时同步更新运行时语言状态与 `choices["language"]`。
-- PE 资源更新（图标、版本信息、清单）新增对杀软/Defender 瞬时文件锁（`ERROR_OPEN_FAILED` / `ERROR_SHARING_VIOLATION` 等）的退避重试，提升 Windows 构建稳定性。
-- 增量更新包读取 `update/plan.json` 时校验保留文件路径，拒绝绝对路径、反斜杠、盘符前缀及 `..` 目录穿越路径。
-- 命令行构建器新增 `inspect --project <目录>` 子命令、`--help`/`-h` 与 `--version`/`-V`，并拒绝缺少路径值或把下一个开关当成路径的参数写法；安装包和卸载程序现在支持将 `--silent` 放在命令行任意位置（不再强制作为第一个参数）；ZIP 解压后端显式拒绝符号链接条目。
-- 依赖与脚本文件下载收紧了传输安全与边界处理：禁止 HTTPS 重定向降级到明文 HTTP，优先协商 TLS 1.2/1.3，设置连接与读取超时，`Content-Length` 改为按 64 位整数解析以支持超过 4 GiB 的文件，URL 解析补充支持 IPv6 地址与不带斜杠的查询串并拒绝带 `#` 片段的地址。
-- 卸载收尾的自删脚本增加了重试次数上限（最多 60 次）并对路径中的 `%` 做转义，避免文件被长期占用时后台 `cmd.exe` 进程无限空转。
-- 捆绑数据页脚回扫在遇到尾随数据中的伪 `NATVEND1` 标记时，会继续向前查找并核对起始魔数，而不是直接判定文件损坏。
-- 补齐插件宿主回调的空指针防御，修正示例插件在检查 `struct_size` 之前解引用宿主表的风险，并修正 COM 初始化守卫仅在 `CoInitializeEx` 成功时才配对调用 `CoUninitialize`、消除外壳目录查询在异常路径上的内存泄漏。
+- **现代原生声明式界面**：安装包、卸载程序与可视化构建器全面引入基于 GPUI 的 JSON 声明式界面（参见 `examples/gpui-modern/`），支持无边框圆角窗口、浅色/深色/跟随系统主题、品牌强调色、自定义背景与渐变遮罩、运行时动态拉取活动或游戏头图、可滚动下拉选择器以及多按钮品牌弹窗，同时保持对既有 XML 布局与静默模式的兼容。
+- **独立更新器与在线引导模式**：省略应用压缩包即可构建轻量的独立更新器或微端下载器（如 `UpdateTool.exe`，参见 `examples/updater-bootstrapper/`）。内置带实时字节进度的流式下载、MD5/SHA-256 完整性校验与 Windows 数字签名核验，并自动跳过内嵌卸载器打包。
+- **启动前介入与全生命周期定制**：支持在打开向导窗口或进入静默流程之前运行前置脚本，可按产品需求解析自定义命令行参数、控制单实例互斥、动态切换向导/自动进度/无界面运行模式、指定初始页与安装路径、切换语言和动态头图，并返回精确的自定义退出码。脚本层同时补齐了 JSON 解析、实时多语言查询、进程与文件锁检测、系统配置读取以及对旧版无清单安装目录的卸载清理能力。
+- **零污染 CI 构建与多渠道卸载器复用**：打包时可从外部直接传入应用归档、工具目录及版本/渠道覆盖参数，全程不修改工程源码目录；多渠道批量打包支持导出并复用同一份已完成签名的卸载程序，省去重复签名开销。同时支持将文件属性展示的版本文案与四段数字版本号解耦，方便承载带渠道或构建标识的发布号。
+- **打包前静态检查**：命令行构建器新增工程校验命令（`inspect`），在打包前自动检查配置、页面布局、语言表以及全部脚本语法，把配置失误和语法错误提前拦截在构建阶段。
 
 ### 改进
 
-- 安装程序与卸载程序运行时新增基于 `gpui-kit` 的声明式 JSON 页面格式（`layouts/*.json`），支持 `ui.renderer`、`ui.theme`（`system`/`light`/`dark`）与 `ui.accent` 品牌色配置，并提供 `examples/gpui-modern/` 现代向导示例，同时保持现有 XML 布局与 `--silent` 静默模式兼容；内嵌卸载程序改为与主安装包共享同一运行时 stub 并以 `NVPATCH1` 增量自补丁存储，消除 `Setup.exe` 中重复携带第二份完整运行时的体积开销（同时保留独立图标、版本信息与安装/卸载双端签名兼容）。
-- 可视化构建器 `nano-installer-gui` 从 `eframe`/`egui` 全面迁移至 `gpui-kit`，支持现代标题栏、浅色/深色主题切换、中英文切换、实时进度与分级日志视图，并在项目摘要栏展示界面引擎（`GPUI Kit`/`Win32`）、布局格式（`JSON`/`XML`）与主题/强调色配置。
-- 最低受支持系统基线升级至 Windows 10（build 1803+）x64，并为生成的安装包与卸载程序清单补充 Windows 10/11 `<supportedOS>` 兼容声明。
-- 全新改写中英文 `README.md` / `README.zh-CN.md`，完整呈现 GPUI 声明式界面、无载荷更新器、Rhai 脚本与 CI 批量打包用法。
+- **系统基线升级至 Windows 10+**：最低运行要求调整为 Windows 10（build 1803+）x64，并为生成的安装包与卸载程序补充 Windows 10/11 兼容性声明。
+- **消除单文件安装包的双份运行时体积**：内嵌卸载程序改为与主安装包共享同一运行时，仅以增量补丁形式保存差异部分，在保持独立图标、版本信息与安装/卸载双端独立签名的同时，显著降低安装包冗余体积。
+- **可视化构建器焕新**：桌面端构建器 `nano-installer-gui` 全面迁移至现代原生界面，支持浅色/深色主题、中英文切换、实时构建进度与分级日志视图，并在项目摘要栏直观展示界面引擎、布局格式与主题配置。
+
+### 修复
+
+- **静默运行与语言切换体验**：启动阶段同时识别 `/S`（不区分大小写）与 `--silent`，且不再要求参数位于命令行首位，避免无界面模式下前置脚本出错时弹出阻塞对话框；在界面中切换语言下拉框时同步更新运行时语言状态与脚本查询结果。
+- **防杀软短暂锁文件干扰**：向可执行文件写入图标、版本信息与清单等资源时，遇到安全软件或系统扫描造成的短暂占用会自动退避重试，提升 Windows 打包稳定性。
+- **下载、解压与增量更新安全加固**：文件下载禁止 HTTPS 重定向降级到明文 HTTP、优先协商 TLS 1.2/1.3、支持超过 4 GiB 的大文件与独立的连接/读取超时及响应体积上限，并补齐 IPv6 与不带斜杠查询串的 URL 解析；ZIP 解压显式拒绝符号链接，增量更新校验保留文件路径以拦截绝对路径、盘符前缀与目录穿越。
+- **卸载收尾与边界健壮性**：卸载自删脚本增加重试上限并转义路径中的 `%` 字符，避免文件被长期占用时后台残留进程无限等待；同时修正了安装包页脚回扫遇到伪标记、插件回调空指针防御以及系统目录查询异常路径上的边界问题。
 
 <!-- release-notes:end -->
 
 ### 技术细节
+
+- **前置脚本、网络/校验与 CI 参数实现细节**：新增 `scripts/bootstrap.rhai` 钩子及 `get_cli_args`、`try_acquire_mutex`、`set_ui_image`、`set_state`/`get_state`、`exit_with`、`parse_json`、`get_locale`、`t`、`@key` 弹窗翻译、`http_get`/`http_get_to_file_with_progress`（支持 `max_body_bytes`、`connect_timeout_ms`、`receive_timeout_ms`、`download_bytes`/`download_total_bytes`/`download_text`）、`hash_file`、`verify_signature` 等原语；`inspect` 与 `build` 新增 `--payload`、`--tools-dir`、`--set`、`--export-uninstaller`、`--reuse-uninstaller` 与 `project.file_version_string`（与 `VS_FIXEDFILEINFO` 解耦）；内嵌卸载程序改用 `NVPATCH1` 自补丁存储；PE 资源更新（`update_pe_resources`）对 `ERROR_OPEN_FAILED` / `ERROR_SHARING_VIOLATION` 等瞬时锁做指数退避重试；页脚回扫支持跳过尾随数据中的伪 `NATVEND1` 标记；`ComGuard` 仅在 `CoInitializeEx` 成功时配对 `CoUninitialize`；`site/` 文档站通过 `pnpm-workspace.yaml` 的 `overrides` 修复 `cross-spawn`、`css-what`、`undici`（7.x/8.x）与 `ws` 的全部安全告警。
+
 
 - 可视化构建器升级到 eframe 0.36.2，最低 Rust 版本随依赖要求升到 1.95。本地、CI 与发布构建统一固定为
   `nightly-2026-02-25`，继续用 `build-std` 构建 Win7 目标。当前实测构建器 616 KiB、三个运行时
