@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod ui;
+mod updater;
 
 use nano_installer_core::{BuildEvent, BuildRequest, BuildResult, BuildStage, ProjectSummary};
 use std::path::{Path, PathBuf};
@@ -12,6 +13,9 @@ const PARAM_LABEL_WIDTH: f32 = 142.0;
 const PARAM_BROWSE_WIDTH: f32 = 88.0;
 
 fn main() {
+    if let Some(exit_code) = updater::maybe_handle_apply_update_cli() {
+        std::process::exit(exit_code);
+    }
     ui::run_gui();
 }
 
@@ -246,6 +250,23 @@ fn tr(language: UiLanguage, key: &str) -> &str {
             "check_again" => "Check again",
             "view_releases" => "View Releases",
             "download_release" => "Download Release",
+            "download_and_update" => "Download & Update",
+            "downloading_update" => "Downloading update…",
+            "verifying_update" => "Verifying SHA-256 & package integrity…",
+            "update_ready_title" => "Update verified and ready",
+            "install_and_restart" => "Install & Restart",
+            "blocker_not_in_app_bundle" => {
+                "Open Nano Installer.app to install updates in-app, or download from Releases."
+            }
+            "blocker_asset_missing" => {
+                "This release does not include a matching package for this platform yet."
+            }
+            "blocker_target_not_writable" => {
+                "The application folder is not writable; download the release manually."
+            }
+            "blocker_unsupported_platform" => {
+                "In-app self-update is available on macOS and Windows."
+            }
             "current_version" => "Version",
             "latest_version" => "Latest",
             "services" => "Services",
@@ -432,7 +453,18 @@ fn tr(language: UiLanguage, key: &str) -> &str {
             "update_check_failed" => "暂时无法获取更新信息",
             "check_again" => "重新检查",
             "view_releases" => "查看发布页",
-            "download_release" => "下载更新",
+            "download_release" => "前往下载",
+            "download_and_update" => "下载并更新",
+            "downloading_update" => "正在下载更新包…",
+            "verifying_update" => "正在校验 SHA-256 与安装包完整性…",
+            "update_ready_title" => "校验通过，已准备就绪",
+            "install_and_restart" => "安装并重启",
+            "blocker_not_in_app_bundle" => {
+                "请从 Nano Installer.app 启动以支持应用内更新，或前往发布页手动下载。"
+            }
+            "blocker_asset_missing" => "该版本尚未附带适配当前平台的安装包。",
+            "blocker_target_not_writable" => "当前安装目录不可写，请前往发布页手动更新。",
+            "blocker_unsupported_platform" => "应用内自更新目前支持 macOS 与 Windows。",
             "current_version" => "当前版本",
             "latest_version" => "最新版本",
             "services" => "服务",
