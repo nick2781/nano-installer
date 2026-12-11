@@ -132,22 +132,34 @@ pub(crate) fn normalize_version(raw: &str) -> &str {
     raw.trim().strip_prefix('v').unwrap_or(raw.trim())
 }
 
-/// Parses a dotted numeric version (`2026.12.11` or `v2026.12.11`), rejecting pre-releases.
-fn parse_stable_version(raw: &str) -> Option<Vec<u64>> {
+/// Parses a dotted numeric CalVer version (`2026.12.11`, `v2026.12.11`, or a same-day
+/// stable revision like `2026.12.11-r2`), rejecting pre-releases (`-alpha`, `-beta`, `-rc.1`).
+fn parse_stable_version(raw: &str) -> Option<(Vec<u64>, u64)> {
     let trimmed = normalize_version(raw);
-    if trimmed.is_empty() || trimmed.contains('-') || trimmed.contains('+') {
+    if trimmed.is_empty() || trimmed.contains('+') {
         return None;
     }
-    let parts: Option<Vec<u64>> = trimmed
+    let (base, revision) = match trimmed.split_once('-') {
+        None => (trimmed, 1u64),
+        Some((base, suffix)) => {
+            let rev = suffix.strip_prefix('r')?.parse::<u64>().ok()?;
+            if rev == 0 {
+                return None;
+            }
+            (base, rev)
+        }
+    };
+    let parts: Option<Vec<u64>> = base
         .split('.')
         .map(|part| part.parse::<u64>().ok())
         .collect();
-    parts.filter(|v| !v.is_empty())
+    let parts = parts.filter(|v| !v.is_empty())?;
+    Some((parts, revision))
 }
 
 /// Returns `true` when `candidate` is strictly newer than `current` (both stable).
 pub(crate) fn is_newer_version(current: &str, candidate: &str) -> bool {
-    let (Some(cur), Some(cand)) = (
+    let (Some((cur, cur_rev)), Some((cand, cand_rev))) = (
         parse_stable_version(current),
         parse_stable_version(candidate),
     ) else {
@@ -161,7 +173,7 @@ pub(crate) fn is_newer_version(current: &str, candidate: &str) -> bool {
             return b > a;
         }
     }
-    false
+    cand_rev > cur_rev
 }
 
 /// Extracts the enclosing `*.app` bundle path when running from inside a macOS app bundle.
@@ -990,11 +1002,17 @@ mod tests {
 
     #[test]
     fn version_comparison_handles_calendar_versions_and_rejects_prereleases() {
+        assert!(is_newer_version("2026.12.11", "2026.12.11-r2"));
+        assert!(is_newer_version("2026.12.11-r2", "2026.12.11-r3"));
+        assert!(is_newer_version("2026.12.11-r2", "2026.12.12"));
         assert!(is_newer_version("2026.12.11", "2026.12.12"));
         assert!(is_newer_version("2026.12.11", "v2027.1.0"));
         assert!(!is_newer_version("2026.12.11", "v2026.12.11"));
+        assert!(!is_newer_version("2026.12.11-r2", "v2026.12.11-r2"));
+        assert!(!is_newer_version("2026.12.11-r2", "2026.12.11"));
         assert!(!is_newer_version("2026.12.11", "2026.12.10"));
         assert!(!is_newer_version("2026.12.11", "2026.12.12-rc.1"));
+        assert!(!is_newer_version("2026.12.11", "2026.12.12-r0"));
         assert!(!is_newer_version("2026.12.11", "not-a-version"));
     }
 

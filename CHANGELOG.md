@@ -16,6 +16,28 @@
 > 四个 tag 都把日期写在了实际发布日（9 月 16 日至 17 日）之后，后两个甚至是还没到的日期。
 > 这些 tag 与对应 release 已删除，当天完成的内容统一作为 `2026.9.17` 重新发布。
 
+## [2026.12.11-r2]
+
+2026.12.11-r2 首次带来 **macOS（Apple Silicon）原生构建与桌面应用**、全新 5 套主题的可视化构建器、带 SHA-256 校验的应用内自更新，以及统一的跨平台发行包命名规范。
+
+### 新增
+
+- **macOS 原生构建与 `.app`/`.dmg` 发行包**：CLI 构建器、可视化构建器与 PE 资源写入引擎均已原生支持在 macOS/Linux 上交叉打包 Windows 安装包；同步提供 `Nano-Installer-2026.12.11-r2-macos-arm64.dmg`、`.zip` 与独立 `nano-installer-cli-2026.12.11-r2-macos-arm64` 二进制。
+- **应用内自更新**：桌面端 `Nano Installer` 内置「检查更新」与下载/校验/安装重启流程，强制校验 HTTPS 源与 SHA-256 摘要（macOS 额外校验架构、`Info.plist` 版本与签名完整性，Windows 校验 PE 头），支持原子替换与失败自动回滚。
+- **5 套主题与原生桌面菜单**：可视化构建器支持深夜 / 曜黑 / 北欧 / 素白 / 暖纸 5 套中英文配色方案（标题栏下拉切换）、macOS/Windows 常规菜单栏与快捷键、Apple 风格独立「关于」窗口及快捷键一览面板。
+
+### 改进
+
+- **全新 Indigo Prism 品牌图标**：桌面应用、macOS `.icns` 图标与项目文档统一升级为 Indigo Prism 品牌图标集。
+- **跨平台发行包命名规范**：Windows 发行包升级为带版本、系统与架构标识的单文件可执行程序（`Nano-Installer-2026.12.11-r2-windows-x64.exe` 与 `nano-installer-cli-2026.12.11-r2-windows-x64.exe`），与 macOS 资产命名保持一致，同时保留运行所需的三个 Windows stub 与 `SHA256SUMS.txt` 校验清单。
+- **异步文件选择器**：桌面端打开项目、选择输出路径与浏览目录改为原生异步弹窗，修复 macOS 下的界面阻塞与重入异常。
+
+<!-- release-notes:end -->
+
+### 技术细节
+
+- `nano-installer-core` 接入 `editpe` 与 `sha2` 实现跨平台 Windows PE 图标、版本资源与清单写入；移除 `rfd` 改用 GPUI 原生 `prompt_for_paths` / `prompt_for_new_path`；`updater.rs` 支持同日 `-rN` 修订号比较及新旧 Windows 资产名回退匹配；新增 `scripts/package-macos.sh` 与 `scripts/package-windows.ps1` 并接入 `.github/workflows/release.yml` 双平台发版流水线。
+
 ## [2026.12.11]
 
 2026.12.11 是 Nano Installer 面向 Windows 10+ 的一次大版本升级：全面引入基于 GPUI 的现代原生界面、新增无载荷独立更新器模式、打通从窗口启动前到卸载收尾的全生命周期脚本定制，并针对多渠道 CI 发布与防杀软干扰做了系统性加固。
