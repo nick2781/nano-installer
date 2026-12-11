@@ -20,6 +20,9 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 
+use crate::updater::{
+    self, DownloadEvent, RELEASES_URL, ReleaseCheckResult, SelfUpdateBlocker, StagedUpdate,
+};
 use crate::{
     BuilderApp, StatusTone, UiLanguage, WorkspaceTab, compact_path, file_label, format_bytes,
     package_path_for,
@@ -28,9 +31,6 @@ use crate::{
 const BRAND_PNG: &[u8] = include_bytes!("../../../assets/nano-technology.png");
 const DOCS_URL: &str = "https://nick2781.github.io/nano-installer/";
 const REPO_URL: &str = "https://github.com/nick2781/nano-installer";
-const RELEASES_URL: &str = "https://github.com/nick2781/nano-installer/releases";
-const LATEST_RELEASE_API: &str =
-    "https://api.github.com/repos/nick2781/nano-installer/releases/latest";
 
 gpui_kit::actions!(
     nano_installer_gui,
@@ -421,8 +421,20 @@ impl Global for AboutWindowHandle {}
 #[derive(Clone)]
 enum UpdateCheckState {
     Checking,
-    UpToDate { latest: String, url: String },
-    Available { latest: String, url: String },
+    UpToDate(ReleaseCheckResult),
+    Available(ReleaseCheckResult),
+    Downloading {
+        release: ReleaseCheckResult,
+        downloaded: u64,
+        total: Option<u64>,
+    },
+    Verifying {
+        release: ReleaseCheckResult,
+    },
+    Ready {
+        release: ReleaseCheckResult,
+        staged: StagedUpdate,
+    },
     Failed(String),
 }
 
@@ -456,13 +468,23 @@ impl UpdateCheckView {
         crate::tr(self.language, key)
     }
 
+    fn blocker_message(&self, blocker: SelfUpdateBlocker) -> &'static str {
+        let key = match blocker {
+            SelfUpdateBlocker::NotInAppBundle => "blocker_not_in_app_bundle",
+            SelfUpdateBlocker::AssetMissing => "blocker_asset_missing",
+            SelfUpdateBlocker::TargetNotWritable => "blocker_target_not_writable",
+            SelfUpdateBlocker::UnsupportedPlatform => "blocker_unsupported_platform",
+        };
+        crate::tr(self.language, key)
+    }
+
     fn trigger_check(&mut self, cx: &mut Context<Self>) {
         self.state = UpdateCheckState::Checking;
         cx.notify();
 
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
-            let _ = tx.send(fetch_latest_release());
+            let _ = tx.send(updater::check_latest_release());
         });
 
         let task = cx.spawn(async move |this, cx| {
@@ -473,24 +495,8 @@ impl UpdateCheckView {
                 if let Ok(result) = rx.try_recv() {
                     let _ = this.update(cx, |view, cx| {
                         view.state = match result {
-                            Ok((tag, url)) => {
-                                let current = format!("v{}", env!("CARGO_PKG_VERSION"));
-                                let normalized_tag = tag.trim().to_string();
-                                if normalized_tag == current
-                                    || normalized_tag.trim_start_matches('v')
-                                        == env!("CARGO_PKG_VERSION")
-                                {
-                                    UpdateCheckState::UpToDate {
-                                        latest: normalized_tag,
-                                        url,
-                                    }
-                                } else {
-                                    UpdateCheckState::Available {
-                                        latest: normalized_tag,
-                                        url,
-                                    }
-                                }
-                            }
+                            Ok(info) if info.is_newer => UpdateCheckState::Available(info),
+                            Ok(info) => UpdateCheckState::UpToDate(info),
                             Err(err) => UpdateCheckState::Failed(err),
                         };
                         cx.notify();
@@ -501,11 +507,87 @@ impl UpdateCheckView {
         });
         self._task = Some(task);
     }
+
+    fn start_download(&mut self, release: ReleaseCheckResult, cx: &mut Context<Self>) {
+        let total = release
+            .package
+            .as_ref()
+            .and_then(|pkg| (pkg.asset.size > 0).then_some(pkg.asset.size));
+        self.state = UpdateCheckState::Downloading {
+            release: release.clone(),
+            downloaded: 0,
+            total,
+        };
+        cx.notify();
+
+        let (tx, rx) = mpsc::channel();
+        let worker_release = release.clone();
+        std::thread::spawn(move || {
+            updater::download_and_stage_update(&worker_release, tx);
+        });
+
+        let task = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
+                let mut finished = false;
+                let events: Vec<DownloadEvent> = rx.try_iter().collect();
+                if !events.is_empty() {
+                    let _ = this.update(cx, |view, cx| {
+                        for event in events {
+                            match event {
+                                DownloadEvent::Downloading { downloaded, total } => {
+                                    view.state = UpdateCheckState::Downloading {
+                                        release: release.clone(),
+                                        downloaded,
+                                        total,
+                                    };
+                                }
+                                DownloadEvent::Verifying => {
+                                    view.state = UpdateCheckState::Verifying {
+                                        release: release.clone(),
+                                    };
+                                }
+                                DownloadEvent::Ready(staged) => {
+                                    view.state = UpdateCheckState::Ready {
+                                        release: release.clone(),
+                                        staged,
+                                    };
+                                    finished = true;
+                                }
+                                DownloadEvent::Failed(err) => {
+                                    view.state = UpdateCheckState::Failed(err);
+                                    finished = true;
+                                }
+                            }
+                        }
+                        cx.notify();
+                    });
+                }
+                if finished {
+                    break;
+                }
+            }
+        });
+        self._task = Some(task);
+    }
+
+    fn install_and_restart(&mut self, staged: StagedUpdate, cx: &mut Context<Self>) {
+        match updater::arm_staged_update(&staged) {
+            Ok(()) => cx.quit(),
+            Err(err) => {
+                self.state = UpdateCheckState::Failed(err);
+                cx.notify();
+            }
+        }
+    }
 }
 
 impl Render for UpdateCheckView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let p = self.preset.palette();
+        let mono = cx.theme().mono_font_family.clone();
         let current = format!("v{}", env!("CARGO_PKG_VERSION"));
 
         let status_block = match &self.state {
@@ -530,8 +612,9 @@ impl Render for UpdateCheckView {
                         .child(self.text("checking_updates").to_string()),
                 )
                 .into_any_element(),
-            UpdateCheckState::UpToDate { latest, url } => {
-                let url = url.clone();
+            UpdateCheckState::UpToDate(info) => {
+                let url = info.html_url.clone();
+                let latest = info.tag.clone();
                 v_flex()
                     .w_full()
                     .gap_3()
@@ -595,8 +678,212 @@ impl Render for UpdateCheckView {
                     )
                     .into_any_element()
             }
-            UpdateCheckState::Available { latest, url } => {
-                let url = url.clone();
+            UpdateCheckState::Available(info) => {
+                let release = info.clone();
+                let url = info.html_url.clone();
+                let can_in_app = info.blocker.is_none() && info.package.is_some();
+                let asset_size_text = info
+                    .package
+                    .as_ref()
+                    .filter(|pkg| pkg.asset.size > 0)
+                    .map(|pkg| format!(" · {}", format_bytes(pkg.asset.size)))
+                    .unwrap_or_default();
+
+                let mut body = v_flex().w_full().gap_3().child(
+                    v_flex()
+                        .w_full()
+                        .gap_2()
+                        .p_3()
+                        .rounded(px(10.0))
+                        .bg(p.accent.opacity(0.12))
+                        .border_1()
+                        .border_color(p.accent.opacity(0.32))
+                        .child(
+                            h_flex()
+                                .items_center()
+                                .gap_2()
+                                .child(Icon::new(IconName::Info).small().text_color(p.accent))
+                                .child(
+                                    v_flex()
+                                        .gap_0p5()
+                                        .child(
+                                            div()
+                                                .text_size(px(14.0))
+                                                .font_semibold()
+                                                .text_color(p.accent)
+                                                .child(format!(
+                                                    "{}: {}{}",
+                                                    self.text("update_available"),
+                                                    info.tag,
+                                                    asset_size_text
+                                                )),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(12.5))
+                                                .text_color(p.text_secondary)
+                                                .child(format!(
+                                                    "{}: {current}",
+                                                    self.text("current_version")
+                                                )),
+                                        ),
+                                ),
+                        )
+                        .when(!info.notes_summary.is_empty(), |card| {
+                            card.child(
+                                div()
+                                    .pt_1()
+                                    .border_t_1()
+                                    .border_color(p.accent.opacity(0.2))
+                                    .text_size(px(12.0))
+                                    .text_color(p.text)
+                                    .child(info.notes_summary.clone()),
+                            )
+                        }),
+                );
+
+                if let Some(blocker) = info.blocker {
+                    body = body.child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.text_secondary)
+                            .child(self.blocker_message(blocker).to_string()),
+                    );
+                }
+
+                let mut actions = h_flex().w_full().justify_end().gap_2();
+                if can_in_app {
+                    let release_for_dl = release.clone();
+                    actions = actions
+                        .child(
+                            Button::new("upd-view-notes")
+                                .outline()
+                                .small()
+                                .icon(IconName::ExternalLink)
+                                .label(self.text("view_releases").to_string())
+                                .on_click(cx.listener(move |_, _, _, cx| {
+                                    cx.open_url(&url);
+                                })),
+                        )
+                        .child(
+                            Button::new("upd-start-download")
+                                .primary()
+                                .small()
+                                .icon(IconName::ArrowDown)
+                                .label(self.text("download_and_update").to_string())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.start_download(release_for_dl.clone(), cx);
+                                })),
+                        );
+                } else {
+                    actions = actions.child(
+                        Button::new("upd-download-browser")
+                            .primary()
+                            .small()
+                            .icon(IconName::ExternalLink)
+                            .label(self.text("download_release").to_string())
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.open_url(&url);
+                            })),
+                    );
+                }
+                body.child(actions).into_any_element()
+            }
+            UpdateCheckState::Downloading {
+                release,
+                downloaded,
+                total,
+            } => {
+                let ratio = total
+                    .filter(|t| *t > 0)
+                    .map(|t| (*downloaded as f32 / t as f32).clamp(0.0, 1.0))
+                    .unwrap_or(0.0);
+                let pct = (ratio * 100.0).round() as u32;
+                let progress_caption = match total {
+                    Some(total) if *total > 0 => {
+                        format!("{} / {}", format_bytes(*downloaded), format_bytes(*total))
+                    }
+                    _ => format_bytes(*downloaded),
+                };
+
+                v_flex()
+                    .w_full()
+                    .gap_2p5()
+                    .p_3()
+                    .rounded(px(10.0))
+                    .bg(p.bg)
+                    .border_1()
+                    .border_color(p.card_border)
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_size(px(13.0))
+                                    .font_semibold()
+                                    .text_color(p.text)
+                                    .child(format!(
+                                        "{} ({})",
+                                        self.text("downloading_update"),
+                                        release.tag
+                                    )),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.5))
+                                    .font_bold()
+                                    .text_color(p.accent)
+                                    .child(format!("{pct}%")),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .h(px(8.0))
+                            .rounded_full()
+                            .bg(p.grid)
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .h_full()
+                                    .w(relative(ratio))
+                                    .rounded_full()
+                                    .bg(p.accent),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(12.0))
+                            .text_color(p.text_secondary)
+                            .child(progress_caption),
+                    )
+                    .into_any_element()
+            }
+            UpdateCheckState::Verifying { release } => h_flex()
+                .w_full()
+                .items_center()
+                .gap_2()
+                .p_3()
+                .rounded(px(10.0))
+                .bg(p.bg)
+                .border_1()
+                .border_color(p.card_border)
+                .child(
+                    Icon::new(IconName::LoaderCircle)
+                        .small()
+                        .text_color(p.accent),
+                )
+                .child(div().text_size(px(13.0)).text_color(p.text).child(format!(
+                    "{} ({})",
+                    self.text("verifying_update"),
+                    release.tag
+                )))
+                .into_any_element(),
+            UpdateCheckState::Ready { release, staged } => {
+                let staged_clone = staged.clone();
+                let short_hash = &staged.verified_sha256[..16.min(staged.verified_sha256.len())];
                 v_flex()
                     .w_full()
                     .gap_3()
@@ -607,10 +894,10 @@ impl Render for UpdateCheckView {
                             .gap_2()
                             .p_3()
                             .rounded(px(10.0))
-                            .bg(p.accent.opacity(0.12))
+                            .bg(p.green.opacity(0.12))
                             .border_1()
-                            .border_color(p.accent.opacity(0.32))
-                            .child(Icon::new(IconName::Info).small().text_color(p.accent))
+                            .border_color(p.green.opacity(0.32))
+                            .child(Icon::new(IconName::CircleCheck).small().text_color(p.green))
                             .child(
                                 v_flex()
                                     .gap_0p5()
@@ -618,32 +905,31 @@ impl Render for UpdateCheckView {
                                         div()
                                             .text_size(px(14.0))
                                             .font_semibold()
-                                            .text_color(p.accent)
+                                            .text_color(p.green)
                                             .child(format!(
-                                                "{}: {latest}",
-                                                self.text("update_available")
+                                                "{} ({})",
+                                                self.text("update_ready_title"),
+                                                release.tag
                                             )),
                                     )
                                     .child(
                                         div()
-                                            .text_size(px(12.5))
+                                            .font_family(mono)
+                                            .text_size(px(11.5))
                                             .text_color(p.text_secondary)
-                                            .child(format!(
-                                                "{}: {current}",
-                                                self.text("current_version")
-                                            )),
+                                            .child(format!("SHA-256: {short_hash}…")),
                                     ),
                             ),
                     )
                     .child(
                         h_flex().w_full().justify_end().gap_2().child(
-                            Button::new("upd-download")
+                            Button::new("upd-install-restart")
                                 .primary()
                                 .small()
-                                .icon(IconName::ExternalLink)
-                                .label(self.text("download_release").to_string())
-                                .on_click(cx.listener(move |_, _, _, cx| {
-                                    cx.open_url(&url);
+                                .icon(IconName::RotateCw)
+                                .label(self.text("install_and_restart").to_string())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.install_and_restart(staged_clone.clone(), cx);
                                 })),
                         ),
                     )
@@ -753,74 +1039,6 @@ impl Render for UpdateCheckView {
             )
             .child(status_block)
     }
-}
-
-fn fetch_latest_release() -> Result<(String, String), String> {
-    #[cfg(not(windows))]
-    let output = std::process::Command::new("curl")
-        .args([
-            "-fsSL",
-            "--max-time",
-            "6",
-            "-H",
-            "Accept: application/vnd.github+json",
-            "-H",
-            "User-Agent: nano-installer-gui",
-            LATEST_RELEASE_API,
-        ])
-        .output()
-        .map_err(|err| err.to_string())?;
-
-    #[cfg(windows)]
-    let output = std::process::Command::new("powershell")
-        .args([
-            "-NoProfile",
-            "-Command",
-            &format!(
-                "(Invoke-WebRequest -UseBasicParsing -TimeoutSec 6 -Headers @{{'User-Agent'='nano-installer-gui';'Accept'='application/vnd.github+json'}} -Uri '{LATEST_RELEASE_API}').Content"
-            ),
-        ])
-        .output()
-        .map_err(|err| err.to_string())?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if stderr.is_empty() {
-            format!("HTTP request exited with {}", output.status)
-        } else {
-            stderr
-        });
-    }
-
-    let body = String::from_utf8_lossy(&output.stdout);
-    let tag = extract_json_string_field(&body, "tag_name")
-        .ok_or_else(|| "Missing tag_name in GitHub release response".to_string())?;
-    let url =
-        extract_json_string_field(&body, "html_url").unwrap_or_else(|| RELEASES_URL.to_string());
-    Ok((tag, url))
-}
-
-fn extract_json_string_field(json: &str, field: &str) -> Option<String> {
-    let key = format!("\"{field}\"");
-    let start = json.find(&key)? + key.len();
-    let rest = json[start..].trim_start();
-    let rest = rest.strip_prefix(':')?.trim_start();
-    let rest = rest.strip_prefix('"')?;
-    let mut out = String::new();
-    let mut escaped = false;
-    for ch in rest.chars() {
-        if escaped {
-            out.push(ch);
-            escaped = false;
-        } else if ch == '\\' {
-            escaped = true;
-        } else if ch == '"' {
-            return Some(out);
-        } else {
-            out.push(ch);
-        }
-    }
-    None
 }
 
 #[derive(Clone)]

@@ -17,10 +17,19 @@ path = "src/main.rs"
 gpui-kit.workspace = true
 image.workspace = true
 nano-installer-core = { path = "../nano-installer-core" }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
 
 [target.'cfg(windows)'.dependencies.windows]
 workspace = true
-features = ["Win32_Globalization", "Win32_System_SystemInformation"]
+features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+]
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

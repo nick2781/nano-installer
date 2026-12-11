@@ -4048,6 +4048,10 @@ dependencies = [
  "image",
  "libc",
  "nano-installer-core",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
  "windows 0.62.2",
  "winres",
 ]
