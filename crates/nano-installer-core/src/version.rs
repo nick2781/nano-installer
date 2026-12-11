@@ -22,6 +22,7 @@ pub struct VersionInfo {
 /// Opens, updates, and commits PE resources on `exe_path`, retrying briefly
 /// when Windows Defender or another real-time scanner transiently locks the
 /// freshly written executable during `BeginUpdateResourceW`/`EndUpdateResourceW`.
+#[cfg(windows)]
 pub(crate) fn update_pe_resources<F>(exe_path: &Path, mut apply: F) -> Result<()>
 where
     F: FnMut(windows::Win32::Foundation::HANDLE) -> Result<()>,
@@ -86,6 +87,7 @@ where
     }
 }
 
+#[cfg(windows)]
 fn is_transient_pe_lock(error: &windows::core::Error) -> bool {
     let code = error.code().0 as u32;
     matches!(
@@ -97,6 +99,91 @@ fn is_transient_pe_lock(error: &windows::core::Error) -> bool {
     )
 }
 
+#[cfg(not(windows))]
+pub(crate) fn update_pe_resources<F>(exe_path: &Path, mut apply: F) -> Result<()>
+where
+    F: FnMut(&mut editpe::ResourceDirectory) -> Result<()>,
+{
+    let mut image = editpe::Image::parse_file(exe_path)
+        .with_context(|| format!("failed to parse PE image: {}", exe_path.display()))?;
+    let mut resources = image.resource_directory().cloned().unwrap_or_default();
+    apply(&mut resources)?;
+    image.set_resource_directory(resources).with_context(|| {
+        format!(
+            "failed to update PE resource directory: {}",
+            exe_path.display()
+        )
+    })?;
+    image
+        .write_file(exe_path)
+        .with_context(|| format!("failed to write updated PE image: {}", exe_path.display()))?;
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub(crate) fn set_pe_resource(
+    resources: &mut editpe::ResourceDirectory,
+    type_id: u16,
+    name_id: u16,
+    lang_id: u16,
+    bytes: Vec<u8>,
+) -> Result<()> {
+    use editpe::{ResourceData, ResourceEntry, ResourceEntryName, ResourceTable};
+
+    let root = resources.root_mut();
+    let type_key = ResourceEntryName::ID(u32::from(type_id));
+    if !matches!(root.get(&type_key), Some(ResourceEntry::Table(_))) {
+        root.insert(
+            type_key.clone(),
+            ResourceEntry::Table(ResourceTable::default()),
+        );
+    }
+    let Some(ResourceEntry::Table(type_table)) = root.get_mut(&type_key) else {
+        bail!("PE resource type table missing for type {type_id}");
+    };
+
+    let name_key = ResourceEntryName::ID(u32::from(name_id));
+    if !matches!(type_table.get(&name_key), Some(ResourceEntry::Table(_))) {
+        type_table.insert(
+            name_key.clone(),
+            ResourceEntry::Table(ResourceTable::default()),
+        );
+    }
+    let Some(ResourceEntry::Table(name_table)) = type_table.get_mut(&name_key) else {
+        bail!("PE resource name table missing for type {type_id} id {name_id}");
+    };
+
+    let mut data = ResourceData::default();
+    data.set_data(bytes);
+    name_table.insert(
+        ResourceEntryName::ID(u32::from(lang_id)),
+        ResourceEntry::Data(data),
+    );
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub(crate) fn remove_pe_resource(
+    resources: &mut editpe::ResourceDirectory,
+    type_id: u16,
+    name_id: u16,
+    lang_id: u16,
+) {
+    use editpe::{ResourceEntry, ResourceEntryName};
+
+    let root = resources.root_mut();
+    let type_key = ResourceEntryName::ID(u32::from(type_id));
+    let Some(ResourceEntry::Table(type_table)) = root.get_mut(&type_key) else {
+        return;
+    };
+    let name_key = ResourceEntryName::ID(u32::from(name_id));
+    let Some(ResourceEntry::Table(name_table)) = type_table.get_mut(&name_key) else {
+        return;
+    };
+    name_table.remove(ResourceEntryName::ID(u32::from(lang_id)));
+}
+
+#[cfg(windows)]
 pub fn replace_exe_version_info(exe_path: &Path, info: &VersionInfo) -> Result<()> {
     use windows::Win32::System::LibraryLoader::UpdateResourceW;
 
@@ -111,6 +198,15 @@ pub fn replace_exe_version_info(exe_path: &Path, info: &VersionInfo) -> Result<(
             version_data.len() as u32,
         )
         .context("failed to write version resource")
+    })
+}
+
+#[cfg(not(windows))]
+pub fn replace_exe_version_info(exe_path: &Path, info: &VersionInfo) -> Result<()> {
+    let version_data = build_version_info(info)?;
+    update_pe_resources(exe_path, |resources| {
+        set_pe_resource(resources, 16, 1, info.language_id, version_data.clone())
+            .context("failed to write version resource")
     })
 }
 
@@ -139,6 +235,7 @@ pub fn language_id(locale: &str) -> u16 {
     }
 }
 
+#[cfg(windows)]
 fn resource_id(id: u16) -> windows::core::PCWSTR {
     windows::core::PCWSTR::from_raw(id as usize as *const u16)
 }
@@ -263,6 +360,7 @@ pub(crate) fn validate_version(value: &str) -> Result<()> {
 /// release suffix and a fourth field are dropped here rather than refused: a
 /// project that versions itself `2026.9.17-r2` still has a package version, and
 /// dropping the suffix is what the PE version resource already does with it.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn installer_version(value: &str) -> Result<String> {
     let fields = parse_version(value)?;
     Ok(format!("{}.{}.{}", fields[0], fields[1], fields[2]))

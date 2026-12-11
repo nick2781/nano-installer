@@ -12,10 +12,12 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[cfg(windows)]
+use crate::msi;
 use crate::{
     BUNDLE_MAGIC, BUNDLE_VERSION, DEFAULT_DIALOG_LAYOUT, FOOTER_MAGIC, config,
     delta::{self, UpdateSummary},
-    icon, manifest, msi, net, plugin, shell, validate_output_filename, version,
+    icon, manifest, net, plugin, shell, validate_output_filename, version,
 };
 
 static TEMP_EXE_ID: AtomicU64 = AtomicU64::new(0);
@@ -644,8 +646,11 @@ pub fn build_project_with_progress(
     // An update package carries only what changed since the release it is built
     // from, so the archive the setup embeds is one this build writes rather than
     // the project's own payload.
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut update: Option<UpdateSummary> = None;
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut update_plan: Option<Vec<u8>> = None;
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut update_archive: Option<PathBuf> = None;
     // Keep the delta archive alive until packing is complete.
     let mut _update_scratch: Option<ScratchDirectory> = None;
@@ -667,34 +672,44 @@ pub fn build_project_with_progress(
                 from.display()
             );
         }
-        let scratch = ScratchDirectory::create()?;
-        let archive = scratch.path().join("update.zip");
-        let (plan, built) = delta::build_update(
-            from,
-            &summary.payload_path,
-            config["project"]["version"].as_str().unwrap_or_default(),
-            request.stub_directory.as_deref(),
-            scratch.path(),
-            &archive,
-        )?;
-        progress(BuildEvent {
-            stage: BuildStage::Packing,
-            message: format!(
-                "Update package from {}: {} file(s) kept on the machine, {} carried ({})",
-                from.display(),
-                built.kept,
-                built.changed,
-                format_build_size(built.archive_size)
-            ),
-        });
-        update = Some(built);
-        update_plan = Some(plan.to_json_bytes()?);
-        update_archive = Some(archive);
-        _update_scratch = Some(scratch);
-        // What this setup carries is the update archive, and the runtime it
-        // embeds is the one that unpacks that archive.
-        summary.payload_format = PayloadFormat::Zip;
-        summary.payload_size = built.archive_size;
+        #[cfg(not(windows))]
+        {
+            let _ = from;
+            bail!(
+                "--delta-from expands archives through the Windows runtime stubs and is only supported on Windows"
+            );
+        }
+        #[cfg(windows)]
+        {
+            let scratch = ScratchDirectory::create()?;
+            let archive = scratch.path().join("update.zip");
+            let (plan, built) = delta::build_update(
+                from,
+                &summary.payload_path,
+                config["project"]["version"].as_str().unwrap_or_default(),
+                request.stub_directory.as_deref(),
+                scratch.path(),
+                &archive,
+            )?;
+            progress(BuildEvent {
+                stage: BuildStage::Packing,
+                message: format!(
+                    "Update package from {}: {} file(s) kept on the machine, {} carried ({})",
+                    from.display(),
+                    built.kept,
+                    built.changed,
+                    format_build_size(built.archive_size)
+                ),
+            });
+            update = Some(built);
+            update_plan = Some(plan.to_json_bytes()?);
+            update_archive = Some(archive);
+            _update_scratch = Some(scratch);
+            // What this setup carries is the update archive, and the runtime it
+            // embeds is the one that unpacks that archive.
+            summary.payload_format = PayloadFormat::Zip;
+            summary.payload_size = built.archive_size;
+        }
     }
     let version_info = installer_version_info(&config, output)?;
     progress(BuildEvent {
@@ -721,16 +736,21 @@ pub fn build_project_with_progress(
     // A package stores its text in this machine's code page, which is worth
     // knowing before the build spends anything on a setup nobody can package.
     if request.msi.is_some() {
-        if !has_payload {
-            bail!("a payload-less bootstrapper cannot be wrapped as an MSI package");
+        #[cfg(not(windows))]
+        bail!("--msi packaging requires Windows Installer APIs and is only supported on Windows");
+        #[cfg(windows)]
+        {
+            if !has_payload {
+                bail!("a payload-less bootstrapper cannot be wrapped as an MSI package");
+            }
+            msi::ensure_text_is_storable(
+                &summary.project_name,
+                config["project"]["publisher"]
+                    .as_str()
+                    .unwrap_or("nano-installer"),
+                uninstaller_name,
+            )?;
         }
-        msi::ensure_text_is_storable(
-            &summary.project_name,
-            config["project"]["publisher"]
-                .as_str()
-                .unwrap_or("nano-installer"),
-            uninstaller_name,
-        )?;
     }
     let embed_uninstaller = project_embeds_uninstaller(
         &config,
@@ -947,7 +967,9 @@ pub fn build_project_with_progress(
     let output_size = std::fs::metadata(output)?.len();
     // An installer package wraps the setup the project's own command has just
     // had, so what it carries is the file a machine will install.
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut msi = None;
+    #[cfg(windows)]
     if let Some(msi_output) = request.msi {
         for key in ["silent_mode_support", "uninstall_mode_support"] {
             if config["advanced"][key].as_bool() != Some(true) {
@@ -1069,19 +1091,30 @@ pub(crate) fn run_finalize(
     // more than two quote characters, and both the program and the file it is
     // handed may well live under a name with a space in it.
     let scratch = ScratchDirectory::create()?;
-    let script = scratch.path().join("finalize.cmd");
-    std::fs::write(&script, format!("@echo off\r\n{command}\r\n"))
-        .with_context(|| format!("cannot write {setting} to {}", script.display()))?;
-    let output = shell::run_captured(
-        "cmd.exe",
-        &[
-            "/d".to_string(),
-            "/c".to_string(),
-            script.display().to_string(),
-        ],
-        &|| false,
-    )
-    .with_context(|| format!("{setting} could not be started: {command}"))?;
+    #[cfg(windows)]
+    let output = {
+        let script = scratch.path().join("finalize.cmd");
+        std::fs::write(&script, format!("@echo off\r\n{command}\r\n"))
+            .with_context(|| format!("cannot write {setting} to {}", script.display()))?;
+        shell::run_captured(
+            "cmd.exe",
+            &[
+                "/d".to_string(),
+                "/c".to_string(),
+                script.display().to_string(),
+            ],
+            &|| false,
+        )
+        .with_context(|| format!("{setting} could not be started: {command}"))?
+    };
+    #[cfg(not(windows))]
+    let output = {
+        let script = scratch.path().join("finalize.sh");
+        std::fs::write(&script, format!("#!/bin/sh\n{command}\n"))
+            .with_context(|| format!("cannot write {setting} to {}", script.display()))?;
+        shell::run_captured("/bin/sh", &[script.display().to_string()], &|| false)
+            .with_context(|| format!("{setting} could not be started: {command}"))?
+    };
     // Whatever the command printed belongs in the build log: a signer that
     // refused the file says why there, and that reason is the whole answer.
     for line in output.stdout.lines().chain(output.stderr.lines()) {
@@ -1842,6 +1875,7 @@ fn list_files(root: &Path, directory: &Path, names: &mut Vec<String>) -> Result<
 }
 
 #[cfg(test)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn pack_project(project: &Path, extra: Option<(&str, Vec<u8>)>) -> Result<Vec<u8>> {
     let extras = extra
         .into_iter()
@@ -1858,6 +1892,7 @@ pub(crate) fn pack_project(project: &Path, extra: Option<(&str, Vec<u8>)>) -> Re
 }
 
 #[cfg(test)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn pack_project_with_progress(
     project: &Path,
     extras: Vec<(String, Vec<u8>)>,

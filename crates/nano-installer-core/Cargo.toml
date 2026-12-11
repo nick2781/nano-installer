@@ -15,7 +15,7 @@ path = "src/lib.rs"
 
 [features]
 default = ["builder"]
-builder = ["dep:zip"]
+builder = ["dep:zip", "dep:editpe", "dep:sha2"]
 gpui-ui = ["dep:gpui-kit"]
 
 [dependencies]
@@ -23,9 +23,17 @@ anyhow.workspace = true
 roxmltree.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-regex.workspace = true
 rhai.workspace = true
 gpui-kit = { workspace = true, optional = true }
+
+[target.'cfg(not(windows))'.dependencies]
+# Cross-platform host builds (macOS/Linux) use pure-Rust PE resource editing
+# and SHA-256 instead of Win32 BeginUpdateResourceW / CNG APIs.
+editpe = { workspace = true, optional = true }
+sha2 = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+regex.workspace = true
 # An update package carries only the files that changed, and the builder
 # writes them itself so a project does not have to archive anything by hand.
 # Kept optional behind `builder` so runtime stubs and the uninstaller stay
@@ -35,7 +43,7 @@ zip = { workspace = true, optional = true }
 # paths against `windows_core`, so that crate has to be nameable here.
 windows-core.workspace = true
 
-[dependencies.windows]
+[target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = [
     # A screen reader asks the wizard what it is showing through `IAccessible`,

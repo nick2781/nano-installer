@@ -1,3 +1,4 @@
+#![cfg(windows)]
 //! End-to-end tests that build a real setup and run it.
 //!
 //! These drive the actual builder and the actual runtime binaries, because the

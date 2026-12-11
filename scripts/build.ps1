@@ -113,7 +113,7 @@ try {
     if ($buildTools) {
         Copy-Item -LiteralPath (Join-Path $cargoRelease "nano-installer-native-x64.exe") `
             -Destination (Join-Path $publishRelease "nano-installer-native-x64.exe") -Force
-        Copy-Item -LiteralPath (Join-Path $cargoRelease "nano-installer-gui-x64.exe") `
+        Copy-Item -LiteralPath (Join-Path $cargoRelease "nano-installer-gui.exe") `
             -Destination (Join-Path $publishRelease "nano-installer-gui-x64.exe") -Force
     }
     if ($buildStubs) {

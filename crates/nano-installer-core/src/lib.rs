@@ -1,37 +1,130 @@
-#[cfg(not(target_arch = "x86_64"))]
-compile_error!("nano-installer-native-x64 must be built for x86_64");
+#[cfg(all(windows, not(target_arch = "x86_64")))]
+compile_error!("nano-installer-native-x64 must be built for x86_64 on Windows");
 
+macro_rules! windows_only {
+    ($($item:item)*) => {
+        $(
+            #[cfg(windows)]
+            $item
+        )*
+    };
+}
+pub(crate) use windows_only;
+
+#[cfg(windows)]
 mod accessibility;
 #[cfg(feature = "builder")]
 mod builder;
 mod bundle;
 #[cfg(feature = "builder")]
 mod config;
+#[cfg(windows)]
 mod contrast;
 mod delta;
+#[cfg(windows)]
 mod dependency;
-#[cfg(feature = "gpui-ui")]
+#[cfg(all(windows, feature = "gpui-ui"))]
 mod gpui_runtime;
 #[cfg(feature = "builder")]
 mod icon;
+#[cfg(windows)]
 mod install;
+#[cfg(windows)]
 mod install_log;
+#[cfg(windows)]
 mod layout;
 #[cfg(feature = "builder")]
 mod manifest;
-#[cfg(feature = "builder")]
+#[cfg(all(windows, feature = "builder"))]
 mod msi;
+#[cfg(windows)]
 mod net;
 mod plugin;
+#[cfg(windows)]
 mod render;
+#[cfg(windows)]
 mod script;
+#[cfg(windows)]
 mod service;
+#[cfg(windows)]
 mod shell;
+#[cfg(windows)]
 mod text_edit;
 mod ui_schema;
 #[cfg(feature = "builder")]
 mod version;
+#[cfg(windows)]
 mod window;
+
+#[cfg(not(windows))]
+mod net {
+    use anyhow::Result;
+    use sha2::{Digest, Sha256 as RustSha256};
+
+    pub(crate) struct Sha256(RustSha256);
+
+    impl Sha256 {
+        pub(crate) fn new() -> Result<Self> {
+            Ok(Self(RustSha256::new()))
+        }
+
+        pub(crate) fn update(&mut self, bytes: &[u8]) -> Result<()> {
+            self.0.update(bytes);
+            Ok(())
+        }
+
+        pub(crate) fn finish(self) -> Result<[u8; 32]> {
+            let digest = self.0.finalize();
+            let mut out = [0u8; 32];
+            out.copy_from_slice(&digest);
+            Ok(out)
+        }
+    }
+
+    pub(crate) fn sha256_bytes(bytes: &[u8]) -> Result<[u8; 32]> {
+        let mut hasher = Sha256::new()?;
+        hasher.update(bytes)?;
+        hasher.finish()
+    }
+
+    pub(crate) fn hex_digest(bytes: &[u8]) -> String {
+        let mut out = String::with_capacity(bytes.len() * 2);
+        for byte in bytes {
+            use std::fmt::Write as _;
+            let _ = write!(&mut out, "{byte:02x}");
+        }
+        out
+    }
+}
+
+#[cfg(not(windows))]
+mod shell {
+    use anyhow::{Context, Result};
+    use std::process::{Command, Stdio};
+
+    pub(crate) struct CapturedOutput {
+        pub(crate) code: i32,
+        pub(crate) stdout: String,
+        pub(crate) stderr: String,
+    }
+
+    pub(crate) fn run_captured(
+        program: &str,
+        args: &[String],
+        _cancelled: &dyn Fn() -> bool,
+    ) -> Result<CapturedOutput> {
+        let output = Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .with_context(|| format!("failed to start `{program}`"))?;
+        Ok(CapturedOutput {
+            code: output.status.code().unwrap_or(-1),
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        })
+    }
+}
 
 #[cfg(feature = "builder")]
 pub use builder::{
@@ -43,25 +136,27 @@ pub use builder::{
 pub use delta::UpdateSummary;
 
 pub(crate) use bundle::BundleIndex;
-#[cfg(test)]
+#[cfg(all(windows, test))]
 use bundle::parse_bundle;
 #[cfg(any(feature = "builder", test))]
 pub(crate) use bundle::{BUNDLE_MAGIC, BUNDLE_VERSION, FOOTER_MAGIC};
+#[cfg(windows)]
 pub(crate) use render::{ImageLayer, LayerRect, TextHit, TextLayer};
-#[cfg(test)]
+#[cfg(all(windows, test))]
 use render::{
     TextAlignment, decode_image, measure_layout_text_width, parse_color, parse_image_style,
     parse_text_runs, push_border_layer, push_node_border, render_progress_bar, resolve_asset_path,
 };
 
+#[cfg(windows)]
 use text_edit::{TextSnapshot, UNDO_DEPTH, byte_index};
-#[cfg(test)]
+#[cfg(all(windows, test))]
 use text_edit::{
     caret_layer, composition_points, restore_snapshot, selection_layers, word_end_after,
     word_range, word_start_before,
 };
 
-#[cfg(test)]
+#[cfg(all(windows, test))]
 use layout::{
     FieldState, FlowItem, Insets, anchored_left, anchored_top, button_enabled, button_image,
     container_intrinsic_size, control_name, cross_alignment, cross_alignment_for_item,
@@ -70,28 +165,42 @@ use layout::{
     push_hover_region, push_node_text, render_flow, render_flow_item, resolve_link_target,
     resolve_value_source, resolved_text_for_node, size_attribute, wrap_lines, wraps,
 };
+#[cfg(windows)]
 pub(crate) use layout::{
     FlowAxis, LayoutContext, LayoutOutput, TextInputRegion, config_value_as_string, disk_root,
     int_attribute, load_layout, query_disk_free_bytes, runtime_layout_path_at, scale_value,
 };
+#[cfg(windows)]
 pub(crate) use window::{
     ask_script_question, handle_window_action, open_notice_dialog, rebuild_runtime_ui, run_window,
     set_focused_control, show_script_dialog, show_script_message,
 };
-#[cfg(test)]
+#[cfg(all(windows, test))]
 use window::{centered_bounds, clamped_bounds, next_focus_index, next_reachable_focus_index};
 
+#[cfg(windows)]
 use anyhow::{Context, Result, bail};
+#[cfg(not(windows))]
+use anyhow::{Result, bail};
+#[cfg(windows)]
 use std::collections::HashMap;
+#[cfg(not(windows))]
+use std::path::Path;
+#[cfg(windows)]
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::sync::{Mutex, OnceLock};
-#[cfg(test)]
+#[cfg(all(windows, test))]
 use windows::Win32::Foundation::{COLORREF, POINT};
+#[cfg(windows)]
 use windows::Win32::Foundation::{HWND, RECT};
+#[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{GetDC, GetDeviceCaps, LOGPIXELSX, ReleaseDC};
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{
     MB_ICONERROR, MB_OK, MessageBoxW, PostMessageW, SetProcessDPIAware, WM_CLOSE,
 };
+#[cfg(windows)]
 use windows::core::HSTRING;
 
 /// Sentinel error carrying an explicit process exit code requested by a
@@ -124,13 +233,27 @@ pub fn has_embedded_bundle() -> bool {
         .and_then(|exe| BundleIndex::read(&exe).ok().flatten())
         .is_some()
 }
+/// Layout a project gets for its questions when it declares none of its own.
+const DEFAULT_DIALOG_LAYOUT: &str = "layouts/msgBox.xml";
+
+pub(crate) fn validate_output_filename(value: &str, key: &str) -> Result<()> {
+    let path = Path::new(value);
+    let mut components = path.components();
+    if value.is_empty()
+        || !matches!(components.next(), Some(std::path::Component::Normal(_)))
+        || components.next().is_some()
+    {
+        bail!("{key} must be a file name without directory components")
+    }
+    Ok(())
+}
+
+windows_only! {
 const BASE_DPI: u32 = 96;
 const DEFAULT_DPI_THRESHOLD: u32 = 144;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 /// Posted by a worker thread when it changed runtime progress or page state.
 const WM_APP_REFRESH: u32 = 0x8001;
-/// Layout a project gets for its questions when it declares none of its own.
-const DEFAULT_DIALOG_LAYOUT: &str = "layouts/msgBox.xml";
 /// Dimming colour laid over the page while a dialog waits for an answer.
 const DIALOG_SCRIM: &str = "66000000";
 static UI: OnceLock<Mutex<RuntimeState>> = OnceLock::new();
@@ -1137,18 +1260,6 @@ fn wait_until_deletable(path: &Path) {
     }
 }
 
-pub(crate) fn validate_output_filename(value: &str, key: &str) -> Result<()> {
-    let path = Path::new(value);
-    let mut components = path.components();
-    if value.is_empty()
-        || !matches!(components.next(), Some(std::path::Component::Normal(_)))
-        || components.next().is_some()
-    {
-        bail!("{key} must be a file name without directory components")
-    }
-    Ok(())
-}
-
 fn run_embedded(
     bundle: BundleIndex,
     mode: RuntimeMode,
@@ -1912,6 +2023,7 @@ fn update_runtime(change: impl FnOnce(&mut RuntimeState) -> Result<()>) -> Resul
     }
     Ok(())
 }
+}
 
-#[cfg(all(test, feature = "builder"))]
+#[cfg(all(test, windows, feature = "builder"))]
 mod tests;
