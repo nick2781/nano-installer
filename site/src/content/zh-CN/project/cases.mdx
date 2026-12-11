@@ -447,3 +447,11 @@ Rust doc comment，再退回用例名。
 | `inspect_accepts_payloadless_script_bootstrapper_and_rejects_scriptless` | 验证工程检查允许带有 `scripts/install.rhai` 或 `scripts/bootstrap.rhai` 的无 payload 项目（同时检查 `examples/updater-bootstrapper` 零告警），并拒绝既无 payload 又无脚本的项目。 |
 | `payloadless_updater_downloads_verifies_and_exits_without_uninstaller_or_registry` | 端到端构建并运行 `examples/updater-bootstrapper`：确认未嵌入多余卸载器、经本地回环 HTTP 下载并完成 SHA-256 校验，校验通过返回退出码 `0`、不匹配返回 `30` 并清理文件，且不写入安装清单或卸载注册表。 |
 | `legacy_uninstaller_script_runs_without_manifest` | 验证自带 `scripts/uninstall.rhai` 的卸载器在目标目录缺少 `nano-installer-manifest.json`（如旧版 NSIS 安装目录）时仍可正常执行脚本并清理旧文件。 |
+| `uses_file_version_string_override_in_string_table` | 验证配置 `file_version_string` 会将自定义字符串写入 PE `StringFileInfo.FileVersion` 字符串表，同时保留 4 段数字版本号在 `VS_FIXEDFILEINFO` 中。 |
+| `bootstrap_supports_get_locale_t_and_parse_json` | 验证 `scripts/bootstrap.rhai` 支持通过 `get_locale()` 读取当前语言、`t(key)` 翻译并回退到 `default_locale`，以及通过 `parse_json(raw)` 解析合法 JSON 并在非法 JSON 时返回 `()`。 |
+| `parse_http_options_reads_timeouts_and_max_body_bytes` | 验证 `parse_http_options` 能从 Rhai 选项映射正确解析 `timeout_ms`、`connect_timeout_ms`、`receive_timeout_ms`、`max_body_bytes` 与 `follow_redirects`。 |
+| `format_transfer_progress_handles_known_and_unknown_totals` | 验证 `format_transfer_progress` 在总大小已知时格式化为 `"X.X MB / Y.Y MB"`，未知或为 0 时格式化为 `"X.X MB"`。 |
+| `http_get_to_file_enforces_max_body_bytes` | 验证 `http_get_to_file` 在响应超出 `max_body_bytes` 时立即中止下载，且不留下目标残留文件。 |
+| `install_script_supports_locale_translation_and_parse_json` | 验证安装脚本支持调用 `get_locale()`、`t(key)` 翻译以及 `parse_json(raw)` 解析结构化 JSON。 |
+| `inspect_and_pack_support_external_payload_and_tools_dir_without_mutating_project` | 验证通过外部 `--payload` 与 `--tools-dir` 检查和打包时，不会向工程目录写入任何文件，并将物料映射到 bundle 规范路径（`payload/<文件名>` 与 `tools/...`），且卸载程序 bundle 自动排除 `tools/`。 |
+| `inspect_rejects_rhai_syntax_errors_and_accepts_payloadless_projects` | 验证 `inspect_project` 接受合法的无载荷脚本工程，并在 `scripts/` 下任意 `.rhai` 文件存在语法错误时立即报错并给出相对路径。 |
