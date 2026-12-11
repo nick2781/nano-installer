@@ -16,13 +16,24 @@
 > 四个 tag 都把日期写在了实际发布日（9 月 16 日至 17 日）之后，后两个甚至是还没到的日期。
 > 这些 tag 与对应 release 已删除，当天完成的内容统一作为 `2026.9.17` 重新发布。
 
-## [未发布]
+## [2026.12.11]
+
+### 新增
+
+- **可编程前置生命周期钩子（`scripts/bootstrap.rhai`）**：在打开窗口或进入静默流程前执行，支持解析自定义命令行参数（`get_cli_args`）、单实例命名互斥锁（`try_acquire_mutex`）、切换运行模式（`wizard` / `headless` / `auto_progress`）、指定初始页与安装路径、动态切换语言与头图（`set_ui_image`）、跨阶段共享键值状态（`set_state` / `get_state`）以及返回精确退出码（`exit_with`）。
+- **无载荷引导器与独立更新器模式**：省略 `resources.payload_file` 即可构建不携带应用载荷的轻量独立更新器/下载器（参见 `examples/updater-bootstrapper/`），自动跳过内嵌卸载器构建；`inspect` 与 `build` 输出明确标识为无载荷脚本引导器。
+- **组合式 GPUI 声明式页面与弹窗能力**：`layouts/*.json` 新增无边框圆角窗口（`chrome: "frameless"`、`corner_radius`）、堆叠定位、背景图与渐变遮罩、动态运行时图片绑定（`background_bind`）、可滚动下拉选择器（`Select`）、共享状态文本绑定（`state:*`）以及多按钮自定义模态弹窗（`show_dialog`）。
+- **系统、网络与校验原语**：Rhai 脚本新增原生 `parse_json`、实时 `get_locale()` / `t(key)` 与弹窗 `@key` 自动翻译、WinHTTP 请求与带流式字节进度的文件下载（`http_get` / `http_get_to_file_with_progress`，自动维护 `download_bytes` / `download_total_bytes` / `download_text`、支持 `max_body_bytes` 上限与独立的 `connect_timeout_ms` / `receive_timeout_ms` 超时）、MD5 / SHA-256 哈希（`hash_file`）、Windows Authenticode 签名主题验证（`verify_signature`）、INI/进程/锁文件/正则/UUID/URL 编码等系统查询原语，以及支持旧版无清单安装目录的脚本卸载。
+- **面向 CI 的零污染外部输入与批量渠道能力**：`inspect` 与 `build` 新增 `--payload <archive>`、`--tools-dir <dir>`、`--set key=value`、`--export-uninstaller` 与 `--reuse-uninstaller` 参数，可在不修改工程源码目录的前提下完成多渠道批量打包与已签名卸载器复用；新增 `project.file_version_string` 支持将 PE `StringFileInfo.FileVersion` 与 4 段数字 `VS_FIXEDFILEINFO` 解耦。
 
 ### 修复
 
+- `inspect` 与 `build` 阶段自动编译校验 `scripts/` 下所有 `.rhai` 文件，语法错误在打包前即报错阻断。
+- 启动阶段同时识别 `/S`（大小写不敏感）与 `--silent`，防止无界面模式下 `bootstrap.rhai` 报错时弹出阻塞式消息框；切换语言下拉框时同步更新运行时语言状态与 `choices["language"]`。
+- PE 资源更新（图标、版本信息、清单）新增对杀软/Defender 瞬时文件锁（`ERROR_OPEN_FAILED` / `ERROR_SHARING_VIOLATION` 等）的退避重试，提升 Windows 构建稳定性。
 - 增量更新包读取 `update/plan.json` 时校验保留文件路径，拒绝绝对路径、反斜杠、盘符前缀及 `..` 目录穿越路径。
 - 命令行构建器新增 `inspect --project <目录>` 子命令、`--help`/`-h` 与 `--version`/`-V`，并拒绝缺少路径值或把下一个开关当成路径的参数写法；安装包和卸载程序现在支持将 `--silent` 放在命令行任意位置（不再强制作为第一个参数）；ZIP 解压后端显式拒绝符号链接条目。
-- 依赖与脚本文件下载收紧了传输安全与边界处理：禁止 HTTPS 重定向降级到明文 HTTP，优先协商 TLS 1.2/1.3（Windows 7 上自动回退到 TLS 1.2，不再启用已废弃的 TLS 1.0/1.1），设置连接与读取超时，`Content-Length` 改为按 64 位整数解析以支持超过 4 GiB 的文件，URL 解析补充支持 IPv6 地址与不带斜杠的查询串并拒绝带 `#` 片段的地址。
+- 依赖与脚本文件下载收紧了传输安全与边界处理：禁止 HTTPS 重定向降级到明文 HTTP，优先协商 TLS 1.2/1.3，设置连接与读取超时，`Content-Length` 改为按 64 位整数解析以支持超过 4 GiB 的文件，URL 解析补充支持 IPv6 地址与不带斜杠的查询串并拒绝带 `#` 片段的地址。
 - 卸载收尾的自删脚本增加了重试次数上限（最多 60 次）并对路径中的 `%` 做转义，避免文件被长期占用时后台 `cmd.exe` 进程无限空转。
 - 捆绑数据页脚回扫在遇到尾随数据中的伪 `NATVEND1` 标记时，会继续向前查找并核对起始魔数，而不是直接判定文件损坏。
 - 补齐插件宿主回调的空指针防御，修正示例插件在检查 `struct_size` 之前解引用宿主表的风险，并修正 COM 初始化守卫仅在 `CoInitializeEx` 成功时才配对调用 `CoUninitialize`、消除外壳目录查询在异常路径上的内存泄漏。
@@ -31,20 +42,8 @@
 
 - 安装程序与卸载程序运行时新增基于 `gpui-kit` 的声明式 JSON 页面格式（`layouts/*.json`），支持 `ui.renderer`、`ui.theme`（`system`/`light`/`dark`）与 `ui.accent` 品牌色配置，并提供 `examples/gpui-modern/` 现代向导示例，同时保持现有 XML 布局与 `--silent` 静默模式兼容；内嵌卸载程序改为与主安装包共享同一运行时 stub 并以 `NVPATCH1` 增量自补丁存储，消除 `Setup.exe` 中重复携带第二份完整运行时的体积开销（同时保留独立图标、版本信息与安装/卸载双端签名兼容）。
 - 可视化构建器 `nano-installer-gui` 从 `eframe`/`egui` 全面迁移至 `gpui-kit`，支持现代标题栏、浅色/深色主题切换、中英文切换、实时进度与分级日志视图，并在项目摘要栏展示界面引擎（`GPUI Kit`/`Win32`）、布局格式（`JSON`/`XML`）与主题/强调色配置。
-- 最低受支持系统基线升级至 Windows 10（build 1803+）x64，统一工具链与目标为标准 Windows 10+ x64，并为生成的安装包与卸载程序清单补充 Windows 10/11 `<supportedOS>` 兼容声明（为全面迁移至 `gpui-kit` 界面奠定基础）。
-- 最低支持的版本上又补做了三项实机观察。按住窗口自己的背景拖动，窗口会跟着走，矩形从 left 600 / top 295
-  变成 left 528 / top 343；自绘的最小化按钮能隐藏窗口，点任务栏项目后页面和状态都能还原；卸载之后机器上
-  不留残留，静默卸载并等 30 秒，安装目录整棵消失，卸载程序自删成功，项目脚本建的 `logs` 目录也一并收走。
-
-- 文档把「读屏未覆盖」的原因写准了：那台虚拟机上跑不了读屏，NVDA 在 Windows 7 上每次真正启动都会让它
-  终止，而它本来就没有音频设备，所以这一项要放到有声卡的机器上做，或者由人坐在旁边听。
-
-- 文档站的顶栏多了语言切换：任何一页都能直接跳到另一种语言的同一页，不再需要先回首页再找一遍。站内
-  搜索、面包屑、每页的 Markdown 版本也随这次改版一并可用，地址与过去一一对应，旧链接照旧能打开。
-
-- 文档的行文重写了一遍，十八对页面中英两侧都改。改的是写法：结论先行，句子写完整，一段讲一个意思，
-  中文按中文技术文档的习惯落笔，不再出现「已经……过一遍」「另外还有」这类口水。事实、数字、命令、
-  路径、限制与链接一条未动，中英仍是同一篇文档。
+- 最低受支持系统基线升级至 Windows 10（build 1803+）x64，并为生成的安装包与卸载程序清单补充 Windows 10/11 `<supportedOS>` 兼容声明。
+- 全新改写中英文 `README.md` / `README.zh-CN.md`，完整呈现 GPUI 声明式界面、无载荷更新器、Rhai 脚本与 CI 批量打包用法。
 
 <!-- release-notes:end -->
 
