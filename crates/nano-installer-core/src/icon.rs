@@ -21,6 +21,7 @@ struct IconEntry {
     offset: usize,
 }
 
+#[cfg(windows)]
 pub fn replace_exe_icon(exe_path: &Path, icon_path: &Path) -> Result<()> {
     use windows::Win32::System::LibraryLoader::UpdateResourceW;
     use windows::Win32::UI::WindowsAndMessaging::{RT_GROUP_ICON, RT_ICON};
@@ -59,6 +60,37 @@ pub fn replace_exe_icon(exe_path: &Path, icon_path: &Path) -> Result<()> {
     })
 }
 
+#[cfg(not(windows))]
+pub fn replace_exe_icon(exe_path: &Path, icon_path: &Path) -> Result<()> {
+    const RT_ICON: u16 = 3;
+    const RT_GROUP_ICON: u16 = 14;
+
+    let icon_data = std::fs::read(icon_path)
+        .with_context(|| format!("failed to read installer icon: {}", icon_path.display()))?;
+    let directory = parse_ico(&icon_data)
+        .with_context(|| format!("invalid installer icon: {}", icon_path.display()))?;
+    let group_data = create_group_icon_data(&directory);
+
+    crate::version::update_pe_resources(exe_path, |resources| {
+        for (index, entry) in directory.entries.iter().enumerate() {
+            let end = entry.offset + entry.size as usize;
+            let icon_bytes = icon_data[entry.offset..end].to_vec();
+            crate::version::set_pe_resource(
+                resources,
+                RT_ICON,
+                (index + 1) as u16,
+                0x0409,
+                icon_bytes,
+            )
+            .context("failed to write icon image resource")?;
+        }
+        crate::version::set_pe_resource(resources, RT_GROUP_ICON, 1, 0x0409, group_data.clone())
+            .context("failed to write icon group resource")?;
+        Ok(())
+    })
+}
+
+#[cfg(windows)]
 fn resource_id(id: u16) -> windows::core::PCWSTR {
     windows::core::PCWSTR::from_raw(id as usize as *const u16)
 }

@@ -12,33 +12,40 @@
 //! stub that will unpack the update on the machine, so the comparison is made
 //! through the code path that has to agree with it.
 
-#[cfg(feature = "builder")]
+#[cfg(all(windows, feature = "builder"))]
 use std::collections::BTreeMap;
-#[cfg(feature = "builder")]
+#[cfg(all(windows, feature = "builder"))]
 use std::io::Write;
+#[cfg(windows)]
 use std::path::{Path, PathBuf};
-#[cfg(feature = "builder")]
+#[cfg(all(windows, feature = "builder"))]
 use std::process::Command;
 
+#[cfg(windows)]
 use anyhow::{Context, Result, bail};
+#[cfg(windows)]
 use serde_json::Value;
-#[cfg(feature = "builder")]
+#[cfg(all(windows, feature = "builder"))]
 use serde_json::json;
 
+#[cfg(windows)]
 use super::BundleIndex;
-#[cfg(feature = "builder")]
+#[cfg(all(windows, feature = "builder"))]
 use super::PayloadFormat;
+#[cfg(windows)]
 use super::install::MANIFEST_NAME;
 
 /// The bundle entry an update package carries its plan under.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) const UPDATE_PLAN: &str = "update/plan.json";
 
 /// One release's files as an update compares two of them: each path with the
 /// byte count and the SHA-256 of what the release really holds there.
-#[cfg(feature = "builder")]
+#[cfg(all(windows, feature = "builder"))]
 type Tree = BTreeMap<String, (u64, String)>;
 
 /// One file an update expects to find on disk exactly as it was built.
+#[cfg(windows)]
 pub(crate) struct KeptFile {
     /// The path inside the installation, with `/` as its separator.
     pub(crate) path: String,
@@ -48,6 +55,7 @@ pub(crate) struct KeptFile {
 }
 
 /// What an update package installs over.
+#[cfg(windows)]
 pub(crate) struct UpdatePlan {
     /// The archive this update was built from, named for whoever reads an error.
     pub(crate) from: String,
@@ -69,6 +77,8 @@ pub struct UpdateSummary {
     /// The size of the archive it carries them in.
     pub archive_size: u64,
 }
+
+crate::windows_only! {
 
 impl UpdatePlan {
     #[cfg(feature = "builder")]
@@ -559,4 +569,5 @@ mod tests {
         }
         Ok(())
     }
+}
 }

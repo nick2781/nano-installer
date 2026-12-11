@@ -1,6 +1,7 @@
 //! GPUI Kit desktop presentation for `nano-installer-gui`.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -18,6 +19,8 @@ use crate::{
     package_path_for,
 };
 
+const BRAND_PNG: &[u8] = include_bytes!("../../../assets/nano-technology.png");
+
 /// Decoded RGBA brand icon for window branding verification.
 #[cfg(test)]
 pub(crate) struct ToolIcon {
@@ -28,7 +31,6 @@ pub(crate) struct ToolIcon {
 
 #[cfg(test)]
 pub(crate) fn tool_icon() -> ToolIcon {
-    const BRAND_PNG: &[u8] = include_bytes!("../../../assets/nano-technology.png");
     let image = image::load_from_memory_with_format(BRAND_PNG, image::ImageFormat::Png)
         .expect("embedded nano-installer GUI icon must decode")
         .into_rgba8();
@@ -179,6 +181,7 @@ pub(crate) fn run_gui() {
 
 struct BuilderView {
     app: BuilderApp,
+    brand_icon: Arc<Image>,
     project_input: Entity<InputState>,
     output_input: Entity<InputState>,
     package_input: Entity<InputState>,
@@ -276,6 +279,7 @@ impl BuilderView {
 
         Self {
             app,
+            brand_icon: Arc::new(Image::from_bytes(ImageFormat::Png, BRAND_PNG.to_vec())),
             project_input,
             output_input,
             package_input,
@@ -354,7 +358,13 @@ impl BuilderView {
                     h_flex()
                         .items_center()
                         .gap_2()
-                        .child(div().text_sm().font_semibold().child("nano-installer GUI"))
+                        .child(
+                            img(self.brand_icon.clone())
+                                .w(px(20.0))
+                                .h(px(20.0))
+                                .object_fit(ObjectFit::Contain),
+                        )
+                        .child(div().text_sm().font_semibold().child("Nano Installer"))
                         .child(
                             div()
                                 .text_xs()

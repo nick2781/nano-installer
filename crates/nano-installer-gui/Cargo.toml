@@ -19,11 +19,14 @@ image.workspace = true
 nano-installer-core = { path = "../nano-installer-core" }
 rfd.workspace = true
 
-[dependencies.windows]
+[target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = ["Win32_Globalization", "Win32_System_SystemInformation"]
 
-[build-dependencies]
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
 winres.workspace = true
 image.workspace = true
 

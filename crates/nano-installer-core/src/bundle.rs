@@ -57,6 +57,7 @@ pub(crate) struct BundleIndex {
     pub(crate) files: HashMap<String, BundleEntry>,
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 impl BundleIndex {
     /// Reads the bundle index from `exe`. Returns `None` when the executable
     /// carries no bundle footer.
@@ -340,6 +341,7 @@ fn check_entry_digest(
 
 /// In-memory bundle parser used by tests to inspect a freshly packed bundle.
 #[cfg(test)]
+#[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn parse_bundle(data: &[u8]) -> Result<HashMap<String, Vec<u8>>> {
     let mut cursor = std::io::Cursor::new(data);
     let mut magic = [0u8; 8];

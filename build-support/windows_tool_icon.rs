@@ -1,8 +1,22 @@
+#[cfg(windows)]
 use image::ImageEncoder;
+#[cfg(windows)]
 use std::path::PathBuf;
 
+#[cfg(windows)]
 const ICON_SIZES: [u32; 7] = [16, 24, 32, 48, 64, 128, 256];
 
+#[cfg(not(windows))]
+pub fn embed_tool_icon(
+    _brand_png: &[u8],
+    _brand_png_path: &str,
+    _icon_file_name: &str,
+    _description: &str,
+    _original_file_name: &str,
+) {
+}
+
+#[cfg(windows)]
 pub fn embed_tool_icon(
     brand_png: &[u8],
     brand_png_path: &str,
@@ -36,6 +50,7 @@ pub fn embed_tool_icon(
     println!("cargo:rerun-if-changed={brand_png_path}");
 }
 
+#[cfg(windows)]
 fn make_tool_icon(brand_png: &[u8]) -> Vec<u8> {
     let source = image::load_from_memory_with_format(brand_png, image::ImageFormat::Png)
         .expect("decode nano-installer branding")

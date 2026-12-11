@@ -103,6 +103,7 @@ impl ManifestSettings {
 
 /// Returns `true` when `exe_path` already contains an `RT_MANIFEST` resource
 /// for `language` (for example `0x0409` embedded by MSVC `/MANIFEST:EMBED`).
+#[cfg(windows)]
 fn has_manifest_language(exe_path: &Path, language: u16) -> bool {
     use std::os::windows::ffi::OsStrExt;
     use windows::Win32::Foundation::FreeLibrary;
@@ -140,6 +141,7 @@ fn has_manifest_language(exe_path: &Path, language: u16) -> bool {
 ///
 /// The resource is written in the neutral language, which is where Windows
 /// looks for the manifest of an image no matter which locale the machine runs.
+#[cfg(windows)]
 pub fn replace_exe_manifest(exe_path: &Path, settings: &ManifestSettings) -> Result<()> {
     use windows::Win32::System::LibraryLoader::UpdateResourceW;
 
@@ -172,12 +174,30 @@ pub fn replace_exe_manifest(exe_path: &Path, settings: &ManifestSettings) -> Res
     })
 }
 
+/// Writes the manifest into `exe_path` as the executable manifest resource.
+#[cfg(not(windows))]
+pub fn replace_exe_manifest(exe_path: &Path, settings: &ManifestSettings) -> Result<()> {
+    let data = settings.xml().into_bytes();
+    crate::version::update_pe_resources(exe_path, |resources| {
+        crate::version::remove_pe_resource(resources, RT_MANIFEST, MANIFEST_RESOURCE_ID, 0x0409);
+        crate::version::set_pe_resource(
+            resources,
+            RT_MANIFEST,
+            MANIFEST_RESOURCE_ID,
+            0,
+            data.clone(),
+        )
+        .context("failed to write the application manifest")
+    })
+}
+
 /// A resource type or name carried in the low word of a `PCWSTR`.
+#[cfg(windows)]
 fn resource_id(id: u16) -> windows::core::PCWSTR {
     windows::core::PCWSTR::from_raw(id as usize as *const u16)
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

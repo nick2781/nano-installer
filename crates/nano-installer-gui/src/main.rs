@@ -1,7 +1,4 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
-#[cfg(not(windows))]
-compile_error!("nano-installer-gui is a Windows-only tool");
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod ui;
 
@@ -53,6 +50,7 @@ fn detect_language() -> UiLanguage {
     }
 }
 
+#[cfg(windows)]
 fn windows_ui_locale() -> Option<String> {
     const LOCALE_NAME_MAX_LENGTH: usize = 85;
     let mut locale = [0u16; LOCALE_NAME_MAX_LENGTH];
@@ -61,6 +59,11 @@ fn windows_ui_locale() -> Option<String> {
         return None;
     }
     Some(String::from_utf16_lossy(&locale[..length as usize - 1]))
+}
+
+#[cfg(not(windows))]
+fn windows_ui_locale() -> Option<String> {
+    None
 }
 
 fn tr(language: UiLanguage, key: &str) -> &str {
@@ -664,10 +667,8 @@ impl BuilderApp {
             return;
         };
         let output = &result.summary.output_path;
-        match std::process::Command::new("explorer.exe")
-            .arg(format!("/select,{}", output.display()))
-            .spawn()
-        {
+        let launched = reveal_in_file_manager(output);
+        match launched {
             Ok(_) => self.append_log("Opened output location".to_string()),
             Err(error) => self.append_log(format!("Failed to open output location: {error}")),
         }
@@ -675,10 +676,7 @@ impl BuilderApp {
 
     pub(crate) fn open_project_config(&mut self) {
         let config = PathBuf::from(self.project_dir.trim()).join("installer_config.json");
-        match std::process::Command::new("explorer.exe")
-            .arg(config)
-            .spawn()
-        {
+        match open_in_default_app(&config) {
             Ok(_) => self.append_log("Opened installer_config.json".to_string()),
             Err(error) => self.append_log(format!("Failed to open project config: {error}")),
         }
@@ -770,22 +768,90 @@ impl BuilderApp {
     }
 }
 
+fn reveal_in_file_manager(path: &Path) -> std::io::Result<std::process::Child> {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe")
+            .arg(format!("/select,{}", path.display()))
+            .spawn()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg("-R")
+            .arg(path)
+            .spawn()
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        let dir = path.parent().unwrap_or(path);
+        std::process::Command::new("xdg-open").arg(dir).spawn()
+    }
+}
+
+fn open_in_default_app(path: &Path) -> std::io::Result<std::process::Child> {
+    #[cfg(windows)]
+    {
+        std::process::Command::new("explorer.exe").arg(path).spawn()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open").arg(path).spawn()
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open").arg(path).spawn()
+    }
+}
+
+fn local_time_parts() -> (u16, u16, u16, u16, u16, u16, u16) {
+    #[cfg(windows)]
+    {
+        let time = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        (
+            time.wYear,
+            time.wMonth,
+            time.wDay,
+            time.wHour,
+            time.wMinute,
+            time.wSecond,
+            time.wMilliseconds,
+        )
+    }
+    #[cfg(unix)]
+    {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        let secs = now.as_secs() as libc::time_t;
+        let millis = (now.subsec_millis()) as u16;
+        let mut tm = std::mem::MaybeUninit::<libc::tm>::zeroed();
+        let ok = unsafe { !libc::localtime_r(&secs, tm.as_mut_ptr()).is_null() };
+        if ok {
+            let tm = unsafe { tm.assume_init() };
+            (
+                (tm.tm_year + 1900) as u16,
+                (tm.tm_mon + 1) as u16,
+                tm.tm_mday as u16,
+                tm.tm_hour as u16,
+                tm.tm_min as u16,
+                tm.tm_sec as u16,
+                millis,
+            )
+        } else {
+            (1970, 1, 1, 0, 0, 0, millis)
+        }
+    }
+}
+
 fn log_timestamp() -> String {
-    let time = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    format_log_timestamp(
-        time.wYear,
-        time.wMonth,
-        time.wDay,
-        time.wHour,
-        time.wMinute,
-        time.wSecond,
-        time.wMilliseconds,
-    )
+    let (year, month, day, hour, minute, second, millisecond) = local_time_parts();
+    format_log_timestamp(year, month, day, hour, minute, second, millisecond)
 }
 
 fn inspection_time() -> String {
-    let time = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-    format_inspection_time(time.wYear, time.wMonth, time.wDay, time.wHour, time.wMinute)
+    let (year, month, day, hour, minute, _, _) = local_time_parts();
+    format_inspection_time(year, month, day, hour, minute)
 }
 
 fn format_inspection_time(year: u16, month: u16, day: u16, hour: u16, minute: u16) -> String {
@@ -816,34 +882,58 @@ pub(crate) fn file_label<'a>(path: &'a Path, fallback: &'a str) -> &'a str {
 }
 
 pub(crate) fn compact_path(path: &Path, tail_components: usize) -> String {
-    use std::path::Component;
-
     let full = path.display().to_string();
     if full.chars().count() <= 24 {
         return full;
     }
-    let Some(Component::Prefix(prefix)) = path.components().next() else {
-        return full;
-    };
-    let names = path
-        .components()
-        .filter_map(|component| match component {
-            Component::Normal(name) => Some(name.to_string_lossy().to_string()),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-    if names.is_empty() {
-        return full;
+
+    // Handle Windows drive paths (e.g. `D:\a\b\c`) on all host platforms.
+    let bytes = full.as_bytes();
+    if bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && (bytes[2] == b'\\' || bytes[2] == b'/')
+    {
+        let prefix = &full[..2];
+        let names = full[3..]
+            .split(['\\', '/'])
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>();
+        if names.is_empty() {
+            return full;
+        }
+        let tail = names
+            .iter()
+            .rev()
+            .take(tail_components)
+            .rev()
+            .copied()
+            .collect::<Vec<_>>()
+            .join("\\");
+        return format!("{prefix}\\...\\{tail}");
     }
-    let tail = names
-        .iter()
-        .rev()
-        .take(tail_components)
-        .rev()
-        .map(String::as_str)
-        .collect::<Vec<_>>()
-        .join("\\");
-    format!("{}\\...\\{tail}", prefix.as_os_str().to_string_lossy())
+
+    // Handle POSIX absolute paths (e.g. `/Users/nick/work/project`).
+    if let Some(rest) = full.strip_prefix('/') {
+        let names = rest
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>();
+        if names.len() <= tail_components {
+            return full;
+        }
+        let tail = names
+            .iter()
+            .rev()
+            .take(tail_components)
+            .rev()
+            .copied()
+            .collect::<Vec<_>>()
+            .join("/");
+        return format!("/.../{tail}");
+    }
+
+    full
 }
 
 /// The package path that belongs to a setup path.
