@@ -5,89 +5,64 @@ sidebar:
   order: 1300
 ---
 
-Everything you ship targets `x86_64-pc-windows-msvc` on stable Rust, and the minimum supported system
-is Windows 10 (build 1803+) x64 (matching GPUI's Windows baseline). That means there is no 32-bit
-build, no ANSI build, and no Windows 7 compatibility layer to maintain.
-
-The visual builder (`nano-installer-gui-x64.exe`), the CLI builder, and the installer/uninstaller
-runtimes all share this same Windows 10 (build 1803+) x64 baseline. Every generated setup and
-uninstaller also embeds a Windows 10/11 `<supportedOS>` compatibility manifest and `PerMonitorV2`
-DPI awareness declaration.
+The CLI, `nano-installer-gui-x64.exe`, and the installer and uninstaller runtimes require
+**Windows 10 (build 1803+) x64** or later, matching GPUI. Releases use stable Rust and
+`x86_64-pc-windows-msvc`. This baseline excludes 32-bit and ANSI builds and Windows 7 compatibility.
+Setups and uninstallers declare Windows 10/11 `<supportedOS>` and `PerMonitorV2` DPI awareness.
 
 ## What the runtime relies on
 
-- Win32 Unicode APIs: windows, controls, and text all go through them.
-- WIC to decode PNG, and GDI to blend the result with alpha.
-- The registry, shell, and process APIs, all of which Windows 7 SP1 has. The 32- and 64-bit views of a
-  registry key are read with `KEY_WOW64_32KEY` and `KEY_WOW64_64KEY`, while what a command wrote is
-  decoded in the system ANSI code page and converted back with `MultiByteToWideChar`. Both have been
-  there since Windows XP.
-- The service control manager. A service a script installs is an ordinary service on the machine, so
-  installing, changing, stopping and deleting one all go through this interface. Every Windows this
-  project supports shipped it long before Windows 7.
-- IMM32, for the IME composition and candidate windows of a text field. Windows 7 ships it.
-- WinHTTP, to download a dependency a project asks for. Over https it prefers TLS 1.2/1.3 (falling
-  back to TLS 1.2 on Windows 10 builds before TLS 1.3 support) and disallows HTTPS-to-HTTP downgrade
-  redirects.
+- Win32 Unicode APIs handle windows, controls, and text. WIC decodes PNG and GDI blends alpha.
+- Registry, shell, and process APIs predate the current baseline. Registry reads use
+  `KEY_WOW64_32KEY` and `KEY_WOW64_64KEY`. `MultiByteToWideChar` decodes command output from
+  the system ANSI code page. These APIs are available on Windows 7 SP1, with the registry
+  flags and conversion API dating to Windows XP.
+- The service control manager installs, changes, stops, and deletes services. IMM32
+  handles IME composition and candidate windows. Both predate the current baseline.
+- WinHTTP downloads dependencies. For HTTPS it prefers TLS 1.2/1.3 and falls back to TLS 1.2
+  on older Windows 10 builds. It blocks HTTPS-to-HTTP redirects.
 
-Release builds use stable Rust (`x86_64-pc-windows-msvc`), a statically linked CRT (`+crt-static`),
-MSVC `/OPT:ICF=3`, and `panic=abort`.
+Release settings include `+crt-static`, MSVC `/OPT:ICF=3`, and `panic=abort`.
 
 ## How compatibility is checked
 
-Every setup build audits the generated executable and its embedded uninstaller with
-`scripts/audit_application_manifest.ps1` and `scripts/audit_embedded_uninstaller.ps1`, verifying
-requested execution level, `PerMonitorV2` DPI awareness, embedded `VERSIONINFO`, and SHA-256
-integrity. End-to-end installation, upgrade, and uninstallation run on Windows CI (`windows-2025-vs2026`).
+`scripts/audit_application_manifest.ps1` and `scripts/audit_embedded_uninstaller.ps1` verify
+execution level, `PerMonitorV2` DPI awareness, `VERSIONINFO`, and SHA-256 integrity on every setup build.
+CI tests installation, upgrade, and uninstall on `windows-2025-vs2026`.
 
 ## Running the acceptance
 
-The paragraphs above state the requirement; this is how to meet it. The point is to leave evidence
-somebody can check, not a memory.
-
-**Prepare.** Find a clean Windows 10 (build 1803+) or Windows 11 x64 machine or virtual machine. The
-run installs software, so take a checkpoint first. Building the setup needs no toolchain: take the
-builder and the three runtimes from a release, as the [quick start](/quick-start/) describes, put them
-in one folder, and point the builder at the project.
+**Prepare.** Take a checkpoint on a clean Windows 10 (build 1803+) or Windows 11 x64 machine
+or VM. Put the released builder and three runtimes in one folder, as shown in the
+[quick start](/quick-start/). You can build without a toolchain.
 
 ```powershell
 .\nano-installer-native-x64.exe build --project <your project>
 ```
 
-Copy that one setup to the Windows 7 machine. A project makes a better subject than an empty one when
-it exercises the pages, ships more than one language and PNG artwork, carries a payload, and creates a
-shortcut and an uninstall flow; `examples/TapTap` with a payload of your own is the shape this
-documentation is validated with.
+Copy the setup to the test machine. Use `examples/TapTap` with your own payload to exercise
+pages, multiple languages, PNG artwork, shortcuts, and uninstall.
 
-**Observe, in this order.** Each line is something this repository promises:
+**Verify in order.**
 
-1. Run it as a standard user. The window opens without a title bar and with rounded corners, and the
-   background bitmap and the logo are drawn (PNG decoding, alpha blending, GDI); the text reads in the
-   project's language, and the pointer turns into a hand over anything clickable.
-2. Drag the window by its background, minimize it, restore it.
-3. Switch the language if the project ships more than one, and watch the page redraw.
-4. Walk every page, including a progress page that names its steps. If the finish page is set to start
-   the program, click that too.
-5. After installing, look at what the machine now has: the files, the shortcuts (desktop, Start menu,
-   autostart), the uninstall entry, and the manifest file the uninstaller will read.
-6. If the project ships `scripts/install.rhai`, check what that script did.
-7. Uninstall from the uninstall entry. The product's files and shortcuts should be gone, user data
-   should stay unless the box was cleared, and an empty installation folder should be removed.
-8. With a screen reader running (Narrator or NVDA), have it read the page, the focus, and a field as
-   you type in it.
-9. If the project installs a service, check that it exists, starts, and is gone after the uninstall.
+1. As a standard user, check the frameless window, rounded corners, background, logo,
+   localized text, and hand cursor over clickable controls. Verify PNG rendering and alpha blending.
+2. Drag the window by its background, minimize it, and restore it.
+3. Switch languages if supported and check that the page redraws.
+4. Walk every page. Check step names on the progress page and launch from the finish page if configured.
+5. Check installed files, shortcuts (desktop, Start menu, autostart), the uninstall entry, and the manifest.
+6. Check the result of `scripts/install.rhai` if the project supplies it.
+7. Uninstall from the uninstall entry. Check removal of files, shortcuts, and the empty install directory.
+   User data remains unless you deselect the option to keep it.
+8. Use Narrator or NVDA to read the page, focus, and a field as you type.
+9. For projects that install a service, confirm it starts and disappears after uninstall.
 
-**Record the result.** Write down the system version (`winver` shows "Version 6.1 (Build 7601: Service
-Pack 1)"), the setup's version or tag, the project it was built from, whether it ran as administrator,
-and the result of each item above: what actually happened, or which item was not reached and why. Then
-go back to the repository:
+**Record the result.** Include the OS version from `winver`, setup version or tag, source project,
+elevation, results, and why any items were skipped.
 
-- add what you saw to the Verified list in `site/src/content/{docs,zh-CN}/project/status.mdx`, and say which
-  release this run covers;
-- add a `已验证` entry below the marker in `CHANGELOG.md` with the system version, the release it
-  covers, and what it did not reach.
+- Add the release and findings to the Verified list in `site/src/content/{docs,zh-CN}/project/status.mdx`.
+- Add a `已验证` entry below the marker in `CHANGELOG.md` with the OS, release, and omitted checks.
 
-A run does not have to be repeated for every release; repeat it when something it exercised changes:
-the runtime, a kind of page, the manifest file, the uninstaller, a Win32 call. Say which release it
-covers. It cannot speak for every Windows 7 installation either: 32-bit Windows 7 and ARM64 are not
-supported at all, and a machine without SP1 is outside what these files claim.
+Repeat acceptance when the runtime, a page type, the manifest, the uninstaller, or a Win32 call changes.
+Record the release tested. The changelog's Windows 7 SP1 x64 (build 7601) results apply to older
+releases. Current releases require the Windows 10 x64 baseline above.

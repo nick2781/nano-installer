@@ -1,34 +1,27 @@
 ---
 title: Test coverage
-description: Every behaviour nano-installer documents is held by an automated case; this page names the case for each one, layer by layer, and the gaps none of them reach.
+description: Find the automated cases for each covered behavior, what each test layer proves, and the remaining coverage gaps.
 sidebar:
   order: 1500
 ---
 
-A behaviour with a row in one of the tables below is one an automated case holds: break it, and the
-cases named in that row fail. A behaviour with no row is one nobody is checking.
+The tables map each covered behavior to the automated cases that can catch a regression.
 
 <Aside type="note" title="What a row does not say">
-A row records which case holds a behaviour, not how that case ended in a run. The results of a run are
-in [Test plan](/project/testing/); this page is the map of who holds what.
+For reports from a specific run, see [Test plan](/project/testing/). The
+[coverage gaps](#what-is-still-not-covered-by-an-automated-case) explain what the tables leave open.
 </Aside>
 
-What you cannot trust yet is in one place. [What is still not covered by an automated
-case](#what-is-still-not-covered-by-an-automated-case) lists every gap, and says why each one is still
-open.
+`.\scripts\run_tests.ps1` runs 405 cases: 288 core, 76 real-setup, 5 project-reading, 33 visual-builder
+and 3 extraction-runtime cases. Each target gets its own command and deadline, so a timeout identifies
+the command that stalled.
 
-`.\scripts\run_tests.ps1` runs 405 test cases, one command per target: 288 in the core library, 76 that
-build a real setup and run it, 5 that read a project the way the builder does, 33 in the visual builder,
-and 3 in the extraction runtimes. Every target has a deadline of its own, so one that stops answering is
-named by the command that never ended, and the suite never stops silently.
-
-The setup-level cases need real runtime executables, which `.\scripts\run_e2e_setup.ps1` builds before it
-runs them and writes `target/e2e-report.txt`. The plugin cases need the sample plugin as well, and it
-builds that too.
+`.\scripts\run_e2e_setup.ps1` builds the runtime executables and required sample plugin, runs the
+setup cases and writes `target/e2e-report.txt`.
 
 ## What each layer can prove
 
-Not every layer reaches every claim. This table says what each one proves, and where it stops.
+Each layer covers a different part of the product.
 
 | Layer | Test cases | Proves | Cannot prove |
 | --- | --- | --- | --- |
@@ -44,7 +37,7 @@ Not every layer reaches every claim. This table says what each one proves, and w
 
 ## Configuration
 
-Each row names a setting or an area of behaviour, together with the cases that hold it.
+Look up the cases for a setting or builder behavior.
 
 | Setting | Cases |
 | --- | --- |
@@ -130,8 +123,8 @@ Each row names a setting or an area of behaviour, together with the cases that h
 
 ## Project scripts
 
-[Script API](/guides/custom-steps/) lists the primitives. The in-process test cases drive the driver directly;
-the setup-level cases prove that the `scripts` directory and the tools directory survive packaging.
+See the [Script API](/guides/custom-steps/) for primitives. Unit cases exercise the driver. Setup cases
+check that packaging retains the `scripts` and tools directories.
 
 | Behaviour | Cases |
 | --- | --- |
@@ -216,37 +209,28 @@ No automated case reaches anything in this list, so a run in which everything pa
 it. Each item says why it is still open.
 </Aside>
 
-- **Windows 7 SP1 automated regression.** The minimum supported version, Windows 7 SP1 x64, has
-  been verified manually in a disposable QEMU virtual machine, but hosted CI offers no Windows 7
-  runner, so it is not re-run automatically on every commit. See [production status](/project/status/).
-- **Whether a glyph reads correctly.** A rendering check can tell that text was drawn in the colour and
-  position the layout asked for. It cannot tell whether the sentence is legible. The snapshot review
-  script hands that question to a local vision model, or to a person.
-- **The two windows an input method draws itself, and choosing inside the shell's folder dialog.** A test
-  case proves that the composition point and the candidate point the runtime hands the input method sit
-  on the caret. It does not prove that the input method drew them there. It proves that a
-  `pick_directory` button opened the shell's folder dialog, but not which field a directory chosen there
-  is written to.
-- **The half that needs an elevated process.** Installing, changing, stopping and deleting a service all
-  need administrator rights. Without them, a test case holds only the refusal: Windows says no, and no
-  service is left on the machine. The round trip of installing and deleting a service runs elevated only.
-  Both reports (`run_tests.ps1` and `run_e2e_setup.ps1`) name whether the run was elevated, so such a run
-  is never read as one everybody has made. Whether an installed service then runs is out of reach either
-  way, because the program a service runs is the product's own.
-- **The example projects' scripts are never run.** They are parsed (`the_example_projects_scripts_parse`),
-  and nothing more. A mistyped primitive, or a read of a control the page does not declare, passes just
-  the same, because both are a value handed back quietly at run time. Only installing the example would
-  show either one up.
-- **Whether the migration advice holds at all.** `scripts/check_nsi_migration.ps1` reads the command
-  tables of both guides on CI. Every construct the migrated example uses has to have a row that says what
-  it becomes, with the two languages agreeing line for line, and a test case audits the example
-  configuration the way the build would. That proves every construct was classified; it does not prove
-  that a classification is right. A command filed as a direct setting that really needs a script is a
-  guide that misleads, and only someone migrating a real installer would find that out.
-- **A package installed for the whole machine.** The cases install for one user, which needs no elevation.
-  What an elevated per-machine install does with the same package, and whether an estate's own tooling can
-  remove it, rests on the same actions running in the service context. A signed package is the same kind
-  of gap: the builder signs nothing.
-- **Script primitives that a test cannot undo.** `run_detached` deliberately outlives the run.
-  `kill_process` ends a process the test did not start. `sleep_ms` has only elapsed time to assert on.
-  `is_elevated` would only mirror the implementation.
+- **Historical Windows 7 SP1 regression.** The older Windows 7 SP1 x64 build was tested manually in a
+  disposable QEMU VM. Hosted CI has no Windows 7 runner. The current baseline is Windows 10
+  (build 1803+) x64. See [production status](/project/status/).
+- **Glyph legibility.** Rendering checks confirm text color and placement. A person or the snapshot
+  review's local vision model checks legibility.
+- **Input method windows and folder-dialog selection.** Tests verify that composition and candidate
+  points sit at the caret and that `pick_directory` opens the shell dialog. The IME's actual window
+  placement and the destination field after folder selection remain unverified.
+- **Service operations and elevation.** Installing, changing, stopping and deleting services require
+  administrator rights. A non-elevated run verifies Windows refuses the operation and leaves no
+  service. The round trip runs only when elevated, which both `run_tests.ps1` and `run_e2e_setup.ps1`
+  record. Whether the service runs depends on the product executable.
+- **Example scripts at runtime.** `the_example_projects_scripts_parse` parses the scripts only. An
+  incorrect primitive name or undeclared control ID can return a value without a runtime error. Test
+  an actual installation to catch these cases.
+- **NSIS migration correctness.** In CI, `scripts/check_nsi_migration.ps1` checks that the two guides
+  classify every construct used in the example and agree row by row. Another case audits the example
+  configuration. Validate the advice on a real migration, such as whether a claimed direct setting
+  actually needs a script.
+- **Per-machine and signed MSI.** Test cases install per user without elevation. Per-machine install
+  and removal by administrative tooling run the same actions in service context and need separate
+  verification. The builder leaves MSI packages unsigned.
+- **Script primitives without a useful automated check.** `run_detached` outlives the run.
+  `kill_process` ends a process the test did not start. `sleep_ms` can only be checked by elapsed
+  time. An `is_elevated` test would mirror its implementation.

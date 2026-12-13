@@ -5,16 +5,16 @@ sidebar:
   order: 300
 ---
 
-This guide builds a per-user installer for an application named `MyApp.exe`. You need a Windows x64
-machine and the application files you want to distribute. The downloaded builder needs no Rust toolchain.
-Replace the product name and executable with your own after the first build works.
+Build a per-user installer for `MyApp.exe` on Windows 10 1803 or later (x64). Have your application
+files ready. The downloaded builder needs no Rust toolchain. Replace the product name and executable
+after the sample builds.
 
 <Steps>
 
 1. ## Download the tools
 
-   Download these files from the **same [release](https://github.com/nick2781/nano-installer/releases/latest)**
-   and keep them together:
+   Put these files from the **same [release](https://github.com/nick2781/nano-installer/releases/latest)**
+   in one directory.
 
    | File | Purpose |
    | --- | --- |
@@ -24,18 +24,18 @@ Replace the product name and executable with your own after the first build work
    | `uninst-stub-native.exe` | Embedded uninstaller runtime |
    | `SHA256SUMS.txt` | Expected SHA-256 digests |
 
-   Run `certutil -hashfile nano-installer-native-x64.exe SHA256` and compare the result with the
-   corresponding line in `SHA256SUMS.txt`; repeat for the stubs.
+   Run `certutil -hashfile nano-installer-native-x64.exe SHA256` and compare it with the matching entry
+   in `SHA256SUMS.txt`. Repeat for each runtime.
 
    <Aside type="note" title="Keep one release together">
-   The builder and all three stubs must come from the same release. The GUI is optional and requires
-   Windows 10 or later. Repository releases are unsigned; see [distribution](/guides/distribution/).
+   The optional GUI has the same Windows requirement. Repository releases are unsigned. See
+   [distribution](/guides/distribution/).
    </Aside>
 
 1. ## Prepare the project
 
-   Create this structure, including the empty `assets` directory. Put `MyApp.exe` and its dependencies
-   under `app/`.
+   Create the directories below, including an empty `assets`. Put `MyApp.exe` and its dependencies in
+   `app/`.
 
    ```text
    my-project/
@@ -52,19 +52,19 @@ Replace the product name and executable with your own after the first build work
        app.zip
    ```
 
-   From `my-project/`, create the payload:
+   Create the payload from `my-project/`.
 
    ```powershell
    Compress-Archive -Path .\app\* -DestinationPath .\payload\app.zip -Force
    ```
 
    <Aside type="caution" title="Check the archive root">
-   `MyApp.exe` must be at the archive root rather than inside an extra `app` folder. The configured
-   `install.exe_name` must match its path in the archive, or the installed application cannot be launched.
+   Put `MyApp.exe` at the archive root. If `install.exe_name` differs from its archive path, the
+   installed application cannot launch.
    </Aside>
 
-   Write the following files as UTF-8. This project uses the built-in deployment steps, so it needs no
-   Rhai script or plugin. The [configuration reference](/reference/configuration/) covers additional settings.
+   Save the following files as UTF-8. The built-in steps need no Rhai script or plugin. See the
+   [configuration reference](/reference/configuration/) for other settings.
 
    ### Product configuration
 
@@ -112,34 +112,35 @@ Replace the product name and executable with your own after the first build work
    { "install": "Install", "uninstall": "Uninstall", "close": "Close" }
    ```
 
-   This single-page project reports completion in a message box. A full wizard normally adds separate
-   progress and finish pages; see [page layout](/guides/page-layout/).
+   This single-page setup reports completion in a message box. See [page layout](/guides/page-layout/)
+   for a full wizard with separate progress and finish pages.
 
 1. ## Build the installer
 
-   From the directory containing the downloaded tools, run:
+   Run the builder from the tools directory.
 
    ```powershell
    .\nano-installer-native-x64.exe build --project C:\path\to\my-project
    ```
 
-   The result is `my-project/dist/MyApp_Setup.exe`. The builder selects the ZIP runtime from the
-   archive signature and embeds the uninstaller. If the stubs live elsewhere, add `--stubs C:\path\to\stubs`.
-   All build options are in the [command-line reference](/reference/cli/).
+   The builder writes `my-project/dist/MyApp_Setup.exe`, selects the ZIP runtime from the archive
+   signature and embeds the uninstaller. For runtimes in another directory, add `--stubs C:\path\to\stubs`.
+   See the [command-line reference](/reference/cli/) for all options.
 
 1. ## Test installation and removal
 
-   Copy the setup to a clean VM before running it. This configuration installs under the current user's
-   `%LOCALAPPDATA%` without asking for elevation.
+   Copy the setup to a clean VM. This configuration installs under the current user's
+   `%LOCALAPPDATA%` without requesting elevation.
 
-   1. Run the setup and choose **Install**. Check that `MyApp.exe` and `uninst.exe` appear in the target directory.
-   2. Launch `MyApp.exe` and verify that its dependencies are present.
-   3. Find MyApp in Windows Programs and Features, then uninstall it. Check that recorded application files are removed.
-   4. Reinstall, then build version `1.0.1` with a changed payload and install it over `1.0.0` to verify the upgrade.
-   5. Exercise silent install and uninstall using the commands in [distribution](/guides/distribution/).
+   1. Run the setup and choose **Install**. Check for `MyApp.exe` and `uninst.exe` in the target directory.
+   2. Launch `MyApp.exe` to check its dependencies.
+   3. Uninstall MyApp from Windows Programs and Features. Check that the recorded files are gone.
+   4. Reinstall `1.0.0`. Verify the upgrade by building `1.0.1` with a changed payload and installing
+      it over `1.0.0`.
+   5. Test silent install and uninstall using the [distribution](/guides/distribution/) commands.
 
-   For your production project, add your icon, product metadata and branding, and complete the
-   [release checklist](/guides/distribution/). Errors and log locations are in [troubleshooting](/guides/troubleshooting/).
+   Before shipping, add your icon, product metadata and branding. Complete the
+   [release checklist](/guides/distribution/). See [troubleshooting](/guides/troubleshooting/) for logs and errors.
 
 </Steps>
 
@@ -148,13 +149,13 @@ Replace the product name and executable with your own after the first build work
 `examples/TapTap` demonstrates a complete branded wizard.
 
 <Aside type="note" title="Prepare the example resources">
-Clone with Git LFS: a source ZIP contains pointers instead of the images and compression tools. The repository does not include
-`examples/TapTap/payload/app.7z`, so provide that archive yourself before building the example.
-Its branding is not MIT-licensed and must not be reused for your product.
+Clone with Git LFS. A source ZIP contains pointers to the images and compression tools. Provide
+`examples/TapTap/payload/app.7z` before building. The example's branding is excluded from the MIT
+license. Keep it out of your own product.
 </Aside>
 
 ## Building the tools yourself
 
-Framework contributors need the pinned Rust toolchain and MSVC tools. Follow
+To work on the framework, install its pinned Rust toolchain and the MSVC tools. Follow
 [build and release](/reference/build-and-release/) and the
 [contribution guide](https://github.com/nick2781/nano-installer/blob/main/CONTRIBUTING.md).

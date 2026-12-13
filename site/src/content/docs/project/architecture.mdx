@@ -24,40 +24,28 @@ MyApp/
                              MyApp_Setup.exe
 ```
 
-The builder and the runtime are separate programs, and the runtime is the one that does the work
-inside a setup. So a setup you generate holds a runtime and your project data, and never the
-builder.
+The builder stays on the build machine. Each setup contains a runtime and the project data.
 
 <Aside type="note" title="What one executable costs">
-Every product that ships this way carries a runtime of its own; the builder stays on the build machine.
-The price is that a setup is never smaller than the runtime plus your application files. What it buys is
-that the setup is one self-contained program, so nothing else has to be installed on the target machine
-before it runs.
+Each setup is at least as large as the runtime plus the application files. It runs on the target machine
+without a separate installer framework.
 </Aside>
 
-You point the builder at a payload, and it reads the first bytes to pick a runtime: a `7z` signature
-selects the LZMA runtime, and a `PK` signature selects the ZIP one. It copies that stub and writes
-your icon, version, and application manifest resources into it. Then it appends a bundle holding
-your layouts, assets, locales, scripts, and payload, and finishes with a self-contained uninstaller.
-The payload keeps whatever compression you gave it, because the bundler adds no second compression
-layer.
+The builder copies the LZMA stub for a `7z` signature or the ZIP stub for `PK`. It writes the icon,
+version and application manifest, then appends layouts, assets, locales, scripts, payload and a
+self-contained uninstaller. The payload keeps its original compression.
 
-Once both files are written, the builder hands them to a command of the project's own. The
-uninstaller runs while it is still a file of its own, before it is embedded; the setup runs once it
-is complete and closed. Every line the command prints goes into the build log, and a non-zero exit
-code stops the build without leaving the setup it refused on disk. Signing is what those two hooks
-are usually for, and they are the counterparts of NSIS's `!finalize` and `!uninstfinalize`; the
-builder signs nothing itself. The
-[configuration reference](/reference/configuration/#commands-that-run-on-the-finished-build) says how to
-name them.
+The project's finalize commands run first on the standalone uninstaller, then on the completed,
+closed setup. Output goes to the build log, and a non-zero exit stops the build and removes the rejected
+setup. These hooks correspond to NSIS's `!finalize` and `!uninstfinalize`. Product pipelines supply
+the signing command. See the
+[configuration reference](/reference/configuration/#commands-that-run-on-the-finished-build).
 
 ## Inside the generated setup
 
-**Startup.** The runtime indexes the bundle from its footer, so it knows where every entry lives
-without loading the payload into memory, and each entry carries the SHA-256 the build recorded for
-it. Every read is checked against that digest, and a streamed payload is hashed as it goes past, so
-a setup damaged after the build is refused by entry name rather than unpacking bytes nobody vouched
-for. The runtime reads payload bytes by offset only when extraction starts.
+**Startup.** The runtime reads the bundle footer to index entries. It validates each read against its
+build-time SHA-256 and streams payload bytes by offset at extraction. A digest mismatch reports
+the entry name and rejects the damaged setup.
 
 **Interface.** Your pages come from `wizard.pages` (install) and `wizard.uninstall_pages`
 (uninstall), and the runtime draws each page with Win32, WIC for PNG decoding, and GDI alpha
@@ -99,9 +87,8 @@ takes a project script's `show_message`, `show_error` and `ask_yes_no` too, and 
 answers with is what the script carries on from. The runtime centres the window on the work area of
 the monitor it is on, and clamps it into that work area when a layout is larger than the desktop.
 
-**Tasks.** Install and uninstall run on a worker thread, which publishes progress and page changes
-through shared state; the UI thread repaints when it receives a refresh message. Painting never
-leaves the thread that owns the window, so your window stays responsive while it extracts.
+**Tasks.** A worker runs install and uninstall and publishes progress and page changes through shared state.
+The window thread repaints on a refresh message and stays responsive during extraction.
 
 **Install.** The runtime stages files, then writes the manifest and the uninstall registry entry,
 and creates the shortcuts and autostart value you configured. That entry is the one Windows'
@@ -112,23 +99,15 @@ or repair step. A destination that already holds this project is treated as an u
 files go into a rollback journal, files the new payload no longer ships are removed, and a failure
 restores the previous version.
 
-**Updates.** You can build a release as an update package instead of a full setup. `--delta-from`
-names the payload archive of the release it replaces, and the builder expands both archives with the
-runtime stubs and compares them by size and SHA-256, so the package carries only the files whose
-bytes changed. What the update leaves behind goes into an `update/plan.json` entry of the bundle,
-naming each expected file with its byte count and digest, and the runtime reads that entry first. An
-update package proceeds only where the manifest of that release is present and every expected file
-still matches; when one does not, it refuses before writing anything. The files it keeps stay part
-of the installation, because the manifest names them, so an uninstall takes them back. A file the
-update does carry is not copied over a target that already holds exactly those bytes. The framework
-ships no updater of its own, the way NSIS does not: it offers the primitives that build an update
-package and run a new setup, while asking for a new version and installing it is left to the
-product, so there is no "check for updates" switch here.
+**Updates.** `--delta-from` selects the previous release's payload archive. The builder expands both
+archives with the stubs and compares size and SHA-256, then bundles changed files. For files it keeps,
+`update/plan.json` lists expected paths, sizes and digests. The runtime checks the prior manifest and
+every expected file before writing. It skips writing any bundled file already identical on disk.
+Retained files remain in the manifest so uninstall removes them.
 
 <Aside type="caution" title="Nothing here checks for updates">
-`--delta-from` makes a release smaller by carrying only the files whose bytes changed. It never asks the
-machine whether a newer version exists, and the framework ships no updater of its own, so asking for a new
-version and running its setup stays with the product.
+The framework provides update packages and setup execution. The product checks for newer versions and
+runs their setups.
 </Aside>
 
 **Uninstall.** The runtime ends the product process, deletes the recorded shortcuts and files, and
@@ -138,13 +117,11 @@ cleaner in the temporary directory: the cleaner waits for the uninstaller to exi
 then removes the emptied installation directory and hands its own removal to a short-lived `cmd`
 script. A directory that still holds files the user added is kept.
 
-**The run log.** Every install and uninstall leaves a log on disk. By default it sits in the
-`nano-installer` directory of the temporary directory, named after the setup image, the moment and
-which task this is; a silent run names the file with `--log`. It holds the machine, the product and
-the directory, every step the run took, and every line a project script wrote. It never sits inside
-the installation, because a failed fresh install removes the directory the log was writing into, and
-that is exactly when you want it. The wizard puts the path under the error it reports, and a
-windowless run writes it to standard error.
+**The run log.** Install and uninstall log the machine, product, directory, steps and script output.
+The default is the temporary `nano-installer` directory, with a filename based on the setup image,
+timestamp and task. Silent runs can use `--log`. Keeping the log outside the installation lets it survive
+rollback of a failed fresh install. The wizard shows its path below the error, and silent runs print it
+to standard error.
 
 **Custom steps.** If your project ships `scripts/install.rhai` or `scripts/uninstall.rhai`, those
 scripts run instead of the built-in steps. The engine is embedded in `nano-installer-core`, so every
@@ -194,13 +171,12 @@ asks Windows for the rights it needs and tells the shell it scales its own pixel
 manifest before the process starts, which is why those settings are resources rather than runtime
 options.
 
-Scaling is declared in two elements: `dpiAware` for the minimum supported version, Windows 8 and
-8.1, and `dpiAwareness` for Windows 10 1607 and later, set to `PerMonitorV2, PerMonitor`, so that
-each supported release gets the sharpest behaviour it offers. On `WM_DPICHANGED` the runtime lays
-the page out again for the new display rather than letting the shell stretch a bitmap.
+The manifest keeps legacy `dpiAware` for Windows 7 through 8.1 and declares
+`dpiAwareness` as `PerMonitorV2, PerMonitor` for Windows 10 1607 and later. The current Windows baseline
+is Windows 10 (build 1803+) x64. On `WM_DPICHANGED`, the runtime recomputes the layout for the new
+display's DPI.
 
 ## Next stages
 
-Product signing hooks are implemented. Repository artifacts remain unsigned, and the Windows 7 VM
-run left specific acceptance gaps. [Production status](/project/status/) records that evidence;
+Product signing hooks are implemented. Repository artifacts remain unsigned, and the historical Windows 7 VM run left specific acceptance gaps. [Production status](/project/status/) records that evidence;
 [distribution](/guides/distribution/) describes the work a product pipeline must complete.
