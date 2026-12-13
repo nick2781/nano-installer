@@ -5,15 +5,15 @@ sidebar:
   order: 300
 ---
 
-本教程为 `MyApp.exe` 创建按用户安装的安装包。你需要一台 Windows x64 机器，以及准备分发的
-应用文件。下载的构建器不需要 Rust 工具链；首次构建成功后，再将产品名称和可执行文件换成自己的。
+在 Windows 10 1803 及以上版本的 x64 环境中，为 `MyApp.exe` 生成按用户安装的安装包。准备好应用文件。
+下载的构建器不需要 Rust 工具链。示例构建成功后，再换成自己的产品名称和可执行文件。
 
 <Steps>
 
 1. ## 下载工具
 
    从同一个[发布版本](https://github.com/nick2781/nano-installer/releases/latest)下载以下文件，
-   放在同一个目录：
+   放在同一个目录。
 
    | 文件 | 用途 |
    | --- | --- |
@@ -23,12 +23,12 @@ sidebar:
    | `uninst-stub-native.exe` | 内嵌卸载运行时 |
    | `SHA256SUMS.txt` | 预期的 SHA-256 摘要 |
 
-   运行 `certutil -hashfile nano-installer-native-x64.exe SHA256`，将结果与 `SHA256SUMS.txt`
-   对应行比较，并逐个校验运行时。
+   运行 `certutil -hashfile nano-installer-native-x64.exe SHA256`，与 `SHA256SUMS.txt` 中的对应值比较。
+   逐个校验运行时。
 
    <Aside type="note" title="使用同一版本的工具">
-   构建器与三个运行时必须来自同一个发布版本。可视化构建器是可选工具，要求 Windows 10 及以上。
-   仓库发布的产物未签名，详见[发布你的产品](/zh-CN/guides/distribution/)。
+   可视化构建器是可选工具，Windows 版本要求相同。仓库发布的产物未签名，详见
+   [发布你的产品](/zh-CN/guides/distribution/)。
    </Aside>
 
 1. ## 准备项目
@@ -50,19 +50,17 @@ sidebar:
        app.zip
    ```
 
-   在 `my-project/` 中生成应用归档：
+   在 `my-project/` 中生成应用归档。
 
    ```powershell
    Compress-Archive -Path .\app\* -DestinationPath .\payload\app.zip -Force
    ```
 
    <Aside type="caution" title="检查归档根目录">
-   `MyApp.exe` 必须位于归档根目录，不要再套一层 `app` 文件夹。`install.exe_name` 需要与归档中的
-   路径一致，否则安装后无法启动应用。
+   将 `MyApp.exe` 放在归档根目录。`install.exe_name` 与归档内的路径不一致时，安装后应用无法启动。
    </Aside>
 
-   将下列文件保存为 UTF-8。项目使用内置部署步骤，不需要 Rhai 脚本或插件；其他设置见
-   [配置参考](/zh-CN/reference/configuration/)。
+   将下列文件保存为 UTF-8。内置部署步骤无需 Rhai 脚本或插件。其他设置见[配置参考](/zh-CN/reference/configuration/)。
 
    ### 产品配置
 
@@ -110,33 +108,32 @@ sidebar:
    { "install": "安装", "uninstall": "卸载", "close": "关闭" }
    ```
 
-   单页项目通过消息框报告完成结果。完整向导通常再增加独立的进度页和完成页，见
-   [页面布局](/zh-CN/guides/page-layout/)。
+   单页安装包通过消息框提示完成。带独立进度页和完成页的完整向导见[页面布局](/zh-CN/guides/page-layout/)。
 
 1. ## 构建安装包
 
-   在下载的工具所在目录运行：
+   在工具所在目录运行构建器。
 
    ```powershell
    .\nano-installer-native-x64.exe build --project C:\path\to\my-project
    ```
 
-   生成文件是 `my-project/dist/MyApp_Setup.exe`。构建器按归档文件头选择 ZIP 运行时，并嵌入卸载
-   程序。运行时位于其他位置时，加上 `--stubs C:\path\to\stubs`；全部参数见
+   构建器生成 `my-project/dist/MyApp_Setup.exe`，按归档文件头选择 ZIP 运行时，并嵌入卸载程序。
+   如果运行时放在其他目录，加上 `--stubs C:\path\to\stubs`。全部参数见
    [命令行参考](/zh-CN/reference/cli/)。
 
 1. ## 验证安装与卸载
 
-   先将安装包复制到干净的虚拟机中。上述配置安装到当前用户的 `%LOCALAPPDATA%` 下，不请求提权。
+   将安装包复制到干净的虚拟机。此配置安装到当前用户的 `%LOCALAPPDATA%`，不请求提权。
 
-   1. 运行安装包并选择**安装**，确认目标目录中出现 `MyApp.exe` 和 `uninst.exe`。
-   2. 启动 `MyApp.exe`，确认应用依赖齐全。
-   3. 在 Windows「程序和功能」中找到 MyApp，执行卸载，确认清单记录的应用文件被移除。
-   4. 重新安装，再用变更后的应用归档构建 `1.0.1`，覆盖安装到 `1.0.0` 上，验证升级。
+   1. 运行安装包并选择**安装**，确认目标目录出现 `MyApp.exe` 和 `uninst.exe`。
+   2. 启动 `MyApp.exe`，检查应用依赖。
+   3. 在 Windows「程序和功能」中卸载 MyApp，确认清单记录的文件已移除。
+   4. 重新安装 `1.0.0`。用修改后的应用归档构建 `1.0.1`，再覆盖安装到 `1.0.0` 上，验证升级。
    5. 按[发布你的产品](/zh-CN/guides/distribution/)中的命令验证静默安装和卸载。
 
-   正式产品项目还需要加入图标、产品元数据和品牌界面，并完成
-   [发布验收清单](/zh-CN/guides/distribution/)。错误处理和日志位置见[故障排查](/zh-CN/guides/troubleshooting/)。
+   发布前，添加图标、产品元数据和品牌界面。完成[发布验收清单](/zh-CN/guides/distribution/)。
+   日志和错误处理见[故障排查](/zh-CN/guides/troubleshooting/)。
 
 </Steps>
 
@@ -145,13 +142,12 @@ sidebar:
 `examples/TapTap` 演示了完整的品牌向导。
 
 <Aside type="note" title="准备示例资源">
-请通过 Git LFS 克隆；源码 ZIP 中的图片和压缩工具是
-指针文件。仓库不包含 `examples/TapTap/payload/app.7z`，构建前需要自行补齐。
-示例品牌资源不受 MIT 许可覆盖，不能用于自己的产品。
+用 Git LFS 克隆。源码 ZIP 中的图片和压缩工具是指针文件。构建前需自行提供
+`examples/TapTap/payload/app.7z`。示例品牌资源不受 MIT 许可覆盖，请勿用于自己的产品。
 </Aside>
 
 ## 想改工具本身
 
-参与框架开发时，需要仓库锁定的 Rust 工具链和 MSVC 工具，详见
+参与框架开发时，请安装仓库锁定的 Rust 工具链和 MSVC 工具。参阅
 [构建与发布](/zh-CN/reference/build-and-release/)和
 [贡献指南](https://github.com/nick2781/nano-installer/blob/main/CONTRIBUTING.md)。

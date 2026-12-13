@@ -1,15 +1,15 @@
 ---
 title: 配置参考
-description: 每个项目有一个 `installer_config.json`；这一页列出那些真会改变安装包行为的设置，逐条给出类型、默认值和作用。
+description: installer_config.json 配置项的类型、默认值与行为。
 sidebar:
   order: 1000
 ---
 
-每个项目有一个 `installer_config.json`。先用[快速开始](/zh-CN/quick-start/)中的完整项目完成构建，
-再按需要查阅字段。资源路径相对于项目目录；构建不接受的键列在最后。
+每个项目有一个 `installer_config.json`。可从[快速开始](/zh-CN/quick-start/)的示例开始。
+资源路径相对于项目目录。被拒绝的配置项见文末。
 
 <Aside type="caution" title="本项目不读的键会让构建失败">
-本项目不读的键会让构建失败，而不是安静地忽略，所以配置里写了什么，安装包就做什么。
+已知区块中出现不支持的键时，构建失败。
 </Aside>
 
 ## 产品信息
@@ -39,9 +39,8 @@ sidebar:
 
 ## 构建完成后的命令
 
-安装包和内嵌卸载程序写完后，构建器可以把它们分别交给工程自己的命令。构建要了 `--msi` 时，企业分发的
-`.msi` 也一样。最常见的用途是签名，而前两个字段就是 NSIS 的 `!finalize` 和 `!uninstfinalize`。`.msi`
-也要签，因为域策略、Intune 这些环境推的就是那个包，机器上校验签名的也是它。
+用项目命令签名或处理成品。安装包和卸载程序对应 NSIS 的 `!finalize` 和 `!uninstfinalize`。
+使用 `--msi` 构建时也能处理 `.msi`。组策略和 Intune 部署时会校验这个包的签名。
 
 | 字段 | 类型 | 作用 |
 | --- | --- | --- |
@@ -49,7 +48,7 @@ sidebar:
 | `finalize.installer` | string | 安装包全部写完后执行的命令 |
 | `finalize.package` | string | 企业分发的 `.msi` 写完后执行的命令；只有这次构建要了 `--msi` 时它才会跑 |
 
-命令里的 `%1` 换成那个文件的完整路径：
+命令里的 `%1` 会展开为文件的完整路径。
 
 ```json
 "finalize": {
@@ -59,14 +58,13 @@ sidebar:
 }
 ```
 
-每条命令各自运行，写出的每一行都会进构建日志；退出码非零就中止构建。卸载程序这条命令失败，它就不会被
-嵌进安装包；安装包这条失败，磁盘上也不留那份成品；`.msi` 这条失败，包同样删掉，流水线的下一步捡不到
-它。签名会改写文件，所以构建日志里报出的包大小是命令跑完后再从磁盘上量的。
+命令独立运行，输出写入构建日志。非零退出码会中止构建。卸载程序失败时不会嵌入安装包，
+安装包或 MSI 处理失败时会删除文件。签名会改变文件大小，构建日志以命令执行后的大小为准。
 
-构建器自己不签名，也不碰任何证书，因为证书、时间戳服务和密钥环都属于流水线。
+签名证书、时间戳和密钥由流水线提供。
 
 <Aside type="caution" title="值只写了空白会被拒绝">
-值只写了空白或干脆为空的设置会被拒绝，否则工程会以为自己签过名，其实并没有。
+空命令或只含空白的命令会在校验时被拒绝。
 </Aside>
 
 ## 安装行为
@@ -96,8 +94,7 @@ sidebar:
 | `autostart.registry_key` | string | 自启动注册表路径，默认 `HKCU\...\CurrentVersion\Run` |
 | `autostart.registry_value_name` | string | 自启动值名称，默认 `project.name` |
 
-复选框出不出现，由你的布局说了算：布局里没有 `chkShotcut` 或 `chkAutoRun` 时，就用上面写的默认值。安装
-时安装包会把这两项记下来，所以卸载后机器回到安装前的样子。
+布局没有 `chkShotcut` 或 `chkAutoRun` 时，使用上面的默认值。安装包记录这两项供卸载时清理。
 
 ## 文件、语言与页面
 
@@ -116,9 +113,8 @@ sidebar:
 | `wizard.uninstall_pages[].layout` | string | 卸载页列表，走法相同 |
 | `wizard.uninstall_pages[].role` | string | 卸载程序可用的也是这两个角色 |
 
-不写 `role` 时，第二页汇报进度、最后一页收尾；普通工程声明的三页，这两条规则就全包了。页面还能写
-`id` 和 `title`：`id` 是页面钩子点名要去的那个页面的名字，在同一个列表里必须唯一，两页共用一个 `id`
-会被构建拒绝；`title` 则是报告里给这一页的小标题。
+缺省 `role` 时，第二页显示进度，最后一页结束安装。页面钩子通过 `id` 引用页面，
+同一列表内的 `id` 必须唯一，重复会导致构建失败。报告用 `title` 标记页面。
 
 ## 界面
 
@@ -131,17 +127,13 @@ sidebar:
 | `ui.theme` | string | `gpui-kit` 主题模式：`system`（默认）、`light` 或 `dark` |
 | `ui.accent` | string | 可选的 `gpui-kit` 品牌强调色（六位十六进制，如 `#009789`） |
 
-`ui.dpi_aware` 还会写进安装包的应用程序清单文件，这样 Windows 就知道窗口自己会缩放，不会把它当成一张
-位图拉伸。打开后，清单文件申请逐显示器感知：窗口拖到缩放比例不同的显示器上时，界面会按那块显示器重新
-排版，文字和图片都保持清晰；关闭时清单文件写 `unaware`，缩放统一交给系统。
+安装包清单根据 `ui.dpi_aware` 声明 DPI 感知。开启时按显示器感知 DPI，跨屏后重新排版。
+关闭时清单声明 `unaware`，由 Windows 缩放窗口。
 
-`ui.dpi_threshold` 决定什么时候改用 `@2x` 图片。它跟显示器无关，只看当前生效的 DPI，所以窗口移到另一块
-显示器上时会按新的 DPI 重新判断。
+`ui.dpi_threshold` 按当前 DPI 选择 `@2x` 图片。移到不同 DPI 的显示器时，运行时会重新判断。
 
-`ui.dialog_layout` 指向的那份布局画在窗口内部：「确定要退出安装？」这类提问、需要用户知晓的提示，还有
-脚本用 `show_message`、`show_error`、`ask_yes_no` 说出去的提示和提问，都用它画，所以对话框和安装界面是
-同一套皮肤，也不会跑到安装窗口后面。项目不提供这份布局时，确认框不再弹出，点关闭按钮直接退出，脚本的
-消息退回系统对话框。布局怎么写见[页面布局](/zh-CN/guides/page-layout/#对话框)。
+`ui.dialog_layout` 在安装窗口内绘制确认框和提示，包括 `show_message`、`show_error` 和
+`ask_yes_no` 的消息。缺省时关闭按钮直接退出，脚本退回系统消息框。见[页面布局](/zh-CN/guides/page-layout/#对话框)。
 
 ## 管理员权限
 
@@ -155,14 +147,12 @@ sidebar:
   目录在 `Program Files` 下就选它。
 - `false`（默认）写入 `asInvoker`：不弹框，用用户当前的权限；按用户装到 `%LOCALAPPDATA%` 的产品选它。
 
-内嵌的卸载程序用同一份配置生成，申请的权限级别也一样，否则「程序和功能」里的卸载条目没法撤销一次以
-管理员权限完成的安装。
+内嵌卸载程序申请同一级别的权限，因此也能卸载以管理员权限安装的产品。
 
 ## 卸载时的用户数据
 
-`uninstall.data_paths` 列出产品自己的数据目录，卸载时只有用户取消勾选「保留数据」才会删。展开后不落在
-`%APPDATA%` 或 `%LOCALAPPDATA%` 下的条目直接忽略，免得误删无关文件；布局里没有 `chkReserveData`
-时，用户数据一律保留。
+用户取消勾选「保留数据」时，才删除 `uninstall.data_paths` 中的目录。只接受展开后位于
+`%APPDATA%` 或 `%LOCALAPPDATA%` 下的路径。没有 `chkReserveData` 时保留数据。
 
 ```json
 "uninstall": {
@@ -172,13 +162,12 @@ sidebar:
 
 ## 应用文件格式
 
-应用文件就是产品自己的文件，事先压成 ZIP 或 7z。格式按文件头认，不看扩展名：`PK` 选 ZIP 运行时，
-`37 7A BC AF 27 1C` 选 7z 运行时，其他格式会让构建失败。
+应用文件须压成 ZIP 或 7z。构建器根据文件头而非扩展名选运行时，`PK` 对应 ZIP，
+`37 7A BC AF 27 1C` 对应 7z。其他格式会让构建失败。
 
 ## 组件
 
-`resources.payload_file` 是每次安装都会装上的那批基础应用文件。想再让用户挑一部分装，就用
-`components.items` 把它切成几个组件：
+每次安装都包含 `resources.payload_file`。用 `components.items` 声明可选功能。
 
 ```json
 "components": {
@@ -197,25 +186,21 @@ sidebar:
 | `components.items[].default` | bool | 页面上没有这个复选框时装不装，静默安装也算；默认 `false` |
 | `components.items[].required` | bool | 必需组件：页面上取消不掉，无论如何都会装上，默认 `false` |
 
-一个组件装不装，由这几条规则按顺序定：写了 `required` 的一律装；页面上有同名复选框就听页面的，写法见
-[页面布局](/zh-CN/guides/page-layout/#可滚动容器)；页面没有这个复选框就听 `default`，静默安装也算。同一个
-安装包，在窗口里跑和带 `--silent` 跑，装出来的东西可以不一样，而 `default` 就是干这个的。
+组件按顺序判定。`required` 无条件安装，其次读取页面上的同名复选框，见
+[页面布局](/zh-CN/guides/page-layout/#可滚动容器)。否则用 `default`，静默安装也是如此。
+交互安装与静默安装的组件选择可以不同。
 
 <Aside type="caution" title="整个安装包由一个运行时解压">
-组件是基础应用文件之外的部分，每个组件的归档都要和它同格式，因为整个安装包由一个运行时解压，混用
-ZIP 和 7z 会在构建时被拒绝。
+基础包与组件的归档必须同格式。混用 ZIP 和 7z 会导致构建失败。
 </Aside>
 
-安装时基础应用文件先落地，各组件再依次解到同一个目录；两个归档带同一个
-相对路径会当场失败，而不会按声明顺序互相覆盖。构建还会拒绝这样的组件：没有 `id` 或 `payload`；`id` 或
-`payload` 和另一个组件重复；`payload` 就是 `resources.payload_file`；写了 `required: true` 又写
-`default: false`——必需的组件不看默认值。
+先解压基础包，再把组件解到同一目录。相对路径重复时失败，不覆盖已有文件。
+缺少或重复的 `id`、`payload`，复用 `resources.payload_file`，或同时设置 `required: true`
+与 `default: false`，都会导致构建失败。
 
 ## 依赖
 
-产品要用的 VC++ 运行库、WebView2 运行库、某个 .NET Framework 版本都不属于产品自己。它们只在机器上装
-一次，机器上所有产品共用。`dependencies.items` 声明的就是这类依赖：怎么判断机器上有没有它，以及没有时
-用哪个程序装上。
+用 `dependencies.items` 检查并安装 VC++ 运行库、WebView2、.NET Framework 等共享依赖。
 
 ```json
 "dependencies": {
@@ -257,42 +242,35 @@ ZIP 和 7z 会在构建时被拒绝。
 | `dependencies.items[].arguments` | array | 运行安装程序时带的参数，默认不传 |
 | `dependencies.items[].required` | bool | 必需依赖：装不上就中止安装，默认 `false` |
 
-`detect` 有两种写法，一种只回答一个问题：
+`detect` 二选一。
 
-- `{ "file": "%ProgramFiles(x86)%\\...\\msedgewebview2.exe" }`：这个文件在，就算机器上有它；路径
-  里的环境变量会先展开。
-- `{ "registry": { ... } }`：这条规则读注册表，`key` 是要打开的键，以 `HKCU` 或 `HKLM` 开头。键名
-  还能带上视图：`HKLM32` 是 `HKLM` 里 32 位程序看到的那份，`HKLM64` 是 64 位程序读到的那份，按位宽
-  分开装的运行库就靠它来问。`name` 是要读的值；不写就只问这个键在不在，写了还能比一次：`equals` 是
-  逐字相等，`at_least` 按点分数字比较。值存成文本还是 DWORD 都认，所以 VC++ 运行库写的 `1`、
-  WebView2 写的版本号、.NET 记的那串数字都能比。`at_least` 里缺的段算 0，写 `14.0.1` 和写
-  `14.0.1.0` 是一回事。
+- `{ "file": "%ProgramFiles(x86)%\\...\\msedgewebview2.exe" }` 展开环境变量后检查文件是否存在。
+- `{ "registry": { ... } }` 在 `HKCU` 或 `HKLM` 下打开 `key`，也可用 `HKLM32` 或 `HKLM64`
+  指定视图。缺省 `name` 只检查键是否存在，指定后可读取值。`equals` 逐字匹配，`at_least`
+  按点分数字比较。文本或 DWORD 都按文本读出，例如 VC++ 的 `1`、WebView2 或 .NET Framework
+  的版本号。缺段按 0 处理，`14.0.1` 与 `14.0.1.0` 等价。
 
-`payload` 和 `download` 二选一：带在包里的由构建收进安装包，安装时解到临时目录再跑；`download` 的由
-安装包在运行时现取，取回来先按 `sha256` 校验，对不上就把文件删掉、绝不执行，所以 `sha256` 是必填的。用
-`certutil -hashfile <文件> SHA256` 之类算出来填进去就行。URL 最后一段是可执行文件名时按它命名，否则用
-依赖自己的 id 加 `.exe`，因为 Windows 只跑得起来它认得的东西。
+`payload` 将依赖打包，安装时解到临时目录。`download` 在安装时下载，必须提供 `sha256`，
+可用 `certutil -hashfile <文件> SHA256` 计算。摘要不符就删除文件，不执行。URL 最后一段
+是可执行文件名时沿用该名称，否则用依赖 ID 加 `.exe`。
 
-内置流程在应用文件之前处理依赖：先逐个检查，缺的装上，都就绪了才开解压。装不上的依赖，工程写了
-`required: true` 就中止安装并说明原因，这时产品一个字节都还没写；没写 `required` 的只记一条日志，然后
-继续装。安装程序报告「已装过更新版本」（退出码 1638）或者「装好了但要重启」（3010、1641）都算成功，其余
-非零退出码算失败。内置流程处理依赖时的状态文案取 locale 的 `status.dependencies` 键。
+内置流程先装齐依赖，再写产品文件。`required` 依赖安装失败时会说明原因并中止。可选依赖失败只记日志。
+退出码 `1638` 表示已有更新版本，`3010` 和 `1641` 表示需要重启，三者都算成功。其他非零值算失败。
+状态文案来自 locale 的 `status.dependencies`。
 
-依赖不随产品卸载，它属于机器，用它的也不止这一个产品。
+卸载产品时保留共享依赖。
 
-工程带了 `scripts/install.rhai` 时，内置流程不再插手，脚本自己决定什么时候检查、要不要装。脚本用
-`dependency_installed()` 和 `install_dependency()`，读的是同一份声明，见
-[脚本 API](/zh-CN/guides/custom-steps/#依赖与下载)。
+有 `scripts/install.rhai` 时，由脚本控制依赖流程。`dependency_installed()` 与
+`install_dependency()` 读取同一份声明，见[脚本 API](/zh-CN/guides/custom-steps/#依赖与下载)。
 
 ## 自定义安装与卸载步骤
 
-加上 `scripts/install.rhai` 或 `scripts/uninstall.rhai`，就能替代内置步骤，见
-[脚本 API](/zh-CN/guides/custom-steps/)。`scripts/pages.rhai` 不替代任何步骤，它决定每次翻页去哪一页，见
-[页面钩子](/zh-CN/guides/custom-steps/#页面钩子)。
+用 `scripts/install.rhai` 或 `scripts/uninstall.rhai` 替换内置步骤，见[脚本 API](/zh-CN/guides/custom-steps/)。
+用 `scripts/pages.rhai` 控制下一页，见[页面钩子](/zh-CN/guides/custom-steps/#页面钩子)。
 
 ## 无人值守运行
 
-项目可以完全不开窗口就把安装或卸载做完，前提是它自己先声明：
+静默安装或卸载前，先打开相应开关。
 
 ```json
 "advanced": {
@@ -301,7 +279,7 @@ ZIP 和 7z 会在构建时被拒绝。
 }
 ```
 
-打开开关后，同一批可执行文件就接受 `--silent`：
+开启后，原有可执行文件接受 `--silent`。
 
 ```powershell
 MyApp_Setup.exe --silent --dir "%LOCALAPPDATA%\MyApp"
@@ -310,20 +288,16 @@ MyApp_Setup.exe --silent
 uninst.exe --silent
 ```
 
-- `--silent` 全程不开任何界面：静默运行绝不弹框，因为弹框会等一个永远不来的点击。
-- `--dir` 指定这次安装目录，优先级高于 `install.default_path`。两者都能写环境变量，用之前会先展开。
-- `--log <文件>` 指定这次运行的日志写到哪个文件。不写就落在临时目录下的 `nano-installer` 目录里，文件
-  名带着安装程序的名字、时刻，以及这次跑的是安装还是卸载。日志里有这台机器、产品、安装目录，还有运行
-  自己的每一步和脚本写下的每一行；运行失败时，日志的完整路径会写进标准错误，运维照着这个路径取文件
-  就行。无人值守部署通常把它指到一个集中收集的位置。
-- 其它参数安装包一律拒绝，写错的参数会让运行直接失败，而不会静默装到配置的默认目录。
-- `silent_mode_support` 和 `uninstall_mode_support` 互相独立：产品可以允许无人值守安装，但不允许
-  无人值守卸载。
-- 没有复选框可读，快捷方式和自启动按 `shortcuts.desktop_default` 和 `autostart.default` 取值；卸载
-  时用户数据一律保留。
+- `--silent` 不显示窗口或对话框。
+- `--dir` 覆盖本次运行的 `install.default_path`。两者都会展开环境变量。
+- `--log <文件>` 指定日志位置。默认写入临时目录下的 `nano-installer`，文件名包含程序名、
+  时间和任务类型。日志记录机器、产品、目录、步骤和脚本输出。失败时标准错误会给出完整路径。
+  可把 `--log` 指向部署工具的日志收集目录。
+- 不支持的参数会导致运行失败。
+- `silent_mode_support` 和 `uninstall_mode_support` 独立生效。
+- 静默运行使用 `shortcuts.desktop_default` 和 `autostart.default`。静默卸载保留用户数据。
 
-静默运行会把过程汇报给启动它的那个程序：只写控制台，不画窗口。失败时返回非零退出码，把原因写到标准
-错误。
+静默运行向控制台报告进度，失败时返回非零退出码，并在标准错误说明原因。
 
 ## 最小配置
 
@@ -359,8 +333,7 @@ uninst.exe --silent
 
 ## 会被拒绝的设置
 
-写了却不起作用的设置，比没有这个设置更糟：工程看起来是好的，可发出去的安装包却没有这一条。所以构建器
-会拒绝含自己不读的键的配置，并指出该改用哪个设置。
+构建器拒绝已知区块中不支持的键。存在替代配置时，报错会指出该用哪一项。
 
 | 被拒绝的键 | 该改成什么 |
 | --- | --- |
@@ -381,7 +354,7 @@ uninst.exe --silent
 运行时真正读的是 `advanced.silent_mode_support` 和 `advanced.uninstall_mode_support`，见
 [无人值守运行](#无人值守运行)。
 
-上面这些区块里，任何拼错的键同样会被拒绝，不会安静地不起作用。有两处例外：`links` 是工程自己命名的
-表；本项目完全不认识的区块则一律不管，脚本会用 `get_config_value` 把它读回去。
+已知区块中拼错的键也会导致构建失败。`links` 接受项目自定义名称。
+脚本可通过 `get_config_value` 读取未知区块。
 
 完整情况见[当前生产状态](/zh-CN/project/status/)。

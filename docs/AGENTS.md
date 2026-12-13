@@ -117,17 +117,6 @@ Structure counts as much as the sentences:
 A rewrite is not a shorter page. The conditions and the reasons keep the room they need; what goes is
 the repetition and the filler.
 
-Here is the same sentence in three versions:
-
-- **The original (wordy).** The lowest supported version has already been run through once: Windows 7
-  SP1 x64, build 7601, in a temporary virtual machine; a setup built by the current builder was installed
-  there once, uninstalled once and upgraded once, plus two silent runs.
-- **Over-compressed (also wrong, and it reads like a telegram).** Verified on Windows 7 SP1 x64 (build
-  7601) in a temporary virtual machine: install, uninstall and upgrade once each, two silent installs.
-- **The target.** The lowest supported version has been verified on a real machine. The test used a setup
-  built by the current builder, and completed an install, an uninstall and an upgrade on a temporary
-  virtual machine running Windows 7 SP1 x64 (build 7601), plus two more silent installs.
-
 When the rewrite is done, a native speaker of that language should read it once and think "a person wrote
 this carefully", not "a machine compressed the notes". If a sentence reads awkwardly, put the longer
 version back.

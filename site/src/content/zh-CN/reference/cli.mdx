@@ -5,8 +5,7 @@ sidebar:
   order: 1050
 ---
 
-构建器生成安装包，生成的安装包和卸载程序执行部署，它们接受不同的参数。
-构建器运行于 Windows 7 SP1 x64 及以上，需要同一发布版本的三个运行时。
+构建器需要 Windows 10（build 1803+）x64 或更新版本，以及同一发布版本的三个运行时。
 [快速开始](/zh-CN/quick-start/)提供完整项目。
 
 ## 构建器
@@ -30,15 +29,15 @@ nano-installer-native-x64.exe --help
 | `--version`、`-V` | 否 | 输出构建器版本号并退出 |
 | `--help`、`-h` | 否 | 输出命令行用法说明并退出 |
 
-配置中的资源路径相对于项目目录；命令行传入的相对输出路径相对于当前工作目录。
-CI 中建议使用绝对路径。构建器将进度写入标准错误，将完成的输出路径写入标准输出；
-成功返回 `0`，出错返回 `1`，未知参数会被拒绝。
+- 资源路径相对于项目目录。命令行中的相对输出路径以当前工作目录为准，CI 中建议用绝对路径。
+- 构建进度写入标准错误，完成后的输出路径写入标准输出。
+- 成功返回 `0`，出错返回 `1`。构建器拒绝未知参数。
 
 ### 查找运行时
 
-用 `--stubs` 明确指定构建依赖，也可以用 `NANO_INSTALLER_NATIVE_STUB_DIR` 指定运行时目录。
-没有覆盖设置时，构建器会在自身旁边及附近的 `stubs` 目录查找。ZIP 安装包使用
-`zlib-stub-native.exe`，7z 安装包使用 `lzma-stub-native.exe`，两者都嵌入 `uninst-stub-native.exe`。
+用 `--stubs` 或 `NANO_INSTALLER_NATIVE_STUB_DIR` 指定运行时目录。否则，构建器会在
+可执行文件旁及附近的 `stubs` 目录查找。ZIP 安装包使用 `zlib-stub-native.exe`，
+7z 安装包使用 `lzma-stub-native.exe`。两者都嵌入 `uninst-stub-native.exe`。
 
 ### 完整安装包
 
@@ -59,9 +58,9 @@ if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
   --output C:\artifacts\MyApp_Update.exe
 ```
 
-保留上一版实际发布的应用归档。构建器逐文件比较解包结果，只携带变化的内容。
-安装前会校验未变化文件的大小和 SHA-256；基线不匹配时，需要改用完整安装包。
-增量包不能用于首次安装。
+保留上一版实际发布的应用归档。构建器比较解包后的文件，只携带变化的内容。
+安装包写入文件前会校验未变化文件的大小和 SHA-256。
+首次安装或基线不匹配时，请用完整安装包。
 
 ### MSI 包
 
@@ -71,7 +70,7 @@ if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
   --msi C:\artifacts\MyApp.msi
 ```
 
-MSI 包装已有安装包，不会将产品逻辑转换为原生 MSI 组件。
+MSI 负责部署现成的安装包，产品逻辑仍由安装包执行。
 部署与签名条件见[发布你的产品](/zh-CN/guides/distribution/)。
 
 ## 生成的安装包与卸载程序
@@ -82,10 +81,10 @@ MSI 包装已有安装包，不会将产品逻辑转换为原生 MSI 组件。
 | `--dir <directory>` | 覆盖本次安装的 `install.default_path` |
 | `--log <file>` | 将运行日志写入明确指定的文件 |
 
-项目需要打开 `advanced.silent_mode_support` 才能静默安装，打开
-`advanced.uninstall_mode_support` 才能静默卸载；两项开关互相独立。
-`--silent` 可以放在命令行任意位置；静默卸载保留用户数据。其他参数会被拒绝；失败返回非零退出码。
-未指定 `--log` 时，日志写入 `%TEMP%\nano-installer\`。
+- 分别用 `advanced.silent_mode_support` 和 `advanced.uninstall_mode_support` 启用静默安装和卸载。
+  静默卸载保留用户数据。
+- `--silent` 可以放在命令行任意位置。安装包和卸载程序拒绝未知参数，失败时返回非零退出码。
+- 未指定 `--log` 时，日志写入 `%TEMP%\nano-installer\`。
 
 ```powershell
 $setup = Start-Process .\MyApp_Setup.exe `
@@ -94,6 +93,6 @@ $setup = Start-Process .\MyApp_Setup.exe `
 if ($setup.ExitCode -ne 0) { throw "Installation failed: $($setup.ExitCode)" }
 ```
 
-部署脚本需要等待进程并读取退出码时，使用 `Start-Process -Wait -PassThru`。
-整机安装项目需要管理员会话，`--silent` 不会赋予权限。
+用 `Start-Process -Wait -PassThru` 等待进程结束并读取退出码。
+整机安装需要管理员会话，使用 `--silent` 的时候也一样。
 完整约定见[无人值守运行](/zh-CN/reference/configuration/#无人值守运行)。

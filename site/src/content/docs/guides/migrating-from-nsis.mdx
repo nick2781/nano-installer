@@ -123,7 +123,7 @@ replaces the jumps that reach it, so the checker reports one as `none`.
 | `VIProductVersion`, `VIFileVersion` | direct | `project.file_version` |
 | `VIAddVersionKey` | direct | `project.publisher`, `project.copyright`, `project.description` |
 | `ManifestDPIAware` | direct | `ui.dpi_aware`; the builder writes the application manifest |
-| `ManifestSupportedOS`, `ManifestLongPathAware` | none | the setup already claims Windows 7 SP1 x64 and later, and the builder writes the manifest |
+| `ManifestSupportedOS`, `ManifestLongPathAware` | none | the builder writes the Windows 10/11 compatibility manifest |
 | `PEAddResource`, `PERemoveResource` | manual | the builder injects the project's icon, version information and manifest; nothing adds a resource of its own |
 | `SetCompressor`, `SetCompressorFinal`, `SetCompressorDictSize`, `SetCompress`, `FileBufSize` | none | the builder packs the payload itself, in blocks of its own size |
 | `SetDatablockOptimize` | none | nothing to migrate |

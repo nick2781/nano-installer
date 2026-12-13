@@ -1,74 +1,59 @@
 ---
 title: Windows 兼容性
-description: 发布出去的每个文件都针对 `x86_64-pc-windows-msvc`（stable Rust）构建，最低支持 Windows 10（build 1803+）x64。运行时依赖哪些接口、怎么在真机上跑验收，一并写在下面。
+description: Windows 10（build 1803+）x64 基线、Rust 构建目标、系统接口与验收清单。
 sidebar:
   order: 1300
 ---
 
-发布出去的每个文件都使用 stable Rust 针对 `x86_64-pc-windows-msvc` 构建，最低支持 Windows 10（build 1803+）
-x64（对齐 GPUI 的 Windows 最低版本基线）。因此没有 32 位版本、没有 ANSI 版本，也不再维护 Windows 7 兼容层。
-
-可视化构建器（`nano-installer-gui-x64.exe`）、命令行构建器和安装/卸载运行时共享同一套 Windows 10（build 1803+）
-x64 基线。生成的安装包与卸载程序都会注入 Windows 10/11 `<supportedOS>` 兼容声明和 `PerMonitorV2` DPI 清单。
+命令行构建器、`nano-installer-gui-x64.exe` 和安装、卸载运行时均要求
+**Windows 10（build 1803+）x64** 或更新版本，与 GPUI 基线一致。发布产物用 stable Rust
+构建到 `x86_64-pc-windows-msvc`。
+生成的安装包与卸载程序声明 Windows 10/11 `<supportedOS>` 和 `PerMonitorV2` DPI 感知。
 
 ## 运行时依赖什么
 
-- Win32 Unicode API：窗口、控件和文字都走这一套。
-- WIC 解 PNG，GDI 把解出来的图做透明混合。
-- 注册表、shell 和进程接口，Windows 7 SP1 上都有。读注册表键的 32/64 位视图分别用
-  `KEY_WOW64_32KEY` 和 `KEY_WOW64_64KEY`。命令输出要先按系统的 ANSI 代码页解开，再交给
-  `MultiByteToWideChar` 转回来。这两个从 Windows XP 起就有。
-- 服务控制管理器：脚本装的服务就是系统里的一条普通服务，所以装、改、停、删都走这套接口。本项目支持的
-  系统都在 Windows 7 之前很久就带上了它。
-- IMM32：输入法的组合窗和候选窗都归它管，Windows 7 自带。
-- WinHTTP：按工程要求下载依赖，走 https 时优先协商 TLS 1.2/1.3（早于 TLS 1.3 支持的 Windows 10 版本自动回退到 TLS 1.2），并禁止 HTTPS 重定向降级到明文 HTTP。
+- Win32 Unicode API 处理窗口、控件和文字。WIC 解码 PNG，GDI 做透明混合。
+- 读取注册表视图时用 `KEY_WOW64_32KEY`
+  和 `KEY_WOW64_64KEY`，`MultiByteToWideChar` 按系统 ANSI 代码页解码命令输出。
+- 服务控制管理器负责安装、修改、停止和删除服务。IMM32 处理输入法组合窗和候选窗。
+- WinHTTP 下载依赖。HTTPS 优先协商 TLS 1.2/1.3，旧版 Windows 10 回退到 TLS 1.2。
+  运行时禁止 HTTPS 重定向降级到 HTTP。
 
-正式构建使用 stable Rust（`x86_64-pc-windows-msvc`）、静态链接 CRT（`+crt-static`）、MSVC `/OPT:ICF=3`
-和 `panic=abort`。
+正式构建使用 `+crt-static`、MSVC `/OPT:ICF=3` 和 `panic=abort`。
 
 ## 兼容性如何检查
 
-每次构建安装包都会使用 `scripts/audit_application_manifest.ps1` 与 `scripts/audit_embedded_uninstaller.ps1`
-审计安装包本体和内嵌卸载程序，核对权限级别、`PerMonitorV2` DPI 声明、版本资源以及 SHA-256 完整性。
-端到端安装、升级与卸载验证在 Windows CI（`windows-2025-vs2026`）上持续执行。
+每次构建安装包都由 `scripts/audit_application_manifest.ps1` 和
+`scripts/audit_embedded_uninstaller.ps1` 核对权限级别、`PerMonitorV2`、`VERSIONINFO` 和 SHA-256 完整性。
+CI 在 `windows-2025-vs2026` 上验证安装、升级和卸载。
 
 ## 怎么跑这次验收
 
-上面几节说的是要求，这一节说的是怎么满足它——目的是留下能查的记录，而不是一段回忆。
-
-**准备。** 找一台干净的 Windows 10（build 1803+）或 Windows 11 x64 机器或虚拟机。跑一遍会往机器上装东西，
-所以先做快照。构建不需要工具链：从发布里取构建器和那三个运行时（见[快速开始](/zh-CN/quick-start/)），
-放进同一个目录，对着工程跑：
+**准备。** 给一台干净的 Windows 10（build 1803+）或 Windows 11 x64 机器或虚拟机做快照。
+按[快速开始](/zh-CN/quick-start/)把发布版构建器和三个运行时放进同一目录，无需安装工具链。
 
 ```powershell
 .\nano-installer-native-x64.exe build --project <你的工程>
 ```
 
-生成的 exe 拷到 Windows 7 机器上。用来验证的工程最好页面齐全、语言不止一种、带 PNG 图片、带应用文件，
-还会建快捷方式、走卸载流程。`examples/TapTap` 再加上一份你自己的应用文件，就是这套文档一直用来验证的
-样子。
+把安装包复制到测试机。可用 `examples/TapTap` 加上自己的应用归档，验证页面、多语言、PNG 图片、快捷方式和卸载。
 
-**逐项观察。** 下面每一条都对应本仓库的一句承诺：
+**按顺序验收。**
 
-1. 用普通用户运行。窗口应当没有标题栏、四角是圆的，背景图和 logo 都画得出来（PNG 解码、透明混合、GDI
-   绘制）。文字是工程自己的语言，鼠标移到能点的控件上会变成手型。
-2. 按住背景拖动窗口，最小化，再还原。
-3. 工程有多种语言时切换一次，页面应当重画。
-4. 把每一页走一遍，包括会报出当前步骤的进度页；完成页配了启动程序的话，也点一下。
-5. 装完看看机器上留下了什么：文件、快捷方式（桌面、开始菜单、开机启动）、卸载入口，以及卸载程序之后
-   要读的清单文件。
-6. 工程有 `scripts/install.rhai` 的话，核对一下脚本做了什么。
-7. 从卸载入口卸载：产品的文件和快捷方式应当消失；没勾选删除时用户数据保留；安装目录空了就删掉。
-8. 开着读屏软件（讲述人或 NVDA），让它念出当前页面、焦点，以及正在输入的字段。
-9. 工程装服务的话，确认服务在、能启动，卸载后没有了。
+1. 以普通用户运行，检查无边框圆角、背景图、标志、本地化文字和可点击控件上的手型光标。
+   核对 PNG 渲染和透明混合。
+2. 从背景拖动窗口，最小化后还原。
+3. 项目支持多语言时，切换语言并确认页面重绘。
+4. 逐页检查。确认进度页显示步骤名，并测试完成页配置的程序启动动作。
+5. 检查安装文件、快捷方式（桌面、开始菜单、开机启动）、卸载入口和清单。
+6. 如有 `scripts/install.rhai`，核对脚本执行结果。
+7. 从卸载入口卸载，确认文件、快捷方式和空安装目录已移除。除非选择删除，用户数据应保留。
+8. 用讲述人或 NVDA 朗读页面、焦点和正在输入的字段。
+9. 项目安装服务时，确认服务能启动，并在卸载后移除。
 
-**记录结果。** 记下系统版本（`winver` 显示「版本 6.1（内部版本 7601: Service Pack 1）」）、安装包的版本
-或 tag、由哪个工程构建，以及是不是以管理员运行。再记下上面每一条的结果：实际发生了什么，或者哪一条
-未覆盖、为什么。然后回仓库：
+**记录结果。** 记录 `winver` 显示的系统版本、安装包版本或 tag、来源项目、运行权限、实际结果，以及跳过项目的原因。
 
-- 把看到的写进 `site/src/content/{docs,zh-CN}/project/status.mdx` 的「已验证」清单，并写明这次覆盖的是哪个 release；
-- 在 `CHANGELOG.md` 的标记之下加一条 `已验证`，写明系统版本、覆盖的是哪个 release，以及未覆盖什么。
+- 在 `site/src/content/{docs,zh-CN}/project/status.mdx` 的「已验证」清单补上发布版本和结果。
+- 在 `CHANGELOG.md` 的标记下添加 `已验证` 条目，写明系统、发布版本与未覆盖项。
 
-不必每个 release 都重跑。运行时、某一类页面、清单文件、卸载程序或某个 Win32 调用有变化时再跑。记录里
-要写明覆盖的是哪个 release。它也不代表所有 Windows 7：32 位 Windows 7 和 ARM64 完全不支持，没装
-SP1 的机器也不在范围内。
+运行时、页面类型、清单、卸载程序或 Win32 调用变化时重跑，并注明验收覆盖的版本。

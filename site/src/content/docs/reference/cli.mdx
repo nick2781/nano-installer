@@ -5,9 +5,8 @@ sidebar:
   order: 1050
 ---
 
-The builder creates installers; the generated setup and uninstaller perform deployment.
-They accept different arguments. Run the builder on Windows 7 SP1 x64 or later, with all three
-stubs from the same release. The [quick start](/quick-start/) provides a complete project.
+Run the builder on Windows 10 (build 1803+) x64 or later with all three stubs from the
+same release. The [quick start](/quick-start/) provides a complete project.
 
 ## Builder
 
@@ -30,17 +29,17 @@ nano-installer-native-x64.exe --help
 | `--version`, `-V` | No | Print the builder version and exit |
 | `--help`, `-h` | No | Print usage instructions and exit |
 
-Configuration resource paths are relative to the project. Relative command-line output paths
-are relative to the working directory; use absolute paths in CI to avoid ambiguity.
-The builder writes progress to standard error and completed output paths to standard output.
-It returns `0` on success and `1` on an error. Unknown arguments are rejected.
+- Resource paths resolve from the project folder. Relative CLI output paths resolve from the
+  working directory. Use absolute paths in CI.
+- Progress goes to standard error, and completed output paths go to standard output.
+- The builder returns `0` on success and `1` on error. It rejects unknown arguments.
 
 ### Runtime discovery
 
-Use `--stubs` for an explicit build dependency. `NANO_INSTALLER_NATIVE_STUB_DIR` also points to
-a runtime directory. Without an override, the builder searches beside itself and in nearby
-`stubs` directories. A ZIP setup uses `zlib-stub-native.exe`, a 7z setup uses `lzma-stub-native.exe`,
-and both embed `uninst-stub-native.exe`.
+Set the runtime directory with `--stubs` or `NANO_INSTALLER_NATIVE_STUB_DIR`. Otherwise,
+the builder searches beside its executable and in nearby `stubs` directories.
+ZIP setups use `zlib-stub-native.exe`, and 7z setups use `lzma-stub-native.exe`.
+Both embed `uninst-stub-native.exe`.
 
 ### Full setup
 
@@ -61,9 +60,9 @@ if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
   --output C:\artifacts\MyApp_Update.exe
 ```
 
-Keep the exact previous payload archive. The builder compares unpacked files and ships changed
-bytes. Installation checks the unchanged files' size and SHA-256 before modifying the target;
-if the base differs, use the full setup. A delta package is not a first-install package.
+Keep the exact previous payload archive. The builder compares unpacked files and ships only
+changed content. Before writing files, setup checks the size and SHA-256 of unchanged files.
+Use the full setup for a first installation or if the installed base differs.
 
 ### MSI package
 
@@ -73,8 +72,8 @@ if the base differs, use the full setup. A delta package is not a first-install 
   --msi C:\artifacts\MyApp.msi
 ```
 
-MSI wraps the setup; it does not convert product logic to native MSI components.
-Deployment and signing requirements are in [distribution](/guides/distribution/).
+The MSI deploys the finished setup. Product logic still runs in the setup.
+See [distribution](/guides/distribution/) for deployment and signing requirements.
 
 ## Generated setup and uninstaller
 
@@ -84,10 +83,11 @@ Deployment and signing requirements are in [distribution](/guides/distribution/)
 | `--dir <directory>` | Override `install.default_path` for this installation |
 | `--log <file>` | Write the run log to an explicit path |
 
-The project must enable `advanced.silent_mode_support` for silent installation and
-`advanced.uninstall_mode_support` for silent uninstall. These flags are independent.
-`--silent` may appear in any argument position. Silent uninstall preserves user data. Other
-arguments are rejected; failure returns a nonzero exit code. Without `--log`, logs are written under `%TEMP%\nano-installer\`.
+- Enable `advanced.silent_mode_support` for installation and `advanced.uninstall_mode_support`
+  for uninstall separately. Silent uninstall preserves user data.
+- `--silent` can appear in any argument position. Unsupported arguments are rejected, and failures
+  return a nonzero exit code.
+- Without `--log`, logs go to `%TEMP%\nano-installer\`.
 
 ```powershell
 $setup = Start-Process .\MyApp_Setup.exe `
@@ -96,6 +96,6 @@ $setup = Start-Process .\MyApp_Setup.exe `
 if ($setup.ExitCode -ne 0) { throw "Installation failed: $($setup.ExitCode)" }
 ```
 
-Use `Start-Process -Wait -PassThru` when the deployment script needs to wait and read the executable's
-exit code. A machine-wide project needs an elevated session; `--silent` does not grant privileges.
-The full silent-mode contract is in [configuration](/reference/configuration/#unattended-runs).
+Use `Start-Process -Wait -PassThru` to wait for and read the exit code. Run machine-wide
+installs in an elevated session, even with `--silent`. See [configuration](/reference/configuration/#unattended-runs)
+for all silent-mode rules.

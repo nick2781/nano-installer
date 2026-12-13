@@ -52,11 +52,10 @@ Review logs for private paths and project data before sharing them.
 | Existing uninstall key rejected | Product identity and registry key | Use a product-specific key; do not overwrite another product's entry |
 | Running product cannot be stopped | Process settings and permissions | Close the application or correct the configured executable and privileges |
 | Delta base mismatch | Installed file sizes and hashes, previous payload archive | Use the full setup and regenerate updates against the exact released base |
-| Dependency download fails | URL, expected SHA-256, network and TLS support | Correct the source or digest; verify the Windows 7 TLS updates when applicable |
+| Dependency download fails | URL, expected SHA-256, network and TLS support | Correct the source or digest and verify the system's TLS settings |
 | Plugin rejected or fails | x64 DLL, exports and ABI version | Build against `include/nano_plugin.h` and inspect the plugin's returned error |
 
-Dependency HTTPS downloads on Windows 7 require the machine's Schannel TLS 1.2 support,
-including KB3140245 and later updates. Download failures do not fall back to plaintext.
+HTTPS downloads require any redirects to stay on HTTPS.
 See [Windows compatibility](/reference/windows-compatibility/) and [plugin ABI](/guides/plugins/).
 
 ## UI and removal
