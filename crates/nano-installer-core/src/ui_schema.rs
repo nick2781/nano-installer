@@ -204,6 +204,8 @@ pub(crate) struct PageSpec {
     #[serde(default)]
     pub(crate) corner_radius: Option<u32>,
     #[serde(default)]
+    pub(crate) background_color: Option<String>,
+    #[serde(default)]
     pub(crate) background_image: Option<String>,
     #[serde(default)]
     pub(crate) background_bind: Option<String>,
@@ -301,6 +303,18 @@ pub(crate) enum UiNode {
         #[serde(default)]
         padding: Option<u32>,
         #[serde(default)]
+        padding_x: Option<u32>,
+        #[serde(default)]
+        padding_y: Option<u32>,
+        #[serde(default)]
+        width: Option<u32>,
+        #[serde(default)]
+        height: Option<u32>,
+        #[serde(default)]
+        fit: bool,
+        #[serde(default)]
+        background: Option<String>,
+        #[serde(default)]
         align: Align,
         #[serde(default)]
         justify: Justify,
@@ -318,6 +332,18 @@ pub(crate) enum UiNode {
         gap: Option<u32>,
         #[serde(default)]
         padding: Option<u32>,
+        #[serde(default)]
+        padding_x: Option<u32>,
+        #[serde(default)]
+        padding_y: Option<u32>,
+        #[serde(default)]
+        width: Option<u32>,
+        #[serde(default)]
+        height: Option<u32>,
+        #[serde(default)]
+        fit: bool,
+        #[serde(default)]
+        background: Option<String>,
         #[serde(default)]
         align: Align,
         #[serde(default)]
@@ -409,6 +435,14 @@ pub(crate) enum UiNode {
         variant: ButtonVariant,
         action: String,
         #[serde(default)]
+        width: Option<u32>,
+        #[serde(default)]
+        height: Option<u32>,
+        #[serde(default)]
+        size: Option<TextSize>,
+        #[serde(default)]
+        rounded: Option<u32>,
+        #[serde(default)]
         requires: Vec<String>,
         #[serde(default)]
         visible_when: Option<String>,
@@ -437,6 +471,8 @@ pub(crate) enum UiNode {
         label: String,
         #[serde(default)]
         checked: Option<bool>,
+        #[serde(default)]
+        size: Option<TextSize>,
     },
     RadioGroup {
         id: String,
@@ -467,15 +503,24 @@ pub(crate) enum UiNode {
         bind: Option<String>,
         #[serde(default = "default_true")]
         show_percent: bool,
+        #[serde(default)]
+        height: Option<u32>,
     },
     Link {
         #[serde(default)]
         id: Option<String>,
         label: String,
         action: String,
+        #[serde(default)]
+        size: Option<TextSize>,
     },
     Divider,
-    Spacer,
+    Spacer {
+        #[serde(default)]
+        width: Option<u32>,
+        #[serde(default)]
+        height: Option<u32>,
+    },
 }
 
 fn default_true() -> bool {
@@ -554,7 +599,10 @@ fn collect_locale_keys_from_node(node: &UiNode, keys: &mut HashSet<String>) {
                 collect_key_if_prefixed(&option.label, keys);
             }
         }
-        UiNode::Image { .. } | UiNode::Progress { .. } | UiNode::Divider | UiNode::Spacer => {}
+        UiNode::Image { .. }
+        | UiNode::Progress { .. }
+        | UiNode::Divider
+        | UiNode::Spacer { .. } => {}
     }
 }
 
@@ -734,6 +782,12 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
                     id: element.attribute("id").map(str::to_string),
                     gap: Some(10),
                     padding: None,
+                    padding_x: None,
+                    padding_y: None,
+                    width: None,
+                    height: None,
+                    fit: false,
+                    background: None,
                     align: Align::Stretch,
                     justify: Justify::Start,
                     scroll: element.attribute("scroll") == Some("true"),
@@ -755,6 +809,12 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
                     id: element.attribute("id").map(str::to_string),
                     gap: Some(10),
                     padding: None,
+                    padding_x: None,
+                    padding_y: None,
+                    width: None,
+                    height: None,
+                    fit: false,
+                    background: None,
                     align: Align::Center,
                     justify: Justify::Start,
                     visible_when: None,
@@ -840,6 +900,10 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
                 label,
                 variant,
                 action,
+                width: None,
+                height: None,
+                size: None,
+                rounded: None,
                 requires,
                 visible_when: None,
             })
@@ -853,6 +917,7 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
                 bind: None,
                 label,
                 checked,
+                size: None,
             })
         }
         "TextInput" => {
@@ -877,6 +942,7 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
             id: element.attribute("id").map(str::to_string),
             bind: Some("progress".to_string()),
             show_percent: true,
+            height: None,
         }),
         "Select" => {
             let id = element.attribute("id").unwrap_or("select").to_string();
@@ -1115,5 +1181,53 @@ mod tests {
                 Some("C:\\Program Files\\Demo")
             );
         }
+    }
+
+    #[test]
+    fn layout_sizing_and_surface_fields_parse_cleanly() {
+        let raw = br##"{
+          "width": 574,
+          "height": 358,
+          "expanded_height": 518,
+          "expanded_panel": "custom_options",
+          "chrome": "frameless",
+          "background_color": "#181B22",
+          "padding": 0,
+          "gap": 0,
+          "body": [
+            { "type": "spacer", "height": 24 },
+            {
+              "type": "row",
+              "padding_x": 40,
+              "padding_y": 12,
+              "fit": true,
+              "background": "#1B2731",
+              "children": [
+                { "type": "button", "label": "@install", "variant": "primary", "action": "install", "width": 240, "height": 40, "size": "md", "rounded": 8 },
+                { "type": "checkbox", "id": "chkAgree", "label": "@agree", "size": "xs" },
+                { "type": "link", "label": "@tos", "action": "open_url:terms", "size": "xs" }
+              ]
+            },
+            { "type": "progress", "id": "p", "show_percent": false, "height": 6 },
+            { "type": "spacer" }
+          ]
+        }"##;
+        let spec = parse_page_spec(raw).expect("parse sized layout spec");
+        assert_eq!(spec.background_color.as_deref(), Some("#181B22"));
+        assert_eq!(spec.body.len(), 4);
+        assert!(matches!(
+            spec.body[0],
+            UiNode::Spacer {
+                width: None,
+                height: Some(24)
+            }
+        ));
+        assert!(matches!(
+            spec.body[3],
+            UiNode::Spacer {
+                width: None,
+                height: None
+            }
+        ));
     }
 }

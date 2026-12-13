@@ -25,6 +25,8 @@ mod delta;
 mod dependency;
 #[cfg(all(windows, feature = "gpui-ui"))]
 mod gpui_runtime;
+#[cfg(feature = "gpui-ui")]
+mod gpui_theme;
 #[cfg(feature = "builder")]
 mod icon;
 #[cfg(windows)]

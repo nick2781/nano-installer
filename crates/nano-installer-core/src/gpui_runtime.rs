@@ -11,15 +11,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
-use gpui_kit::component::button::{Button, ButtonVariants};
+use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::theme::{ActiveTheme, Theme, ThemeMode};
-use gpui_kit::component::{Disableable, Sizable, StyledExt, TitleBar, h_flex, v_flex};
+use gpui_kit::component::{Disableable, GlobalState, Sizable, StyledExt, TitleBar, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
+
+use crate::gpui_theme::apply_accent_theme;
 
 use crate::layout::{disk_free_bytes, format_size_bytes, mask_matches, runtime_layout_path_at};
 use crate::ui_schema::{
@@ -44,6 +46,7 @@ pub(crate) fn run_gpui_window(
 ) -> Result<()> {
     let width = initial_width.max(360) as f32;
     let height = initial_height.max(240) as f32;
+    let accent_hex = settings.accent;
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
@@ -53,25 +56,121 @@ pub(crate) fn run_gpui_window(
                 UiThemeMode::Light => Theme::change(ThemeMode::Light, None, cx),
                 UiThemeMode::Dark => Theme::change(ThemeMode::Dark, None, cx),
             }
-            if let Some(accent_hex) = settings.accent {
-                let primary: Hsla = rgb(accent_hex).into();
-                Theme::global_mut(cx).primary = primary;
-            }
+            apply_accent_theme(cx, accent_hex);
 
             let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(420.0), px(300.0))),
+                window_min_size: None,
                 titlebar: Some(TitleBar::title_bar_options()),
+                is_resizable: false,
                 ..Default::default()
             };
 
-            gpui_kit::open_window(options, cx, |window, cx| {
-                cx.new(|cx| WizardView::new(window, cx))
+            gpui_kit::open_window(options, cx, move |window, cx| {
+                cx.new(|cx| WizardView::new(accent_hex, window, cx))
             })
             .detach_and_log_err(cx);
         });
     Ok(())
+}
+
+struct WindowDrag {
+    #[cfg(windows)]
+    hwnd: windows::Win32::Foundation::HWND,
+    #[cfg(windows)]
+    origin: windows::Win32::Foundation::POINT,
+    #[cfg(windows)]
+    anchor: windows::Win32::Foundation::POINT,
+}
+
+impl WindowDrag {
+    fn begin(window: &Window) -> Option<Self> {
+        #[cfg(windows)]
+        {
+            use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+            use windows::Win32::{
+                Foundation::{HWND, POINT, RECT},
+                UI::{
+                    Input::KeyboardAndMouse::SetCapture,
+                    WindowsAndMessaging::{GetCursorPos, GetWindowRect},
+                },
+            };
+            let RawWindowHandle::Win32(handle) =
+                HasWindowHandle::window_handle(window).ok()?.as_raw()
+            else {
+                return None;
+            };
+            let hwnd = HWND(handle.hwnd.get() as *mut _);
+            let mut rect = RECT::default();
+            let mut anchor = POINT::default();
+            // SAFETY: `hwnd` comes from the live GPUI window and structs are zero-initialized.
+            unsafe {
+                GetWindowRect(hwnd, &mut rect).ok()?;
+                GetCursorPos(&mut anchor).ok()?;
+                let _ = SetCapture(hwnd);
+            }
+            Some(Self {
+                hwnd,
+                origin: POINT {
+                    x: rect.left,
+                    y: rect.top,
+                },
+                anchor,
+            })
+        }
+        #[cfg(not(windows))]
+        {
+            window.start_window_move();
+            None
+        }
+    }
+
+    fn update(&self) {
+        #[cfg(windows)]
+        {
+            use windows::Win32::{
+                Foundation::POINT,
+                UI::WindowsAndMessaging::{
+                    GetCursorPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+                },
+            };
+            let mut cursor = POINT::default();
+            // SAFETY: `hwnd` belongs to this window and `cursor` is valid writable storage.
+            unsafe {
+                if GetCursorPos(&mut cursor).is_ok() {
+                    let _ = SetWindowPos(
+                        self.hwnd,
+                        None,
+                        self.origin.x + cursor.x - self.anchor.x,
+                        self.origin.y + cursor.y - self.anchor.y,
+                        0,
+                        0,
+                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                    );
+                }
+            }
+        }
+    }
+}
+
+impl Drop for WindowDrag {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        // SAFETY: Matches `SetCapture` acquired in `WindowDrag::begin`.
+        unsafe {
+            let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
+        }
+    }
+}
+
+fn interactive_control(child: impl IntoElement) -> AnyElement {
+    div()
+        .flex_shrink_0()
+        .occlude()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .child(child)
+        .into_any_element()
 }
 
 struct OpenSelectMenu {
@@ -84,6 +183,7 @@ struct OpenSelectMenu {
 }
 
 struct WizardView {
+    accent_hex: Option<u32>,
     cached_page_index: usize,
     cached_locale: String,
     cached_images_version: u64,
@@ -93,17 +193,20 @@ struct WizardView {
     inputs: HashMap<String, Entity<InputState>>,
     image_cache: HashMap<String, Arc<gpui_kit::Image>>,
     open_select: Option<OpenSelectMenu>,
+    window_drag: Option<WindowDrag>,
+    picking_directory: bool,
     _polling_task: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl WizardView {
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(accent_hex: Option<u32>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let (page_index, locale, page, locale_strings) = load_current_page_bundle()
             .unwrap_or_else(|_| (0, "en-US".to_string(), PageSpec::default(), HashMap::new()));
         let initial_size = (page.resolved_width(), page.resolved_height());
         let images_version = read_runtime(|state| state.dynamic_images_version).unwrap_or(0);
         gpui_kit::component::set_locale(gpui_locale_tag(&locale));
+        sync_dialog_labels_from_locale(&locale_strings);
 
         let polling_task = cx.spawn(async move |this, cx| {
             loop {
@@ -122,6 +225,7 @@ impl WizardView {
         });
 
         let mut view = Self {
+            accent_hex,
             cached_page_index: page_index,
             cached_locale: locale,
             cached_images_version: images_version,
@@ -131,12 +235,33 @@ impl WizardView {
             inputs: HashMap::new(),
             image_cache: HashMap::new(),
             open_select: None,
+            window_drag: None,
+            picking_directory: false,
             _polling_task: polling_task,
             _subscriptions: Vec::new(),
         };
         view.rebuild_inputs(window, cx);
         crate::trigger_auto_start_if_requested();
         view
+    }
+
+    fn begin_window_drag(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.page.chrome != ChromeStyle::Frameless
+            || self.open_select.is_some()
+            || read_runtime(|state| state.interaction.dialog.is_some()).unwrap_or(false)
+        {
+            return;
+        }
+        if event.click_count == 1 {
+            cx.stop_propagation();
+            GlobalState::suppress_text_selection(cx);
+            self.window_drag = WindowDrag::begin(window);
+        }
     }
 
     fn sync_from_runtime(&mut self, cx: &mut Context<Self>) {
@@ -167,6 +292,7 @@ impl WizardView {
             self.locale_strings = strings;
             self.open_select = None;
             gpui_kit::component::set_locale(gpui_locale_tag(&loc));
+            sync_dialog_labels_from_locale(&self.locale_strings);
             // Inputs for the new page will be lazily initialized on the next render.
             self.inputs.clear();
             self._subscriptions.clear();
@@ -348,9 +474,9 @@ impl WizardView {
         }
     }
 
-    fn requirements_met(&self, requires: &[String]) -> bool {
-        let inputs_valid = validate_page_inputs(&self.page.body);
-        if !inputs_valid {
+    fn requirements_met(&self, action: &str, requires: &[String]) -> bool {
+        let checks_inputs = !requires.is_empty() || matches!(action, "install" | "next");
+        if checks_inputs && !validate_page_inputs(&self.page.body) {
             return false;
         }
         if requires.is_empty() {
@@ -449,23 +575,49 @@ impl WizardView {
                 cx.quit();
             }
         } else if action == "browse_install_path" || action.starts_with("browse:") {
+            if self.picking_directory {
+                return;
+            }
+            self.picking_directory = true;
             let target_key = action
                 .strip_prefix("browse:")
                 .map(|id| input_state_key(id, None).to_string())
                 .unwrap_or_else(|| "editDir".to_string());
-            match pick_directory() {
-                Ok(Some(chosen)) => {
-                    write_runtime(|state| {
-                        state
-                            .interaction
-                            .text_input_values
-                            .insert(target_key.clone(), chosen.clone());
-                    });
-                    self.sync_input_entity(&target_key, chosen, window, cx);
-                }
-                Ok(None) => {}
-                Err(error) => show_notice(&format!("{error:#}")),
-            }
+            // Run the modal COM folder picker on a dedicated STA thread so it
+            // never pumps a nested Win32 message loop inside GPUI's `on_click`
+            // callback while `App` is borrowed.
+            cx.spawn_in(window, async move |this, cx| {
+                let picked = cx
+                    .background_executor()
+                    .spawn(async move {
+                        std::thread::spawn(pick_directory)
+                            .join()
+                            .unwrap_or_else(|_| Err(anyhow::anyhow!("folder picker thread failed")))
+                    })
+                    .await;
+                let _ = cx.update(|window, app| {
+                    if let Some(view) = this.upgrade() {
+                        view.update(app, |view, cx| {
+                            view.picking_directory = false;
+                            match picked {
+                                Ok(Some(chosen)) => {
+                                    write_runtime(|state| {
+                                        state
+                                            .interaction
+                                            .text_input_values
+                                            .insert(target_key.clone(), chosen.clone());
+                                    });
+                                    view.sync_input_entity(&target_key, chosen, window, cx);
+                                }
+                                Ok(None) => {}
+                                Err(error) => show_notice(&format!("{error:#}")),
+                            }
+                            cx.notify();
+                        });
+                    }
+                });
+            })
+            .detach();
         } else if let Some(link_key) = action.strip_prefix("open_url:") {
             let resolved = read_runtime(|state| {
                 state
@@ -538,6 +690,12 @@ impl WizardView {
                 id,
                 gap,
                 padding,
+                padding_x,
+                padding_y,
+                width,
+                height,
+                fit,
+                background,
                 align,
                 justify,
                 scroll,
@@ -547,9 +705,28 @@ impl WizardView {
                 if !self.is_visible(visible_when.as_deref()) {
                     return div().into_any_element();
                 }
-                let mut el = v_flex().w_full().gap(px(gap.unwrap_or(10) as f32));
+                let mut el = v_flex().gap(px(gap.unwrap_or(10) as f32));
+                if let Some(w) = width {
+                    el = el.w(px(*w as f32));
+                } else if !*fit {
+                    el = el.w_full();
+                }
+                if let Some(h) = height {
+                    el = el.h(px(*h as f32)).flex_shrink_0();
+                }
                 if let Some(pad) = padding {
                     el = el.p(px(*pad as f32));
+                }
+                if let Some(px_val) = padding_x {
+                    el = el.px(px(*px_val as f32));
+                }
+                if let Some(py_val) = padding_y {
+                    el = el.py(px(*py_val as f32));
+                }
+                if let Some(bg_hex) = background
+                    && let Ok(bg_rgba) = parse_rgba_hex_color(bg_hex)
+                {
+                    el = el.bg(rgba(bg_rgba));
                 }
                 el = apply_align(el, *align);
                 el = apply_justify(el, *justify);
@@ -573,6 +750,12 @@ impl WizardView {
             UiNode::Row {
                 gap,
                 padding,
+                padding_x,
+                padding_y,
+                width,
+                height,
+                fit,
+                background,
                 align,
                 justify,
                 visible_when,
@@ -582,9 +765,28 @@ impl WizardView {
                 if !self.is_visible(visible_when.as_deref()) {
                     return div().into_any_element();
                 }
-                let mut el = h_flex().w_full().gap(px(gap.unwrap_or(10) as f32));
+                let mut el = h_flex().gap(px(gap.unwrap_or(10) as f32));
+                if let Some(w) = width {
+                    el = el.w(px(*w as f32));
+                } else if !*fit {
+                    el = el.w_full();
+                }
+                if let Some(h) = height {
+                    el = el.h(px(*h as f32)).flex_shrink_0();
+                }
                 if let Some(pad) = padding {
                     el = el.p(px(*pad as f32));
+                }
+                if let Some(px_val) = padding_x {
+                    el = el.px(px(*px_val as f32));
+                }
+                if let Some(py_val) = padding_y {
+                    el = el.py(px(*py_val as f32));
+                }
+                if let Some(bg_hex) = background
+                    && let Ok(bg_rgba) = parse_rgba_hex_color(bg_hex)
+                {
+                    el = el.bg(rgba(bg_rgba));
                 }
                 el = apply_align(el, *align);
                 el = apply_justify(el, *justify);
@@ -611,7 +813,9 @@ impl WizardView {
                     .rounded_lg()
                     .border_1()
                     .border_color(border)
-                    .bg(secondary_bg);
+                    .bg(secondary_bg)
+                    .occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation());
                 for (index, child) in children.iter().enumerate() {
                     let child_key = format!("{key_prefix}-k{index}");
                     el = el.child(self.render_node(child, &child_key, cx));
@@ -765,6 +969,10 @@ impl WizardView {
                 label,
                 variant,
                 action,
+                width,
+                height,
+                size,
+                rounded,
                 requires,
                 visible_when,
             } => {
@@ -774,36 +982,59 @@ impl WizardView {
                 let button_id =
                     SharedString::from(id.clone().unwrap_or_else(|| format!("{key_prefix}-btn")));
                 let text = self.resolve_text(label);
-                let enabled = self.requirements_met(requires)
+                let enabled = self.requirements_met(action, requires)
                     && !(install::busy()
                         && matches!(action.as_str(), "install" | "uninstall" | "next" | "back"));
                 let action_owned = action.clone();
                 let mut btn = Button::new(button_id).label(text).disabled(!enabled);
                 btn = match variant {
-                    ButtonVariant::Primary => btn.primary(),
+                    ButtonVariant::Primary => btn.primary().font_semibold(),
                     ButtonVariant::Secondary => btn,
                     ButtonVariant::Outline => btn.outline(),
                     ButtonVariant::Ghost => btn.ghost(),
-                    ButtonVariant::Danger => btn.danger(),
+                    ButtonVariant::Danger => btn.danger().font_semibold(),
                 };
-                btn.on_click(cx.listener(move |this, _, window, cx| {
+                if let Some(sz) = size {
+                    btn = match sz {
+                        TextSize::Xs => btn.xsmall(),
+                        TextSize::Sm => btn.small(),
+                        TextSize::Md => btn,
+                        TextSize::Lg | TextSize::Xl => btn.large(),
+                    };
+                }
+                if let Some(w) = width {
+                    btn = btn.w(px(*w as f32));
+                }
+                if let Some(h) = height {
+                    btn = btn.h(px(*h as f32));
+                }
+                if let Some(r) = rounded {
+                    btn = btn.rounded(ButtonRounded::Size(px(*r as f32)));
+                }
+                interactive_control(btn.on_click(cx.listener(move |this, _, window, cx| {
                     this.execute_action(&action_owned, window, cx);
-                }))
-                .into_any_element()
+                })))
             }
-            UiNode::Link { id, label, action } => {
+            UiNode::Link {
+                id,
+                label,
+                action,
+                size,
+            } => {
                 let link_id =
                     SharedString::from(id.clone().unwrap_or_else(|| format!("{key_prefix}-link")));
                 let text = self.resolve_text(label);
                 let action_owned = action.clone();
-                Button::new(link_id)
-                    .ghost()
-                    .xsmall()
-                    .label(text)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.execute_action(&action_owned, window, cx);
-                    }))
-                    .into_any_element()
+                let mut btn = Button::new(link_id).link().label(text);
+                btn = match size.unwrap_or(TextSize::Xs) {
+                    TextSize::Xs => btn.xsmall(),
+                    TextSize::Sm => btn.small(),
+                    TextSize::Md => btn,
+                    TextSize::Lg | TextSize::Xl => btn.large(),
+                };
+                interactive_control(btn.on_click(cx.listener(move |this, _, window, cx| {
+                    this.execute_action(&action_owned, window, cx);
+                })))
             }
             UiNode::Input {
                 id,
@@ -847,10 +1078,16 @@ impl WizardView {
                 if let Some(hint) = error_hint {
                     col = col.child(div().text_xs().text_color(rgb(0xC9372C)).child(hint));
                 }
-                col.into_any_element()
+                col.occlude()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .into_any_element()
             }
             UiNode::Checkbox {
-                id, bind, label, ..
+                id,
+                bind,
+                label,
+                size,
+                ..
             } => {
                 let state_key = checkbox_state_key(id, bind.as_deref()).to_string();
                 let alt_key = id.clone();
@@ -865,26 +1102,33 @@ impl WizardView {
                 .unwrap_or(false);
                 let cb_id = SharedString::from(format!("{key_prefix}-cb-{id}"));
                 let text = self.resolve_text(label);
-                Checkbox::new(cb_id)
+                let mut cb = Checkbox::new(cb_id)
                     .label(text)
                     .checked(checked)
-                    .disabled(install::busy())
-                    .on_change(cx.listener(move |_, value, _, cx| {
-                        write_runtime(|state| {
+                    .disabled(install::busy());
+                if let Some(sz) = size {
+                    cb = match sz {
+                        TextSize::Xs => cb.xsmall(),
+                        TextSize::Sm => cb.small(),
+                        TextSize::Md => cb,
+                        TextSize::Lg | TextSize::Xl => cb.large(),
+                    };
+                }
+                interactive_control(cb.on_change(cx.listener(move |_, value, _, cx| {
+                    write_runtime(|state| {
+                        state
+                            .interaction
+                            .checkbox_states
+                            .insert(state_key.clone(), *value);
+                        if alt_key != state_key {
                             state
                                 .interaction
                                 .checkbox_states
-                                .insert(state_key.clone(), *value);
-                            if alt_key != state_key {
-                                state
-                                    .interaction
-                                    .checkbox_states
-                                    .insert(alt_key.clone(), *value);
-                            }
-                        });
-                        cx.notify();
-                    }))
-                    .into_any_element()
+                                .insert(alt_key.clone(), *value);
+                        }
+                    });
+                    cx.notify();
+                })))
             }
             UiNode::RadioGroup {
                 id,
@@ -923,15 +1167,17 @@ impl WizardView {
                     } else {
                         btn.outline()
                     };
-                    row = row.child(btn.on_click(cx.listener(move |_, _, _, cx| {
-                        write_runtime(|state| {
-                            state
-                                .interaction
-                                .choices
-                                .insert(key_clone.clone(), val_clone.clone());
-                        });
-                        cx.notify();
-                    })));
+                    row = row.child(interactive_control(btn.on_click(cx.listener(
+                        move |_, _, _, cx| {
+                            write_runtime(|state| {
+                                state
+                                    .interaction
+                                    .choices
+                                    .insert(key_clone.clone(), val_clone.clone());
+                            });
+                            cx.notify();
+                        },
+                    ))));
                 }
                 col.child(row).into_any_element()
             }
@@ -1028,10 +1274,13 @@ impl WizardView {
                         }
                         cx.notify();
                     }));
-                col.child(trigger).into_any_element()
+                col.child(interactive_control(trigger)).into_any_element()
             }
             UiNode::Progress {
-                id, show_percent, ..
+                id,
+                show_percent,
+                height,
+                ..
             } => {
                 let percent =
                     read_runtime(|state| state.interaction.progress.unwrap_or(0)).unwrap_or(0);
@@ -1050,11 +1299,23 @@ impl WizardView {
                             .child(format!("{percent}%")),
                     );
                 }
-                col.child(Progress::new(progress_id).value(percent as f32))
-                    .into_any_element()
+                let mut bar = Progress::new(progress_id).value(percent as f32);
+                if let Some(h) = height {
+                    bar = bar.with_size(px(*h as f32));
+                }
+                col.child(bar).into_any_element()
             }
             UiNode::Divider => div().w_full().h(px(1.0)).bg(border).into_any_element(),
-            UiNode::Spacer => div().flex_1().into_any_element(),
+            UiNode::Spacer { width, height } => match (width, height) {
+                (Some(w), Some(h)) => div()
+                    .w(px(*w as f32))
+                    .h(px(*h as f32))
+                    .flex_shrink_0()
+                    .into_any_element(),
+                (Some(w), None) => div().w(px(*w as f32)).flex_shrink_0().into_any_element(),
+                (None, Some(h)) => div().h(px(*h as f32)).flex_shrink_0().into_any_element(),
+                (None, None) => div().flex_1().into_any_element(),
+            },
         }
     }
 
@@ -1120,6 +1381,8 @@ impl WizardView {
             .items_center()
             .justify_center()
             .bg(rgba(0x00000055))
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(|this, _, _, cx| {
                 this.open_select = None;
                 cx.notify();
@@ -1215,6 +1478,8 @@ impl WizardView {
             .items_center()
             .justify_center()
             .bg(rgba(0x00000088))
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 v_flex()
                     .w(px(400.0))
@@ -1244,7 +1509,13 @@ impl Render for WizardView {
         self.ensure_inputs(window, cx);
         self.sync_window_size(window);
         let theme = cx.theme();
-        let background = theme.background;
+        let background = self
+            .page
+            .background_color
+            .as_deref()
+            .and_then(|raw| parse_rgba_hex_color(raw).ok())
+            .map(|c| Hsla::from(rgba(c)))
+            .unwrap_or(theme.background);
         let foreground = theme.foreground;
         let (product_name, dialog) = read_runtime(|state| {
             (
@@ -1265,6 +1536,10 @@ impl Render for WizardView {
         let gap = self.page.resolved_gap() as f32;
         let chrome = self.page.chrome;
         let corner_radius = self.page.corner_radius;
+        let hero_height = self
+            .page
+            .expanded_height
+            .map(|_| self.page.resolved_height() as f32);
         let bg_bind = self.page.background_bind.clone();
         let bg_src = self.page.background_image.clone();
         let bg_image = self.resolve_image(bg_bind.as_deref(), bg_src.as_deref());
@@ -1283,35 +1558,54 @@ impl Render for WizardView {
         }
 
         let is_dark = cx.theme().is_dark();
+        let accent_hex = self.accent_hex;
         let mut root = v_flex()
             .relative()
             .size_full()
             .overflow_hidden()
             .bg(background)
-            .text_color(foreground);
+            .text_color(foreground)
+            .when(chrome == ChromeStyle::Frameless, |root| {
+                root.on_mouse_down(MouseButton::Left, cx.listener(Self::begin_window_drag))
+                    .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, _| {
+                        if event.pressed_button != Some(MouseButton::Left) {
+                            this.window_drag = None;
+                            return;
+                        }
+                        if let Some(drag) = &this.window_drag {
+                            drag.update();
+                        }
+                    }))
+                    .on_mouse_up(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, _| {
+                            this.window_drag = None;
+                        }),
+                    )
+                    .on_mouse_up_out(
+                        MouseButton::Left,
+                        cx.listener(|this, _, _, _| {
+                            this.window_drag = None;
+                        }),
+                    )
+            });
+        root.text_style().font_fallbacks = Some(FontFallbacks::from_fonts(vec![
+            "Segoe UI".to_string(),
+            "Microsoft YaHei UI".to_string(),
+        ]));
         if let Some(radius) = corner_radius
             && radius > 0
         {
             root = root.rounded(px(radius as f32));
         }
         if let Some(image) = bg_image {
-            let bg_layer = div()
-                .absolute()
-                .inset_0()
-                .size_full()
-                .when(chrome == ChromeStyle::Frameless, |layer| {
-                    layer.window_control_area(WindowControlArea::Drag)
-                })
-                .child(img(image).size_full().object_fit(ObjectFit::Cover));
-            root = root.child(bg_layer);
-        } else if chrome == ChromeStyle::Frameless {
-            root = root.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .size_full()
-                    .window_control_area(WindowControlArea::Drag),
-            );
+            let mut bg_layer = div().absolute().top_0().left_0().right_0();
+            bg_layer = if let Some(h) = hero_height {
+                bg_layer.h(px(h))
+            } else {
+                bg_layer.bottom_0()
+            };
+            root = root.child(bg_layer.child(img(image).size_full().object_fit(ObjectFit::Cover)));
         }
         if let Some(grad) = gradient
             && let (Ok(from_rgba), Ok(to_rgba)) = (
@@ -1319,20 +1613,17 @@ impl Render for WizardView {
                 parse_rgba_hex_color(&grad.to),
             )
         {
-            root = root.child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .size_full()
-                    .when(chrome == ChromeStyle::Frameless, |layer| {
-                        layer.window_control_area(WindowControlArea::Drag)
-                    })
-                    .bg(linear_gradient(
-                        grad.angle,
-                        linear_color_stop(rgba(from_rgba), 0.0),
-                        linear_color_stop(rgba(to_rgba), 1.0),
-                    )),
-            );
+            let mut grad_layer = div().absolute().top_0().left_0().right_0();
+            grad_layer = if let Some(h) = hero_height {
+                grad_layer.h(px(h))
+            } else {
+                grad_layer.bottom_0()
+            };
+            root = root.child(grad_layer.bg(linear_gradient(
+                grad.angle,
+                linear_color_stop(rgba(from_rgba), 0.0),
+                linear_color_stop(rgba(to_rgba), 1.0),
+            )));
         }
         if chrome == ChromeStyle::Standard {
             root = root.child(
@@ -1355,6 +1646,7 @@ impl Render for WizardView {
                                         ThemeMode::Dark
                                     };
                                     Theme::change(next, Some(window), cx);
+                                    apply_accent_theme(cx, accent_hex);
                                 })),
                         ),
                 ),
@@ -1499,6 +1791,35 @@ fn write_runtime(writer: impl FnOnce(&mut RuntimeState)) {
     {
         writer(&mut guard);
     }
+}
+
+fn sync_dialog_labels_from_locale(locale_strings: &HashMap<String, String>) {
+    write_runtime(|state| {
+        if let Some(msg) = locale_strings
+            .get("close_confirm_message")
+            .or_else(|| locale_strings.get("MSG_INSTALL_INCOMPLETE"))
+        {
+            state.ui.close_confirm_message = msg.clone();
+        }
+        if let Some(ok) = locale_strings
+            .get("ok")
+            .or_else(|| locale_strings.get("UI_BTN_OK"))
+        {
+            state.ui.dialog_accept_label = ok.clone();
+        }
+        if let Some(cancel) = locale_strings
+            .get("cancel")
+            .or_else(|| locale_strings.get("UI_BTN_MSGBOX_CANCEL"))
+        {
+            state.ui.dialog_dismiss_label = cancel.clone();
+        }
+        if let Some(yes) = locale_strings.get("yes") {
+            state.ui.dialog_yes_label = yes.clone();
+        }
+        if let Some(no) = locale_strings.get("no") {
+            state.ui.dialog_no_label = no.clone();
+        }
+    });
 }
 
 fn open_gpui_close_confirm() {
