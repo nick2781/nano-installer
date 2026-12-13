@@ -12,7 +12,7 @@
  * `entryId` is that name. Nimbus routes on `entryRouteKey(entry.id)`
  * (`_internal/astro-slug.ts`), so the id, not the served path, is the exact
  * name to carry across; the served path is only the fallback for a caller that
- * renders the header without one. `withBase()` is what adds `/nano-installer`.
+ * renders the header without one. `withBase()` is what adds the documentation base path.
  *
  * Renders nothing when there is no language to switch from — the site root and
  * the 404 page render `Header` bare — or when the collection is not one of the

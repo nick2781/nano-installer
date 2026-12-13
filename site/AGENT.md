@@ -3,17 +3,17 @@
 > `CLAUDE.md` delegates here. Keep project instructions canonical in this file.
 
 Astro-based docs for Nano Installer, built with Cloudflare Nimbus and published by GitHub Pages at
-https://nick2781.github.io/nano-installer/. The `nimbus-docs` package handles content schemas,
+https://nano-installer.nickyang.app/docs/. The `nimbus-docs` package handles content schemas,
 sidebar/TOC, Markdown→text, build hooks, and the `nimbus-docs` CLI. Install dependencies first, then
 run it as `npx @cloudflare/nimbus-docs <command>`: npx uses the project's installed version. Before an
 install, npx fetches the latest release instead, which may differ from the site's version and give
 different results. The scoped name keeps npx from fetching the unrelated `nimbus-docs` package.
 Everything in `src/` is yours to edit.
 
-Pages are MDX, and they come in pairs: `src/content/docs/<path>.mdx` is served at `/<path>/`, and
-its twin `src/content/zh-CN/<path>.mdx` at `/zh-CN/<path>/`. The paths are lowercase and nested one
+Pages are MDX, and they come in pairs: `src/content/docs/<path>.mdx` is served at `/docs/<path>/`, and
+its twin `src/content/zh-CN/<path>.mdx` at `/docs/zh-CN/<path>/`. The paths are lowercase and nested one
 level per section (`guides/`, `reference/`, `project/`), each section's own `index.mdx` is its landing
-page, and the two trees' roots are `/` and `/zh-CN/`. Nothing is written in one language only.
+page, and the two trees' roots are `/docs/` and `/docs/zh-CN/`. Nothing is written in one language only.
 
 ## File layout
 

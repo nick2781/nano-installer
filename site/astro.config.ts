@@ -107,11 +107,10 @@ const sidebarItems = [
   },
 ] satisfies SidebarConfigItem[];
 
-// Where the site is served. The redirect destinations are composed from it, and
-// `site` below carries the same URL: the repository's own audits read that line
-// as text (`scripts/audit_docs_links.ps1` takes the origin from it), so the two
-// are kept in step by hand when the site moves.
-const siteUrl = "https://nick2781.github.io/nano-installer";
+const siteOrigin = process.env.PAGES_ORIGIN || "https://nano-installer.nickyang.app";
+const pagesBase = process.env.PAGES_BASE_PATH?.replace(/\/+$/, "") ?? "";
+const docsBase = `${pagesBase}/docs`;
+const siteUrl = new URL(docsBase, siteOrigin).href;
 
 // Every page moved into a lowercase nested path, and no old address is left
 // dangling: Astro writes a static redirect page for each key below, and Nimbus
@@ -163,11 +162,7 @@ const redirects: Record<string, string> = {
 };
 
 const nimbusConfig = defineNimbusConfig({
-  // This site is served as a GitHub Pages project site, so the origin includes
-  // the repository path. It is the same URL as `siteUrl` above, written out
-  // because the repository's audits read this line as text. `base` below makes
-  // the built pages and every generated link live under `/nano-installer`.
-  site: "https://nick2781.github.io/nano-installer",
+  site: siteOrigin,
   title: "Nano Installer",
   // The repository README's own wording.
   description:
@@ -183,14 +178,8 @@ const nimbusConfig = defineNimbusConfig({
 export default defineConfig({
   // nimbus:adapter
   output: "static",
-  // GitHub Pages serves this repository at https://nick2781.github.io/nano-installer/,
-  // so the site is a sub-path deploy. Astro's `base` feeds
-  // `import.meta.env.BASE_URL`, which nimbus-docs' `withBase()`/`stripBase()`
-  // and the authored-link normalizer already thread through every generated
-  // URL; the starter's link helpers do the same. The build output itself stays
-  // in `dist/` — Astro does not nest it under the base — so `dist/` is what a
-  // Pages workflow publishes.
-  base: "/nano-installer",
+  // The Pages artifact mounts Astro's output under docs/ after the build.
+  base: docsBase,
   // The old uppercase addresses, kept alive: Astro writes one redirect page per
   // entry of the map above (see it for why the destinations are absolute).
   redirects,

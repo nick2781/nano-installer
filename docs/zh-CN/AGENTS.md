@@ -3,20 +3,20 @@
 这一页说明哪个问题该看哪份文档。人和 agent 都能直接打开那一份，不用走遍整个站点。
 
 **每一页都有对照的另一语言版本。** 发布的页面都成对：`site/src/content/docs/X.mdx` 与
-`site/src/content/zh-CN/X.mdx` 是同一份文档，分别发布在 `/X/` 和 `/zh-CN/X/`。这里没有哪一页只写
+`site/src/content/zh-CN/X.mdx` 是同一份文档，分别发布在 `/docs/X/` 和 `/docs/zh-CN/X/`。这里没有哪一页只写
 一种语言，`scripts/audit_docs_languages.ps1` 守着这条规矩：一棵树里的页面在另一棵树里没有对应页，
 它就失败；它同样把本页与 `docs/AGENTS.md` 配成一对。
 
-仓库约定要求英文地图放在 `docs/` 根目录下（[`docs/AGENTS.md`](../AGENTS.md)），中文版放在本文件 `docs/zh-CN/AGENTS.md`。同一张地图也作为页面发布，就是 `/project/agents/` 与 `/zh-CN/project/agents/`。
+仓库约定要求英文地图放在 `docs/` 根目录下（[`docs/AGENTS.md`](../AGENTS.md)），中文版放在本文件 `docs/zh-CN/AGENTS.md`。同一张地图也作为页面发布，就是 `/docs/project/agents/` 与 `/docs/zh-CN/project/agents/`。
 
 ## 先拿这几份
 
 | 文件 | 里面是什么 |
 | --- | --- |
-| [`/llms.txt`](https://nick2781.github.io/nano-installer/llms.txt) | 每一个英文页面一行，链接指向那一页自己的 Markdown 版本。先取这一份 |
-| [`/llms-full.txt`](https://nick2781.github.io/nano-installer/llms-full.txt) | 整份文档合成一份，两种语言都在里面，用例表和覆盖表也收了进来 |
-| [`/zh-CN/llms.txt`](https://nick2781.github.io/nano-installer/zh-CN/llms.txt) | 中文页面，同样一行一页 |
-| [`/sitemap-index.xml`](https://nick2781.github.io/nano-installer/sitemap-index.xml)、[`/robots.txt`](https://nick2781.github.io/nano-installer/robots.txt) | 给爬虫的同一份页面清单 |
+| [`/llms.txt`](https://nano-installer.nickyang.app/docs/llms.txt) | 每一个英文页面一行，链接指向那一页自己的 Markdown 版本。先取这一份 |
+| [`/llms-full.txt`](https://nano-installer.nickyang.app/docs/llms-full.txt) | 整份文档合成一份，两种语言都在里面，用例表和覆盖表也收了进来 |
+| [`/zh-CN/llms.txt`](https://nano-installer.nickyang.app/docs/zh-CN/llms.txt) | 中文页面，同样一行一页 |
+| [`/sitemap-index.xml`](https://nano-installer.nickyang.app/docs/sitemap-index.xml)、[`/robots.txt`](https://nano-installer.nickyang.app/docs/robots.txt) | 给爬虫的同一份页面清单 |
 
 读者是模型时，直接取 `<页面>/index.md`。每一页除了 HTML，都在这个位置放一份 Markdown 版本，页面
 就是照着它渲染出来的。手里是仓库的读者，取 `site/src/content/` 下那一页自己的文件。
@@ -66,9 +66,8 @@
 
 对外发布的站点是 `site/` 下的一个 Astro 工程，用 Cloudflare Nimbus 构建。页面就是
 `site/src/content/docs/**/*.mdx` 与 `site/src/content/zh-CN/**/*.mdx`，站点设置和侧栏的两组语言条目都在
-`site/astro.config.ts` 里。构建产物写在 `site/dist/`，GitHub Pages 发布的正是这个目录，挂在
-`/nano-installer/` 下；文档工作流按这些文件里写的版本装好工具链，在 `site/` 里构建，然后上传那个
-目录。
+`site/astro.config.ts` 里。发布流程在 `site/` 构建，将 `dist/` 放到 GitHub Pages 发布包的
+`docs/` 下，项目介绍页放在发布包的根目录。
 
 给爬虫和 agent 用的文件也由同一次构建写出，没有人另外维护一份数据文件：`llms.txt`、`llms-full.txt`、
 `robots.txt`、`sitemap-index.xml` 站点地图，以及每一页的 Markdown 版本和 OG 卡片。所以新增一页只要
@@ -76,10 +75,7 @@
 `title` 同时是侧栏和索引对它的称呼，页面标题只需要维护一处。生成器和它读的那份数据文件随 docsify
 站点一起退役了，因为构建是从页面写出这些文件的，两者不可能脱节。
 
-`.well-known` 是这个站点唯一做不到位的地方。Nimbus 会写出 `/.well-known/ai-catalog.json` 与
-`/.well-known/ard.json`，并警告这两个文件应该放在源站根目录；而 GitHub Pages 项目站点挂在
-`/nano-installer/` 下，源站根目录属于账号而不是这个项目。要放过去得有自定义域名，本项目没有，因此
-这两个文件只发布在项目路径下，构建的警告就留在那里。
+发布流程会把 Nimbus 的 `.well-known` 索引放在项目域名的根目录，供 agent 发现文档。
 
 ## 这些页面怎么写
 

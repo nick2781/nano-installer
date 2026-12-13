@@ -9,15 +9,15 @@
 <p>
   <a href="https://github.com/nick2781/nano-installer/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nick2781/nano-installer/ci.yml?branch=main&style=flat-square&label=CI" height="20" alt="CI"></a>
   <a href="https://github.com/nick2781/nano-installer/releases/latest"><img src="https://img.shields.io/github/v/release/nick2781/nano-installer?style=flat-square&label=Release&color=0ea5e9" height="20" alt="Release"></a>
-  <a href="https://nick2781.github.io/nano-installer/reference/windows-compatibility/"><img src="https://img.shields.io/badge/Platform-Windows%2010%2B%20x64-2563eb?style=flat-square" height="20" alt="Windows 10+ x64"></a>
+  <a href="https://nano-installer.nickyang.app/docs/reference/windows-compatibility/"><img src="https://img.shields.io/badge/Platform-Windows%2010%2B%20x64-2563eb?style=flat-square" height="20" alt="Windows 10+ x64"></a>
   <a href="https://github.com/nick2781/nano-installer/blob/main/LICENSE"><img src="https://img.shields.io/github/license/nick2781/nano-installer?style=flat-square&label=License&color=10b981" height="20" alt="MIT License"></a>
 </p>
 
 <p>
   <b>English</b> &nbsp;·&nbsp;
   <a href="README.zh-CN.md">简体中文</a> &nbsp;·&nbsp;
-  <a href="https://nick2781.github.io/nano-installer/"><b>Documentation ↗</b></a> &nbsp;·&nbsp;
-  <a href="https://nick2781.github.io/nano-installer/quick-start/">Quick Start ↗</a> &nbsp;·&nbsp;
+  <a href="https://nano-installer.nickyang.app/docs/"><b>Documentation ↗</b></a> &nbsp;·&nbsp;
+  <a href="https://nano-installer.nickyang.app/docs/quick-start/">Quick Start ↗</a> &nbsp;·&nbsp;
   <a href="https://github.com/nick2781/nano-installer/releases/latest">Releases ↗</a>
 </p>
 
@@ -66,18 +66,18 @@ Download the latest release from [**GitHub Releases**](https://github.com/nick27
 .\nano-installer-cli-<version>-windows-x64.exe build --project .\my-app --payload .\dist\app.7z --output .\dist\MyApp_Setup.exe
 ```
 
-Prefer a desktop UI? Launch `Nano-Installer-<version>-windows-x64.exe` (Windows) or `Nano-Installer-<version>-macos-arm64.dmg` (macOS) from the same release, or follow the [**Quick Start Guide →**](https://nick2781.github.io/nano-installer/quick-start/)
+Prefer a desktop UI? Launch `Nano-Installer-<version>-windows-x64.exe` (Windows) or `Nano-Installer-<version>-macos-arm64.dmg` (macOS) from the same release, or follow the [**Quick Start Guide →**](https://nano-installer.nickyang.app/docs/quick-start/)
 
 ## Documentation
 
-Everything — configuration, layouts, scripting, signing, and NSIS migration — lives on the [**Documentation Site**](https://nick2781.github.io/nano-installer/) (with Markdown copies and `/llms.txt`):
+Everything — configuration, layouts, scripting, signing, and NSIS migration — lives on the [**Documentation Site**](https://nano-installer.nickyang.app/docs/) (with Markdown copies and `/llms.txt`):
 
 | Area | Links |
 | --- | --- |
-| **Get Started** | [Quick Start](https://nick2781.github.io/nano-installer/quick-start/) · [Visual Builder](https://nick2781.github.io/nano-installer/guides/visual-builder/) · [Examples](examples/README.md) |
-| **Customize** | [Page Layout](https://nick2781.github.io/nano-installer/guides/page-layout/) · [Languages](https://nick2781.github.io/nano-installer/guides/languages/) · [Custom Steps (Rhai)](https://nick2781.github.io/nano-installer/guides/custom-steps/) · [Plugins (C ABI)](https://nick2781.github.io/nano-installer/guides/plugins/) |
-| **Ship & Migrate** | [Distribution & Signing](https://nick2781.github.io/nano-installer/guides/distribution/) · [CLI Reference](https://nick2781.github.io/nano-installer/reference/cli/) · [Configuration](https://nick2781.github.io/nano-installer/reference/configuration/) · [Migrating from NSIS](https://nick2781.github.io/nano-installer/guides/migrating-from-nsis/) |
-| **Project** | [Architecture](https://nick2781.github.io/nano-installer/project/architecture/) · [Production Status](https://nick2781.github.io/nano-installer/project/status/) · [Changelog](CHANGELOG.md) |
+| **Get Started** | [Quick Start](https://nano-installer.nickyang.app/docs/quick-start/) · [Visual Builder](https://nano-installer.nickyang.app/docs/guides/visual-builder/) · [Examples](examples/README.md) |
+| **Customize** | [Page Layout](https://nano-installer.nickyang.app/docs/guides/page-layout/) · [Languages](https://nano-installer.nickyang.app/docs/guides/languages/) · [Custom Steps (Rhai)](https://nano-installer.nickyang.app/docs/guides/custom-steps/) · [Plugins (C ABI)](https://nano-installer.nickyang.app/docs/guides/plugins/) |
+| **Ship & Migrate** | [Distribution & Signing](https://nano-installer.nickyang.app/docs/guides/distribution/) · [CLI Reference](https://nano-installer.nickyang.app/docs/reference/cli/) · [Configuration](https://nano-installer.nickyang.app/docs/reference/configuration/) · [Migrating from NSIS](https://nano-installer.nickyang.app/docs/guides/migrating-from-nsis/) |
+| **Project** | [Architecture](https://nano-installer.nickyang.app/docs/project/architecture/) · [Production Status](https://nano-installer.nickyang.app/docs/project/status/) · [Changelog](CHANGELOG.md) |
 
 ---
 

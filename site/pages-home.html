@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Build native Windows installers and updaters from a declarative project.">
+    <meta name="color-scheme" content="light dark">
+    <title>Nano Installer</title>
+    <link rel="canonical" href="{{homepageUrl}}">
+    <link rel="icon" href="./docs/favicon.ico">
+    <style>
+      :root { --surface: #f5f5ef; --text: #222520; --muted: #52584f; --line: #cfd2c8; --cta: #234b34; --cta-text: #fff; }
+      @media (prefers-color-scheme: dark) {
+        :root { --surface: #191d19; --text: #f0f3ec; --muted: #bcc6b9; --line: #424c42; --cta: #b9dbb9; --cta-text: #1b3725; }
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--surface); color: var(--text); font: 1rem/1.6 system-ui, sans-serif; }
+      a { color: inherit; text-underline-offset: .23em; }
+      a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+      main, footer { width: min(70rem, 100% - 3rem); margin-inline: auto; }
+      header { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3rem; padding-block: clamp(4rem, 11vw, 9rem) clamp(3rem, 8vw, 6rem); }
+      h1 { font-size: clamp(3rem, 7vw, 6.75rem); line-height: 1; letter-spacing: -.075em; margin: 0; }
+      header p { max-width: 35rem; margin: 1.5rem 0; font-size: clamp(1.1rem, 1.5vw, 1.35rem); color: var(--muted); }
+      header img { width: clamp(6rem, 20vw, 13rem); height: auto; }
+      .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem 1.4rem; }
+      .primary { border-radius: .4rem; background: var(--cta); color: var(--cta-text); font-weight: 650; text-decoration: none; padding: .55rem 1rem; }
+      .primary:hover { text-decoration: underline; }
+      .features { padding-block: 2rem; border-block: 1px solid var(--line); display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; }
+      .features h2 { margin: 0 0 .4rem; font-size: 1.1rem; }
+      .features p, footer { margin-top: 0; color: var(--muted); }
+      footer { padding-block: 1.5rem 3rem; }
+      @media (max-width: 40rem) {
+        header { grid-template-columns: 1fr; gap: 1.5rem; }
+        header img { grid-row: 1; }
+        .features { grid-template-columns: 1fr; gap: 1rem; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <h1>Nano Installer</h1>
+          <p>Build a native Windows installer from your application files, interface layout and project configuration.</p>
+          <div class="actions">
+            <a class="primary" href="./docs/">Read the docs</a>
+            <a href="https://github.com/nick2781/nano-installer/releases/latest">Download</a>
+            <a href="https://github.com/nick2781/nano-installer">GitHub</a>
+          </div>
+        </div>
+        <img src="./docs/assets/nano-technology.png" width="512" height="512" alt="">
+      </header>
+      <section class="features" aria-label="Project features">
+        <div>
+          <h2>Native setup</h2>
+          <p>Build a self-contained installer with branded pages and localized text.</p>
+        </div>
+        <div>
+          <h2>Upgrades and rollback</h2>
+          <p>Ship incremental updates and recover the installed version when an upgrade fails.</p>
+        </div>
+        <div>
+          <h2>Build automation</h2>
+          <p>Package releases from the CLI and extend installation steps with scripts or plugins.</p>
+        </div>
+      </section>
+    </main>
+    <footer><a href="./docs/zh-CN/" lang="zh-CN">简体中文文档</a></footer>
+  </body>
+</html>
