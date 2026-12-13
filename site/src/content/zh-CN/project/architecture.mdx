@@ -136,12 +136,10 @@ MyApp/
 权限，也靠它告诉系统窗口自行缩放。Windows 在进程启动之前就会读取清单，所以这两项必须写成资源，
 不能做成运行时选项。
 
-清单保留 Windows 7 至 8.1 使用的 `dpiAware`，为 Windows 10 1607 及以后声明
-`dpiAwareness`，取值 `PerMonitorV2, PerMonitor`。当前 Windows 基线为 Windows 10（build 1803+）x64。
+清单声明 `dpiAware`，并将 `dpiAwareness` 设为 `PerMonitorV2, PerMonitor`。
 收到 `WM_DPICHANGED` 后，运行时按新显示器的 DPI 重新排版。
 
 ## 后续阶段
 
-产品签名钩子已经实现，仓库产物仍未签名，历史 Windows 7 虚拟机结果也留下了明确的验收空白。
-[当前生产状态](/zh-CN/project/status/)记录这些证据，
-[发布你的产品](/zh-CN/guides/distribution/)说明产品流水线还需要完成的工作。
+产品签名钩子已经实现，仓库产物仍未签名。[当前生产状态](/zh-CN/project/status/)列出剩余检查，
+[发布你的产品](/zh-CN/guides/distribution/)说明产品发布验收要求。

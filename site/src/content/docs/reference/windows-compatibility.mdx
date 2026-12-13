@@ -7,18 +7,17 @@ sidebar:
 
 The CLI, `nano-installer-gui-x64.exe`, and the installer and uninstaller runtimes require
 **Windows 10 (build 1803+) x64** or later, matching GPUI. Releases use stable Rust and
-`x86_64-pc-windows-msvc`. This baseline excludes 32-bit and ANSI builds and Windows 7 compatibility.
+`x86_64-pc-windows-msvc`.
 Setups and uninstallers declare Windows 10/11 `<supportedOS>` and `PerMonitorV2` DPI awareness.
 
 ## What the runtime relies on
 
 - Win32 Unicode APIs handle windows, controls, and text. WIC decodes PNG and GDI blends alpha.
-- Registry, shell, and process APIs predate the current baseline. Registry reads use
+- Registry reads use
   `KEY_WOW64_32KEY` and `KEY_WOW64_64KEY`. `MultiByteToWideChar` decodes command output from
-  the system ANSI code page. These APIs are available on Windows 7 SP1, with the registry
-  flags and conversion API dating to Windows XP.
+  the system ANSI code page.
 - The service control manager installs, changes, stops, and deletes services. IMM32
-  handles IME composition and candidate windows. Both predate the current baseline.
+  handles IME composition and candidate windows.
 - WinHTTP downloads dependencies. For HTTPS it prefers TLS 1.2/1.3 and falls back to TLS 1.2
   on older Windows 10 builds. It blocks HTTPS-to-HTTP redirects.
 
@@ -64,5 +63,4 @@ elevation, results, and why any items were skipped.
 - Add a `已验证` entry below the marker in `CHANGELOG.md` with the OS, release, and omitted checks.
 
 Repeat acceptance when the runtime, a page type, the manifest, the uninstaller, or a Win32 call changes.
-Record the release tested. The changelog's Windows 7 SP1 x64 (build 7601) results apply to older
-releases. Current releases require the Windows 10 x64 baseline above.
+Record the release tested.

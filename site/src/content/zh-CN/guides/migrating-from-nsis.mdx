@@ -105,7 +105,7 @@ NSIS migration report for D:\src\legacy.nsi
 | `VIProductVersion`, `VIFileVersion` | direct | `project.file_version` |
 | `VIAddVersionKey` | direct | `project.publisher`、`project.copyright`、`project.description` |
 | `ManifestDPIAware` | direct | `ui.dpi_aware`；应用程序清单由构建器写 |
-| `ManifestSupportedOS`, `ManifestLongPathAware` | none | 安装包本来就声明支持 Windows 7 SP1 x64 及以后，清单也由构建器写 |
+| `ManifestSupportedOS`, `ManifestLongPathAware` | none | 构建器生成 Windows 10/11 兼容性清单 |
 | `PEAddResource`, `PERemoveResource` | manual | 构建器注入的是工程自己的图标、版本信息和清单；没有东西再加一份自己的资源 |
 | `SetCompressor`, `SetCompressorFinal`, `SetCompressorDictSize`, `SetCompress`, `FileBufSize` | none | 应用文件由构建器自己压，按它自己定的块大小 |
 | `SetDatablockOptimize` | none | 没有要迁移的东西 |

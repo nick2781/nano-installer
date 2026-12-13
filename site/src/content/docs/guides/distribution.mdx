@@ -92,7 +92,7 @@ management platform, including the platform's handling of return codes.
 | Check | Acceptance evidence |
 | --- | --- |
 | Clean installation | Product launches with all required application dependencies |
-| Supported Windows versions | Product setup and uninstaller pass the Win7 PE import audit; the product runs on its declared minimum OS |
+| Supported Windows versions | Setup and uninstaller pass the manifest and embedded uninstaller audits. The product runs on its declared minimum OS, Windows 10 (build 1803+) x64 or later. |
 | Upgrade | Supported previous versions retain settings, replace changed files and remove obsolete recorded files |
 | Failure recovery | A failed step restores the previous version or leaves a clean first-install target |
 | Removal | Recorded files, shortcuts and registry entries are removed; user-created files are preserved |
@@ -101,6 +101,6 @@ management platform, including the platform's handling of return codes.
 | Optional paths | Components, dependency downloads, services and plugins used by this product are exercised |
 | Distribution | Final files have the expected signature state, timestamps and recorded digests; self-signed test files stay in test evidence |
 
-Run these checks in a disposable QEMU guest and retain the logs with the release. The framework's Win7
-run did not verify every screen-reader, display or TLS path; see [remaining gaps](/project/status/#not-covered).
+Run these checks in a disposable QEMU guest and retain the logs with the release. Test screen readers,
+display scaling, and TLS on the environments your product supports.
 If a check fails, use [troubleshooting](/guides/troubleshooting/) before distributing the package.

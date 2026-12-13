@@ -171,12 +171,11 @@ asks Windows for the rights it needs and tells the shell it scales its own pixel
 manifest before the process starts, which is why those settings are resources rather than runtime
 options.
 
-The manifest keeps legacy `dpiAware` for Windows 7 through 8.1 and declares
-`dpiAwareness` as `PerMonitorV2, PerMonitor` for Windows 10 1607 and later. The current Windows baseline
-is Windows 10 (build 1803+) x64. On `WM_DPICHANGED`, the runtime recomputes the layout for the new
-display's DPI.
+The manifest declares `dpiAware` and sets `dpiAwareness` to `PerMonitorV2, PerMonitor`. On
+`WM_DPICHANGED`, the runtime recomputes the layout for the new display's DPI.
 
 ## Next stages
 
-Product signing hooks are implemented. Repository artifacts remain unsigned, and the historical Windows 7 VM run left specific acceptance gaps. [Production status](/project/status/) records that evidence;
-[distribution](/guides/distribution/) describes the work a product pipeline must complete.
+Product signing hooks are implemented. Repository artifacts remain unsigned.
+[Production status](/project/status/) lists remaining checks. The [distribution guide](/guides/distribution/)
+covers product release acceptance.

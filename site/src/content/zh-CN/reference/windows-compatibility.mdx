@@ -7,17 +7,15 @@ sidebar:
 
 命令行构建器、`nano-installer-gui-x64.exe` 和安装、卸载运行时均要求
 **Windows 10（build 1803+）x64** 或更新版本，与 GPUI 基线一致。发布产物用 stable Rust
-构建到 `x86_64-pc-windows-msvc`，不提供 32 位、ANSI 或 Windows 7 兼容版本。
+构建到 `x86_64-pc-windows-msvc`。
 生成的安装包与卸载程序声明 Windows 10/11 `<supportedOS>` 和 `PerMonitorV2` DPI 感知。
 
 ## 运行时依赖什么
 
 - Win32 Unicode API 处理窗口、控件和文字。WIC 解码 PNG，GDI 做透明混合。
-- 注册表、Shell 和进程接口早于当前基线。读取注册表视图时用 `KEY_WOW64_32KEY`
+- 读取注册表视图时用 `KEY_WOW64_32KEY`
   和 `KEY_WOW64_64KEY`，`MultiByteToWideChar` 按系统 ANSI 代码页解码命令输出。
-  这些接口在 Windows 7 SP1 上已存在，其中注册表标志和字符转换接口可追溯到 Windows XP。
 - 服务控制管理器负责安装、修改、停止和删除服务。IMM32 处理输入法组合窗和候选窗。
-  两者均早于当前基线。
 - WinHTTP 下载依赖。HTTPS 优先协商 TLS 1.2/1.3，旧版 Windows 10 回退到 TLS 1.2。
   运行时禁止 HTTPS 重定向降级到 HTTP。
 
@@ -59,4 +57,3 @@ CI 在 `windows-2025-vs2026` 上验证安装、升级和卸载。
 - 在 `CHANGELOG.md` 的标记下添加 `已验证` 条目，写明系统、发布版本与未覆盖项。
 
 运行时、页面类型、清单、卸载程序或 Win32 调用变化时重跑，并注明验收覆盖的版本。
-变更日志里的 Windows 7 SP1 x64（build 7601）结果适用于旧版。当前版本以本文开头的 Windows 10 x64 为准。

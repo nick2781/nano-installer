@@ -1,59 +1,27 @@
 ---
 title: Production status
-description: Verified installation workflows, signing tests, historical Windows 7 evidence and remaining acceptance gaps.
+description: Verified installation workflows, signing tests and remaining acceptance gaps.
 sidebar:
   order: 200
 ---
 
 <Aside type="caution" title="Before using this in production">
-**The current Windows baseline is Windows 10 (build 1803+) x64.** The Windows 7 SP1 x64 VM results below
-are historical. Repository artifacts are <Badge variant="warning" text="Unsigned" />, and product
+**The Windows baseline is Windows 10 (build 1803+) x64.** Repository artifacts are
+<Badge variant="warning" text="Unsigned" />, and product
 signing hooks have been tested. Each product still needs release acceptance. Use self-signed
 certificates only in disposable test machines and review the [remaining gaps](#not-covered).
 </Aside>
 
 | Area | Current evidence | Your product's next step |
 | --- | --- | --- |
-| Build, install, upgrade and uninstall | Automated tests and a historical Windows 7 SP1 x64 VM run | Exercise your own payload and supported upgrade paths |
+| Build, install, upgrade and uninstall | Automated install, upgrade and uninstall tests | Exercise your own payload and supported upgrade paths |
 | Product signing | Finalize hooks and self-signed setup/uninstaller verification | Keep test certificates in disposable machines; do not treat them as public trust |
-| Windows baseline | PE import audits and the documented VM observations | Verify application, dependency and plugin compatibility |
+| Windows baseline | Windows x64 builds and application manifest checks | Verify application, dependency and plugin compatibility |
 | Accessibility, DPI and downloads | Automated coverage with remaining real-machine gaps | Test the paths your product uses on representative machines |
 
-The builder at the time completed install, uninstall, upgrade and two silent installs on a disposable
-Windows 7 SP1 x64 VM (build 7601). The run found three defects, now fixed: `--dir C:\MyApp` returned
-"install path cannot be a drive root", an elevated console returned an invalid handle on silent install,
-and a script-driven project could not install over its previous version. See [Verified](#verified) for
-the results. Test your own setup in a disposable VM because it writes files and registry entries.
+Run your own setup in a disposable VM because it writes files and registry entries.
 
 ## Verified
-
-- **Windows 7 SP1 x64 VM.** The builder at the time produced a setup that installed and uninstalled on build 7601 Ultimate
-  with standard VGA and a USB pointer. It reached six of the nine
-  [Windows compatibility](/reference/windows-compatibility/#running-the-acceptance) checks. Screen-reader
-  audio, mixed-DPI monitors and services remain unverified in that run.
-  - **Wizard.** The title-bar-free window drew rounded corners, background, icons and Chinese text from
-    the layouts. With `install.require_admin` enabled, UAC listed an unknown publisher for the unsigned
-    setup. Accepting the agreement changed 8,994 of 9,600 pixels in the 240 by 40 button area from the
-    `disabled-image` state.
-  - **Install and uninstall.** The payload kept its nested directories. The setup added a desktop
-    shortcut, product and uninstall Start menu entries, and a complete Windows uninstall entry.
-    `install.rhai` created `logs`, wrote registry values and closed the running older version.
-    `launch_app` started the installed program, which wrote `launched.txt`. Uninstall closed it and
-    removed the files, both shortcuts and both registry keys. Silent install and uninstall both exited
-    0 and wrote the OS version, bitness, UI language, elevation, product, path and steps to `--log`.
-  - **Upgrade.** Installing version two over version one removed old-only files, installed new-only
-    files, replaced shared files and updated the uninstall entry. Uninstall removed the upgraded
-    payload. The three fixes are in the
-    [changelog](https://github.com/nick2781/nano-installer/blob/main/CHANGELOG.md). The upgrade was
-    repeated on the same machine after fixing the script-driven case.
-  - **v2026.10.10 follow-up.** A setup built with that release's builder and three runtimes moved from
-    left 600 / top 295 to left 528 / top 343 when dragged (−72, +48). The custom drag area sends
-    `WM_NCLBUTTONDOWN` with `HTCAPTION`. Elevated silent install left `data`, `logs`,
-    `nano-installer-manifest.json`, `TapTap.exe`, `uninst.exe` and `data\deep.txt`. Thirty seconds
-    after silent uninstall, the directory, self-deleting uninstaller and script-created `logs` were gone.
-    This was the first machine test of the `create_dir` cleanup fix.
-  - **2026-10-14 follow-up.** In the same QEMU guest, the `2026.9.22-rel.1` setup's custom control
-    minimized the window. Its taskbar entry restored the same page and state.
 
 - The builder and the runtime are two separate programs, so a setup never contains the builder.
 - ZIP and 7z application files are recognised from the file signature, and then handed to the matching runtime.
@@ -74,7 +42,6 @@ the results. Test your own setup in a disposable VM because it writes files and 
   digest. A mismatch refuses the run and sends you for the full setup, and only a pass lets it write.
   Files it kept stay in the manifest file, and the uninstall takes them back.
 - The first page draws background bitmaps and Unicode text natively; the window has no border and rounded corners, you can drag it, minimize it and close it, and a hand cursor appears over anything clickable.
-- Earlier releases ran PE import audits for the Windows 7 baseline. The current baseline is Windows 10 (build 1803+) x64.
 - Progress pages report live status, and the finish page can start the program that was installed.
 - Shortcuts and autostart entries are created during install and restored on uninstall, and rollback does the same.
 - Uninstall ends a running product and removes shortcuts, but it deletes declared user data only when you clear the keep-data option.
@@ -223,60 +190,21 @@ publish their own setup using the hooks under [Signing](#signing).
    there is no trusted certificate for this repository and the test signature is not a public release claim.
    See [Signing](#signing).
 
-See [Verified](#verified) for the historical Windows 7 run. Verify your release on the current Windows baseline.
+Verify your release on Windows 10 (build 1803+) x64.
 
 ## Not covered
 
-This section writes those gaps down, so none of them is left looking tested:
-
-- The screen reader (item 8 of [the real-machine checklist](/reference/windows-compatibility/#running-the-acceptance)):
-  Narrator and NVDA were never actually heard; an MSAA client read the wizard instead,
-  with Notepad used first to check that this client can read an ordinary window. Windows 7 SP1 and Windows 11 returned byte-for-byte identical accessibility trees. What it
-  read: the window is named after the product, the language combobox carries "简体中文" as both its
-  name and its value, the agreement checkbox carries its sentence, and image buttons report the name
-  `accessible-name` gives them. That reading closed two gaps, and a third was closed later:
-
-  - A button whose label is artwork has no words to read, so a screen reader user hears only "button";
-    a layout now names such a control with `accessible-name`, and the example's minimize, close and
-    custom-options buttons already use it.
-  - The checkbox's name carried its inline link markup, `[《服务协议》](agreement)`, and it now reads as
-    the sentence without the markup.
-  - **A disabled control is in the tree now.** The install button is unusable until the agreement is
-    ticked: it used to not appear as an element at all, so a screen reader user could not hear that the
-    page has one, still less what it is waiting for. It now reports its name and role with the
-    unavailable state, in the place the layout puts it, and becomes usable once the box is ticked. The
-    Tab ring still skips it, and a click or a hover still does not land on it. The tree is built from
-    the Tab order, so this change is what separates "the page took it away" from "the page draws it and
-    it cannot be used yet".
-
-  A real screen reader was tried on this machine again, this time to keep what it says: NVDA 2023.3 has
-  `--debug-logging -f <log file>`, which writes every sentence it means to speak into a log, and on the
-  host the lines read
-  `IO - speech.speech.speak: Speaking [LangChangeCommand ('zh_CN'), '正在加载 NVDA，请稍后……']`. In the
-  Windows 7 SP1 guest, though, every real start of NVDA terminates that virtual machine: all three
-  non-elevated runs did, the guest gone as soon as the script and NVDA came up, with QEMU's QMP connection
-  refused as the evidence. The one run that survived was elevated, and NVDA will not run as an
-  administrator -- it prints its usage and exits at once, so that run never ran. The virtual machine has no
-  audio device either, its speech synthesis failing to initialise (`setSynth failed for espeak`), so no
-  screen reader's voice can be heard there, while the one way to keep that voice is exactly the step that
-  kills the guest. Item 8 is therefore not done on this machine: it needs one with a sound card, or a person
-  sitting beside it listening. That is not a product defect, it is this audio-less guest and NVDA's
-  behaviour on that system together. Narrator was never heard either, so this counts as "the accessibility
-  tree was read on the legacy Windows 7 baseline", not as "a screen reader was run against it".
-- Dragging the window to a display with a different scaling (item 2) was not possible in this one-display
-  guest. Minimising and restoring were verified separately in the same QEMU guest on 2026-10-14.
-- Cursor shapes: `screendump` does not capture the hardware cursor, so the machine itself was asked
-  instead. With the wizard in front, `scripts/cursor_probe.ps1` walked the screen on a grid of 60 pixels
-  and called `GetCursorInfo` at every point: at 1920x1080 six points reported the hand cursor, in two runs
-  of three neighbouring points, which is where the two buttons are, and every other point was the arrow. No
-  third cursor shape appeared.
-- Services (item 9): this real-machine run was not elevated and the example project installs none, so
-  there was nothing to observe. The automated suite already installs a real service and deletes it
-  where it has the rights, and covers the round trip through the manifest file; another real-machine
-  look is not planned, because most setups involve no service.
-- Dependency downloads: the probe reported Windows 7 Ultimate x64 build 7601 with KB2534111 and KB976902,
-  but without KB3033929 or KB3140245. The TLS 1.2 path was therefore not reached.
-- Installer runtimes target Windows x64. The historical Windows 7 evidence is limited to SP1 x64.
+- **Screen-reader audio.** An MSAA client inspected the wizard on Windows 11 after a control check in
+  Notepad. The window reported the product name, the language combobox reported "简体中文" as its name
+  and value, and the agreement checkbox read as plain text without `[《服务协议》](agreement)` markup.
+  The minimize, close and custom-options buttons use `accessible-name`. The disabled install button
+  reports its name, role, position and unavailable state. Tab, clicking and hovering skip it until
+  the agreement is accepted. Verify Narrator and NVDA
+  speech separately on a machine with audio.
+- **Mixed-DPI monitors.** Verify layout, text and images when moving the window between displays with
+  different scaling.
+- **Services.** Elevated automated tests install and remove a real service and track it in the manifest.
+  Verify the service your product ships on a representative machine.
 
 ## Known limitations
 
@@ -284,27 +212,13 @@ This section writes those gaps down, so none of them is left looking tested:
   Installing it for the whole machine needs a session with administrator rights, and a silent install
   makes Windows Installer refuse outright under `/qn` rather than raise the administrator prompt (UAC).
 
-- The runtime embeds the Rhai engine, and the engine is where the size of each runtime goes. Without it
-  about 0.57-0.66 MB. With it, ZIP 9, and the pinned Rust 1.95 nightly, the current measurements are
-  1.44-1.55 MiB: the uninstaller 1.44 MiB, the ZIP runtime 1.55 MiB, and the LZMA runtime 1.51 MiB.
-  The builder is now 616 KiB.
-  The runtimes used to be 2.02-2.11 MB. That slimdown was chosen by
-  measuring one lever at a time: `opt-level = "z"` about −350 KB. The linker's `/OPT:ICF=3` about
-  −170 KB, which the MSVC linker does not fold by default. `panic = "immediate-abort"` about −170 KB.
-  And Rhai's `no_optimize` and `no_time` about −45 KB together, neither of which the script API can
-  reach. The same flags took the builder from 702 KB to 583 KB. The visual builder has a `gui` profile
-  of its own, because `z` makes it 400 KB larger instead.
+- The runtime embeds the Rhai engine, which contributes to installer size.
 - An elevated setup and its uninstaller both run at high integrity, so a product that writes only to
   `%LOCALAPPDATA%` should turn `install.require_admin` off.
-- Scaling on a multi-monitor desktop: a setup declares both `dpiAware`, which Windows 7 and Windows 8.1 read, and `dpiAwareness`, which versions from Windows 10 1607 read, set to
-  `PerMonitorV2, PerMonitor`. A window dragged to a display with a different scaling is laid out again
-  for that display, so text and pictures stay sharp. On Windows 7, the system scaled for the primary display.
-
-- A dependency is downloaded through the WinHTTP Windows ships, preferring TLS 1.2/1.3 for https
-  (falling back to TLS 1.2 on Windows 7) and disallowing HTTPS-to-HTTP downgrade redirects.
-  For the historical Windows 7 setup, that also needed the machine's own schannel to support TLS 1.2, which
-  means KB3140245 or a later update. Without it the download fails and says why rather than falling
-  back to plain text. An http address is unaffected.
+- A setup declares `dpiAware` and `dpiAwareness` with `PerMonitorV2, PerMonitor`. Dragging a window
+  to a display with different scaling recalculates the layout for that display.
+- Dependency downloads use Windows WinHTTP. HTTPS requests prefer TLS 1.2 or 1.3 and reject
+  redirects from HTTPS to HTTP.
 
 Use this evidence to plan product acceptance. Signing and verification of your actual payload,
 scripts and plugins belong to your release pipeline; follow [distribution](/guides/distribution/).
