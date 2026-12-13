@@ -16,7 +16,7 @@ path = "src/lib.rs"
 [features]
 default = ["builder"]
 builder = ["dep:zip", "dep:editpe", "dep:sha2"]
-gpui-ui = ["dep:gpui-kit"]
+gpui-ui = ["dep:gpui-kit", "dep:raw-window-handle"]
 
 [dependencies]
 anyhow.workspace = true
@@ -25,6 +25,7 @@ serde.workspace = true
 serde_json.workspace = true
 rhai.workspace = true
 gpui-kit = { workspace = true, optional = true }
+raw-window-handle = { workspace = true, optional = true }
 
 [target.'cfg(not(windows))'.dependencies]
 # Cross-platform host builds (macOS/Linux) use pure-Rust PE resource editing
