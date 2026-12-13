@@ -50,10 +50,11 @@ jobs:
           lfs: true
 
       - name: Configure Pages
+        id: pages
         uses: actions/configure-pages@v6
 
       # The pages come in two languages: the site serves the English tree at the
-      # root and the Chinese one under /zh-CN, and each page has to have its twin.
+      # docs root and the Chinese one under /docs/zh-CN. Every page has a twin.
       # This is what the retired index check used to be about -- nothing is
       # published whose counterpart is missing. It needs no toolchain, so it runs
       # first and fails before the build costs anything.
@@ -112,14 +113,23 @@ jobs:
       # drift from the pages beside it.
       - name: Build the site
         working-directory: site
+        env:
+          PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
         run: pnpm build
 
       - name: Typecheck the site
         working-directory: site
+        env:
+          PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
         run: pnpm typecheck
 
       - name: Lint documentation authoring rules
         working-directory: site
+        env:
+          PAGES_ORIGIN: ${{ steps.pages.outputs.origin }}
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
         run: pnpm lint:docs
 
       # `nimbus/internal-link` runs above, while this audit reads the built
@@ -131,20 +141,14 @@ jobs:
         shell: pwsh
         run: ./scripts/audit_docs_links.ps1
 
+      - name: Assemble the project homepage and docs
+        working-directory: site
+        run: node scripts/package-pages.mjs
+
       - name: Upload the site artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          # Astro writes the site into dist/ and does not nest it under the base,
-          # so this directory is already what Pages serves under /nano-installer/.
-          path: site/dist
-          # The build writes .well-known/ for agent discovery, and a dot-directory
-          # is left out without this. It cannot do the job it is named for here:
-          # Nimbus emits origin-root /.well-known paths, and a GitHub Pages project
-          # site is served under /nano-installer/, so the origin root belongs to
-          # the account rather than to this project and a client looking at
-          # https://nick2781.github.io/.well-known/ finds nothing. Moving it there
-          # needs a custom domain, which this project does not have, so the files
-          # ship under the project path and the build's warning about it stands.
+          path: site/dist-pages
           include-hidden-files: true
 
       - name: Deploy to GitHub Pages

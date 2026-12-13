@@ -9,15 +9,15 @@
 <p>
   <a href="https://github.com/nick2781/nano-installer/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/nick2781/nano-installer/ci.yml?branch=main&style=flat-square&label=CI" height="20" alt="CI"></a>
   <a href="https://github.com/nick2781/nano-installer/releases/latest"><img src="https://img.shields.io/github/v/release/nick2781/nano-installer?style=flat-square&label=Release&color=0ea5e9" height="20" alt="Release"></a>
-  <a href="https://nick2781.github.io/nano-installer/zh-CN/reference/windows-compatibility/"><img src="https://img.shields.io/badge/Platform-Windows%2010%2B%20x64-2563eb?style=flat-square" height="20" alt="Windows 10+ x64"></a>
+  <a href="https://nano-installer.nickyang.app/docs/zh-CN/reference/windows-compatibility/"><img src="https://img.shields.io/badge/Platform-Windows%2010%2B%20x64-2563eb?style=flat-square" height="20" alt="Windows 10+ x64"></a>
   <a href="https://github.com/nick2781/nano-installer/blob/main/LICENSE"><img src="https://img.shields.io/github/license/nick2781/nano-installer?style=flat-square&label=License&color=10b981" height="20" alt="MIT License"></a>
 </p>
 
 <p>
   <a href="README.md">English</a> &nbsp;·&nbsp;
   <b>简体中文</b> &nbsp;·&nbsp;
-  <a href="https://nick2781.github.io/nano-installer/zh-CN/"><b>在线文档 ↗</b></a> &nbsp;·&nbsp;
-  <a href="https://nick2781.github.io/nano-installer/zh-CN/quick-start/">快速开始 ↗</a> &nbsp;·&nbsp;
+  <a href="https://nano-installer.nickyang.app/docs/zh-CN/"><b>在线文档 ↗</b></a> &nbsp;·&nbsp;
+  <a href="https://nano-installer.nickyang.app/docs/zh-CN/quick-start/">快速开始 ↗</a> &nbsp;·&nbsp;
   <a href="https://github.com/nick2781/nano-installer/releases/latest">版本发布 ↗</a>
 </p>
 
@@ -66,18 +66,18 @@
 .\nano-installer-cli-<version>-windows-x64.exe build --project .\my-app --payload .\dist\app.7z --output .\dist\MyApp_Setup.exe
 ```
 
-偏好图形界面？直接运行同发布包中的 `Nano-Installer-<version>-windows-x64.exe`（Windows）或安装 `Nano-Installer-<version>-macos-arm64.dmg`（macOS），或查看完整 [**快速开始指南 →**](https://nick2781.github.io/nano-installer/zh-CN/quick-start/)
+偏好图形界面？直接运行同发布包中的 `Nano-Installer-<version>-windows-x64.exe`（Windows）或安装 `Nano-Installer-<version>-macos-arm64.dmg`（macOS），或查看完整 [**快速开始指南 →**](https://nano-installer.nickyang.app/docs/zh-CN/quick-start/)
 
 ## 在线文档
 
-配置参考、界面布局、脚本扩展、代码签名与 NSIS 迁移指南均已发布在 [**在线文档站**](https://nick2781.github.io/nano-installer/zh-CN/)（同时提供每页 Markdown 与 `/zh-CN/llms.txt`）：
+配置参考、界面布局、脚本扩展、代码签名与 NSIS 迁移指南均已发布在 [**在线文档站**](https://nano-installer.nickyang.app/docs/zh-CN/)（同时提供每页 Markdown 与 `/zh-CN/llms.txt`）：
 
 | 主题 | 入口 |
 | --- | --- |
-| **快速上手** | [快速开始](https://nick2781.github.io/nano-installer/zh-CN/quick-start/) · [可视化构建](https://nick2781.github.io/nano-installer/zh-CN/guides/visual-builder/) · [内置示例](examples/README.md) |
-| **界面与扩展** | [页面布局](https://nick2781.github.io/nano-installer/zh-CN/guides/page-layout/) · [多语言](https://nick2781.github.io/nano-installer/zh-CN/guides/languages/) · [自定义脚本（Rhai）](https://nick2781.github.io/nano-installer/zh-CN/guides/custom-steps/) · [原生插件（C ABI）](https://nick2781.github.io/nano-installer/zh-CN/guides/plugins/) |
-| **发布与迁移** | [发布与签名](https://nick2781.github.io/nano-installer/zh-CN/guides/distribution/) · [命令行参考](https://nick2781.github.io/nano-installer/zh-CN/reference/cli/) · [配置参考](https://nick2781.github.io/nano-installer/zh-CN/reference/configuration/) · [从 NSIS 迁移](https://nick2781.github.io/nano-installer/zh-CN/guides/migrating-from-nsis/) |
-| **项目状态** | [架构设计](https://nick2781.github.io/nano-installer/zh-CN/project/architecture/) · [当前生产状态](https://nick2781.github.io/nano-installer/zh-CN/project/status/) · [更新日志](CHANGELOG.md) |
+| **快速上手** | [快速开始](https://nano-installer.nickyang.app/docs/zh-CN/quick-start/) · [可视化构建](https://nano-installer.nickyang.app/docs/zh-CN/guides/visual-builder/) · [内置示例](examples/README.md) |
+| **界面与扩展** | [页面布局](https://nano-installer.nickyang.app/docs/zh-CN/guides/page-layout/) · [多语言](https://nano-installer.nickyang.app/docs/zh-CN/guides/languages/) · [自定义脚本（Rhai）](https://nano-installer.nickyang.app/docs/zh-CN/guides/custom-steps/) · [原生插件（C ABI）](https://nano-installer.nickyang.app/docs/zh-CN/guides/plugins/) |
+| **发布与迁移** | [发布与签名](https://nano-installer.nickyang.app/docs/zh-CN/guides/distribution/) · [命令行参考](https://nano-installer.nickyang.app/docs/zh-CN/reference/cli/) · [配置参考](https://nano-installer.nickyang.app/docs/zh-CN/reference/configuration/) · [从 NSIS 迁移](https://nano-installer.nickyang.app/docs/zh-CN/guides/migrating-from-nsis/) |
+| **项目状态** | [架构设计](https://nano-installer.nickyang.app/docs/zh-CN/project/architecture/) · [当前生产状态](https://nano-installer.nickyang.app/docs/zh-CN/project/status/) · [更新日志](CHANGELOG.md) |
 
 ---
 

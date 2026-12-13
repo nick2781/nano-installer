@@ -34,7 +34,7 @@ sidebar:
 | [`/llms.txt`](/llms.txt) | 每一个英文页面一行，链接指向那一页自己的 Markdown 版本。先取这一份 |
 | [`/llms-full.txt`](/llms-full.txt) | 整份文档合成一份，两种语言都在里面，用例表和覆盖表也收了进来，给只想取一次文件的读者 |
 | [`/zh-CN/llms.txt`](/zh-CN/llms.txt) | 中文页面，同样一行一页 |
-| [`/sitemap-index.xml`](https://nick2781.github.io/nano-installer/sitemap-index.xml)、[`/robots.txt`](/robots.txt) | 给爬虫的同一份页面清单 |
+| [`/sitemap-index.xml`](https://nano-installer.nickyang.app/docs/sitemap-index.xml)、[`/robots.txt`](/robots.txt) | 给爬虫的同一份页面清单 |
 
 读者是模型时，直接取 `<页面>/index.md`。每一页除了 HTML，都在这个位置放一份 Markdown 版本，页面
 就是照着它渲染出来的，所以 HTML 只是同一份源的渲染结果，仅此而已。
@@ -86,7 +86,7 @@ sidebar:
 
 站点是 `site/` 下的一个 Astro 工程，用 Cloudflare Nimbus 构建。页面就是
 `site/src/content/docs/` 与 `site/src/content/zh-CN/` 里的 Markdown 文件；构建把它们写进 `dist/`，
-GitHub Pages 发布的正是这个目录，挂在 `/nano-installer/` 下。
+文档发布流程将这个目录发布至项目 GitHub Pages 站点的 `/docs/` 下。
 
 给爬虫和 agent 用的文件也由同一次构建写出，没有人另外维护一份清单：`llms.txt`、`llms-full.txt`、
 `robots.txt`、`sitemap-index.xml` 站点地图，以及每一页的 Markdown 版本和 OG 图。所以新增一页只要在

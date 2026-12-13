@@ -13,8 +13,8 @@
     build; this half does, because a heading anchor only exists once the heading
     has been rendered.
 
-    So this reads the build's own output, site/dist, which is what the Docs
-    workflow uploads to Pages: every `<a href>` in every HTML page, and for the
+    So this reads the build's own output, site/dist, which the Docs workflow
+    packages under docs/: every `<a href>` in every HTML page, and for the
     ones that stay on this site, the file it lands on and the id it points at.
 
     What counts as in-site: a root-relative path under the site's `base`, a
@@ -46,32 +46,24 @@ param(
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
-$configPath = Join-Path $RepositoryRoot "site/astro.config.ts"
 $distDirectory = Join-Path $RepositoryRoot "site/dist"
 
 if (-not (Test-Path -LiteralPath $distDirectory -PathType Container)) {
     Write-Error "site/dist is not there, so there is nothing to audit: this reads the built site, and 'pnpm build' in site/ is what writes it." -ErrorAction Continue
     exit 1
 }
-if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
-    throw "Not found: $configPath"
+# The rendered canonical URL records the exact origin and path of this build.
+$index = [System.IO.File]::ReadAllText((Join-Path $distDirectory "index.html"))
+$canonical = [regex]::Match($index, '<link\s+rel="canonical"\s+href="([^"]+)"')
+if (-not $canonical.Success) { throw "site/dist/index.html has no canonical URL" }
+$docsUrl = [uri][System.Net.WebUtility]::HtmlDecode($canonical.Groups[1].Value)
+if (-not $docsUrl.IsAbsoluteUri -or $docsUrl.Scheme -notin @('http', 'https')) {
+    throw "site/dist/index.html has an invalid canonical URL"
 }
-
-# ---------------------------------------------------------------------------
-# What the site is: its own origin, and the base it is served under.
-# ---------------------------------------------------------------------------
-
-# Read as UTF-8 rather than through the ANSI code page, the same way every page
-# below is: the config and the pages are both UTF-8 files.
-$config = [System.IO.File]::ReadAllText($configPath)
-$siteMatch = [regex]::Match($config, '(?m)^\s*site\s*:\s*"([^"]*)"')
-if (-not $siteMatch.Success) { throw "site/astro.config.ts has no site URL" }
-$baseMatch = [regex]::Match($config, '(?m)^\s*base\s*:\s*"([^"]*)"')
-if (-not $baseMatch.Success) { throw "site/astro.config.ts has no base" }
-$siteUrl = $siteMatch.Groups[1].Value.TrimEnd('/')
+$origin = $docsUrl.GetLeftPart([System.UriPartial]::Authority)
+$base = $docsUrl.AbsolutePath.TrimEnd('/')
+$siteUrl = "$origin$base"
 $siteRoot = "$siteUrl/"
-$origin = ([uri]$siteUrl).GetLeftPart([System.UriPartial]::Authority)
-$base = $baseMatch.Groups[1].Value.TrimEnd('/')
 
 # ---------------------------------------------------------------------------
 # The build's output, as the paths it is served at.

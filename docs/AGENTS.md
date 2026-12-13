@@ -4,23 +4,23 @@ This page says which document answers which question, so a reader -- a person or
 straight to that file instead of walking the whole site.
 
 **Every page has a twin.** The published pages come in pairs: `site/src/content/docs/X.mdx` and
-`site/src/content/zh-CN/X.mdx` are the same document, served at `/X/` and `/zh-CN/X/`. No page is written
+`site/src/content/zh-CN/X.mdx` are the same document, served at `/docs/X/` and `/docs/zh-CN/X/`. No page is written
 in one language only, and `scripts/audit_docs_languages.ps1` holds that rule: it fails when a page in one
 tree has no page in the other, and it pairs this map with `zh-CN/AGENTS.md` the same way.
 
 The repository's own conventions put this map at the top of `docs/` rather than inside a content tree,
 which makes it the only English file under `docs/`. Its Chinese side is
-[`zh-CN/AGENTS.md`](zh-CN/AGENTS.md), and the same map is published as a page as well, at `/project/agents/` and
-`/zh-CN/project/agents/`.
+[`zh-CN/AGENTS.md`](zh-CN/AGENTS.md), and the same map is published as a page as well, at `/docs/project/agents/` and
+`/docs/zh-CN/project/agents/`.
 
 ## Take these first
 
 | File | What it holds |
 | --- | --- |
-| [`/llms.txt`](https://nick2781.github.io/nano-installer/llms.txt) | Every English page, one line each, linked to that page's own Markdown version. Fetch this one first |
-| [`/llms-full.txt`](https://nick2781.github.io/nano-installer/llms-full.txt) | The whole documentation in one document, both languages in it, the case and coverage tables included |
-| [`/zh-CN/llms.txt`](https://nick2781.github.io/nano-installer/zh-CN/llms.txt) | The Chinese pages, listed the same way |
-| [`/sitemap-index.xml`](https://nick2781.github.io/nano-installer/sitemap-index.xml), [`/robots.txt`](https://nick2781.github.io/nano-installer/robots.txt) | The same page list for crawlers |
+| [`/llms.txt`](https://nano-installer.nickyang.app/docs/llms.txt) | Every English page, one line each, linked to that page's own Markdown version. Fetch this one first |
+| [`/llms-full.txt`](https://nano-installer.nickyang.app/docs/llms-full.txt) | The whole documentation in one document, both languages in it, the case and coverage tables included |
+| [`/zh-CN/llms.txt`](https://nano-installer.nickyang.app/docs/zh-CN/llms.txt) | The Chinese pages, listed the same way |
+| [`/sitemap-index.xml`](https://nano-installer.nickyang.app/docs/sitemap-index.xml), [`/robots.txt`](https://nano-installer.nickyang.app/docs/robots.txt) | The same page list for crawlers |
 
 Fetch `<page>/index.md` when a model is the reader: every page is served as Markdown beside its HTML at
 that path, and the page is rendered from that file. A reader working from the repository instead takes
@@ -72,9 +72,8 @@ These files sit outside the published site, so a link to any of them leaves the 
 
 The published site is an Astro project built with Cloudflare Nimbus, and it lives under `site/`. Its pages
 are `site/src/content/docs/**/*.mdx` and `site/src/content/zh-CN/**/*.mdx`, and `site/astro.config.ts` holds the
-site's settings and the sidebar's two language groups. The build writes `site/dist/`, which is what GitHub
-Pages publishes under `/nano-installer/`. The docs workflow installs the toolchain those files name,
-builds in `site/`, and uploads that directory.
+site's settings and the sidebar's two language groups. The docs workflow builds in `site/`, then
+packages its `dist/` under `docs/` next to the project homepage for GitHub Pages.
 
 The same build writes the discovery files, so nobody maintains a data file for them: `llms.txt`,
 `llms-full.txt`, `robots.txt`, a `sitemap-index.xml` sitemap, and a Markdown version and an OG card for
@@ -83,11 +82,8 @@ line in the sidebar list. `title` in the frontmatter is what the sidebar and the
 the page's heading is maintained in one place only. The generator and the data file it read are gone with
 the docsify site, because the build cannot drift from the pages it writes those files from.
 
-`.well-known` is the one thing the site cannot do where a client expects it. Nimbus writes
-`/.well-known/ai-catalog.json` and `/.well-known/ard.json` and warns that they belong at the origin root,
-while a GitHub Pages project site is served under `/nano-installer/`, so the origin root belongs to the
-account rather than to this project. Putting them there needs a custom domain, which this project does
-not have; the files ship under the project path and the build's warning stands.
+The workflow publishes the Nimbus `.well-known` catalog at the project domain's root so agents can
+discover the documentation.
 
 ## How these pages are written
 

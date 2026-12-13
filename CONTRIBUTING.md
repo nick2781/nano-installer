@@ -105,9 +105,9 @@ small fix.
 - **Configuration keys are validated.** The builder refuses a key it does not read, so adding one
   means adding it to `crates/nano-installer-core/src/config.rs` and to
   `site/src/content/{docs,zh-CN}/reference/configuration.mdx` in the same change.
-- **The documentation site.** The pages are the Markdown files under `site/src/content/`, the site is
-  built with Cloudflare Nimbus, and `site/dist/` is what GitHub Pages publishes. Nothing about the
-  index is maintained by hand: the build writes `llms.txt`, `llms-full.txt`, `robots.txt`, the sitemap
+- **The documentation site.** Cloudflare Nimbus builds the Markdown files under `site/src/content/`
+  into `site/dist/`. The Docs workflow packages that directory under `/docs/` alongside the project
+  homepage for GitHub Pages. The build generates `llms.txt`, `llms-full.txt`, `robots.txt`, the sitemap
   and a Markdown version of every page from the content tree. A new page is its file under
   `site/src/content/`, its twin in the other tree, and a line in the sidebar list in
   `site/astro.config.ts`; the `title` in its frontmatter is what the sidebar and the index both call
