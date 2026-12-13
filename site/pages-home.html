@@ -3,68 +3,178 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Build native Windows installers and updaters from a declarative project.">
+    <meta name="description" content="Nano Installer builds native Windows installers, uninstallers and updates from a declarative project.">
     <meta name="color-scheme" content="light dark">
     <title>Nano Installer</title>
     <link rel="canonical" href="{{homepageUrl}}">
     <link rel="icon" href="./docs/favicon.ico">
     <style>
-      :root { --surface: #f5f5ef; --text: #222520; --muted: #52584f; --line: #cfd2c8; --cta: #234b34; --cta-text: #fff; }
+      :root {
+        --page: #f7f8f4;
+        --surface: #fff;
+        --ink: #182525;
+        --muted: #475a57;
+        --line: #d7e0d9;
+        --accent: #14604f;
+        --on-accent: #fff;
+        --shade: #e8efea;
+      }
       @media (prefers-color-scheme: dark) {
-        :root { --surface: #191d19; --text: #f0f3ec; --muted: #bcc6b9; --line: #424c42; --cta: #b9dbb9; --cta-text: #1b3725; }
+        :root {
+          --page: #14201f;
+          --surface: #1b2928;
+          --ink: #eef5f1;
+          --muted: #bfceca;
+          --line: #364945;
+          --accent: #92dfc6;
+          --on-accent: #14382f;
+          --shade: #253834;
+        }
       }
       * { box-sizing: border-box; }
-      body { margin: 0; background: var(--surface); color: var(--text); font: 1rem/1.6 system-ui, sans-serif; }
-      a { color: inherit; text-underline-offset: .23em; }
-      a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
-      main, footer { width: min(70rem, 100% - 3rem); margin-inline: auto; }
-      header { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3rem; padding-block: clamp(4rem, 11vw, 9rem) clamp(3rem, 8vw, 6rem); }
-      h1 { font-size: clamp(3rem, 7vw, 6.75rem); line-height: 1; letter-spacing: -.075em; margin: 0; }
-      header p { max-width: 35rem; margin: 1.5rem 0; font-size: clamp(1.1rem, 1.5vw, 1.35rem); color: var(--muted); }
-      header img { width: clamp(6rem, 20vw, 13rem); height: auto; }
-      .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem 1.4rem; }
-      .primary { border-radius: .4rem; background: var(--cta); color: var(--cta-text); font-weight: 650; text-decoration: none; padding: .55rem 1rem; }
-      .primary:hover { text-decoration: underline; }
-      .features { padding-block: 2rem; border-block: 1px solid var(--line); display: grid; grid-template-columns: repeat(3, 1fr); gap: 2rem; }
-      .features h2 { margin: 0 0 .4rem; font-size: 1.1rem; }
-      .features p, footer { margin-top: 0; color: var(--muted); }
-      footer { padding-block: 1.5rem 3rem; }
-      @media (max-width: 40rem) {
-        header { grid-template-columns: 1fr; gap: 1.5rem; }
-        header img { grid-row: 1; }
+      body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.6 system-ui, sans-serif; }
+      a { color: inherit; text-underline-offset: .22em; }
+      a:hover { color: var(--accent); }
+      a:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+      img { display: block; max-width: 100%; height: auto; }
+      h1, h2, h3, p { margin: 0; }
+      p { color: var(--muted); }
+      .wrap { width: min(73rem, 100% - 3rem); margin-inline: auto; }
+
+      .top { border-bottom: 1px solid var(--line); }
+      .top-inner, .brand, nav { display: flex; align-items: center; }
+      .top-inner { justify-content: space-between; flex-wrap: wrap; gap: .75rem 1.5rem; min-height: 4.3rem; padding-block: .7rem; }
+      .brand { gap: .65rem; font-weight: 700; text-decoration: none; }
+      .brand img { width: 2.125rem; }
+      nav { flex-wrap: wrap; gap: .5rem 1.5rem; }
+      nav a { font-size: .9375rem; font-weight: 550; text-decoration: none; }
+      nav a:hover { text-decoration: underline; }
+
+      .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center; gap: clamp(2rem, 5vw, 5rem); padding-block: clamp(3.5rem, 8vw, 7rem); }
+      h1 { font-size: clamp(3rem, 6vw, 6rem); line-height: .98; letter-spacing: -.047em; font-weight: 710; text-wrap: balance; }
+      .lead { font-size: clamp(1.08rem, 1.4vw, 1.25rem); margin-top: 1.35rem; max-width: 37rem; }
+      .platform { margin-top: .8rem; color: var(--accent); font-size: .875rem; font-weight: 650; }
+      .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .7rem 1rem; margin-top: 1.65rem; }
+      .button { display: inline-flex; align-items: center; min-height: 2.75rem; padding: .53rem 1rem; border: 1px solid var(--line); border-radius: .45rem; background: var(--surface); font-weight: 680; text-decoration: none; }
+      .primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+      .primary:hover { color: var(--on-accent); text-decoration: underline; }
+      .showcase { display: grid; place-items: center; aspect-ratio: 16 / 10; border: 1px solid var(--line); border-radius: 1rem; background: radial-gradient(ellipse at center, var(--surface), transparent 72%) var(--shade); }
+      .showcase img { width: clamp(6.5rem, 37%, 12rem); filter: drop-shadow(0 .7rem 1rem #0d252739); }
+
+      .section { padding-block: clamp(2.6rem, 5.6vw, 4.75rem); border-top: 1px solid var(--line); }
+      h2 { font-size: clamp(1.8rem, 3.55vw, 3rem); line-height: 1.09; letter-spacing: -.039em; text-wrap: balance; }
+      h3 { font-size: 1.18rem; line-height: 1.3; letter-spacing: -.022em; }
+      .features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; margin: 1.85rem 0 0; list-style: none; }
+      .features li { padding: .25rem clamp(1rem, 3.1vw, 2.5rem); border-inline-start: 1px solid var(--line); }
+      .features li:first-child { padding-inline-start: 0; border: 0; }
+      .features li:last-child { padding-inline-end: 0; }
+      .features p, .build p, .custom p { margin-top: .6rem; max-width: 62ch; }
+      .build { display: grid; align-items: center; grid-template-columns: minmax(0, .97fr) minmax(0, 1.03fr); gap: clamp(1.9rem, 5vw, 4.25rem); }
+      .links { display: flex; flex-wrap: wrap; gap: .45rem 1.25rem; margin-top: 1rem; font-weight: 600; font-size: .9375rem; }
+      .links a { color: var(--accent); }
+      pre, code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+      p code { font-size: .91em; overflow-wrap: anywhere; }
+      pre { margin: 0; max-width: 100%; padding: clamp(1rem, 2.5vw, 1.55rem); border-radius: .7rem; background: #192826; color: #edf7f3; font-size: .875rem; overflow-x: auto; }
+      .code-panel { min-width: 0; }
+      .code-panel p { font-size: .875rem; }
+      .custom { background: var(--surface); border: 1px solid var(--line); border-radius: .8rem; padding: clamp(1.55rem, 4vw, 2.65rem); margin-bottom: clamp(2.6rem, 5.6vw, 4.75rem); }
+      footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem 1.5rem; padding-block: 1.25rem 2.25rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+
+      @media (max-width: 52rem) {
+        .hero, .build { grid-template-columns: 1fr; }
+        .hero { gap: 2rem; }
+        h1 { max-width: 12ch; }
+      }
+      @media (max-width: 39rem) {
+        .wrap { width: calc(100% - 2rem); }
+        .top-inner { gap: .8rem; }
+        nav { gap: .45rem 1rem; }
         .features { grid-template-columns: 1fr; gap: 1rem; }
+        .features li { border-inline-start: 0; padding: 1rem 0 0; border-top: 1px solid var(--line); }
+        .features li:first-child { padding-top: 0; }
       }
     </style>
   </head>
   <body>
-    <main>
-      <header>
+    <header class="top">
+      <div class="wrap top-inner">
+        <a class="brand" href="./">
+          <img src="./docs/assets/nano-technology.png" width="512" height="512" alt="">
+          Nano Installer
+        </a>
+        <nav aria-label="Main navigation">
+          <a href="./docs/">Docs</a>
+          <a href="https://github.com/nick2781/nano-installer/releases/latest">Releases</a>
+          <a href="https://github.com/nick2781/nano-installer">GitHub</a>
+        </nav>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="hero" aria-labelledby="home-title">
         <div>
-          <h1>Nano Installer</h1>
-          <p>Build a native Windows installer from your application files, interface layout and project configuration.</p>
+          <h1 id="home-title">Nano Installer</h1>
+          <p class="lead">Build native Windows installers, uninstallers and updates from a declarative project. Package your application, wizard pages and translations into a self-contained setup executable.</p>
+          <p class="platform">Windows 10 (1803+) · x64</p>
           <div class="actions">
-            <a class="primary" href="./docs/">Read the docs</a>
-            <a href="https://github.com/nick2781/nano-installer/releases/latest">Download</a>
-            <a href="https://github.com/nick2781/nano-installer">GitHub</a>
+            <a class="button primary" href="./docs/quick-start/">Build your first setup</a>
+            <a class="button" href="https://github.com/nick2781/nano-installer/releases/latest">Download</a>
           </div>
         </div>
-        <img src="./docs/assets/nano-technology.png" width="512" height="512" alt="">
-      </header>
-      <section class="features" aria-label="Project features">
-        <div>
-          <h2>Native setup</h2>
-          <p>Build a self-contained installer with branded pages and localized text.</p>
+        <div class="showcase">
+          <img src="./docs/assets/nano-technology.png" width="512" height="512" alt="">
         </div>
+      </section>
+
+      <section class="section" aria-labelledby="lifecycle-title">
+        <h2 id="lifecycle-title">Package, upgrade and uninstall</h2>
+        <ul class="features" role="list">
+          <li>
+            <h3>Ship a native setup</h3>
+            <p>Bundle a ZIP or 7z payload with the setup runtime and an embedded uninstaller. For managed deployments, wrap the executable in an MSI or enable silent installation.</p>
+          </li>
+          <li>
+            <h3>Upgrade an installed app</h3>
+            <p>Install a full release in place or build a smaller delta from the previous payload. A failed upgrade rolls back changes to the installed version.</p>
+          </li>
+          <li>
+            <h3>Remove installed files</h3>
+            <p>The uninstaller reads the installation manifest to remove recorded files and entries. User data is preserved by default.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="section build" aria-labelledby="build-title">
         <div>
-          <h2>Upgrades and rollback</h2>
-          <p>Ship incremental updates and recover the installed version when an upgrade fails.</p>
+          <h2 id="build-title">Build from a project folder</h2>
+          <p>Put your configuration, layout files and application payload in a project folder. The visual builder checks those inputs and shows the build log. The CLI drives the same build engine for automated release jobs.</p>
+          <p>Use the builder and all three runtime executables from the same release. The quick start includes a complete sample project.</p>
+          <div class="links">
+            <a href="./docs/guides/visual-builder/">Visual builder</a>
+            <a href="./docs/reference/cli/">CLI reference</a>
+          </div>
         </div>
-        <div>
-          <h2>Build automation</h2>
-          <p>Package releases from the CLI and extend installation steps with scripts or plugins.</p>
+        <div class="code-panel">
+          <pre tabindex="0" aria-label="Build a setup in PowerShell"><code>$builder = ".\nano-installer-cli-&lt;version&gt;-windows-x64.exe"
+&amp; $builder inspect --project .\my-app
+&amp; $builder build --project .\my-app</code></pre>
+          <p>Replace <code>&lt;version&gt;</code> with the downloaded version. The build writes the setup to the project's <code>dist/</code> directory by default.</p>
+        </div>
+      </section>
+
+      <section class="custom" aria-labelledby="custom-title">
+        <h2 id="custom-title">Customize the wizard</h2>
+        <p>Define your own pages in JSON or XML and load the interface text from locale files. Add optional components, or extend installation and removal with Rhai scripts or C ABI plugins.</p>
+        <div class="links">
+          <a href="./docs/guides/page-layout/">Page layouts</a>
+          <a href="./docs/guides/custom-steps/">Rhai scripting</a>
+          <a href="./docs/guides/plugins/">Plugin ABI</a>
+          <a href="./docs/guides/distribution/">Deployment and signing</a>
         </div>
       </section>
     </main>
-    <footer><a href="./docs/zh-CN/" lang="zh-CN">简体中文文档</a></footer>
+    <footer class="wrap">
+      <a href="https://github.com/nick2781/nano-installer/blob/main/LICENSE">MIT license</a>
+      <a href="./docs/zh-CN/" lang="zh-CN">简体中文文档</a>
+    </footer>
   </body>
 </html>
