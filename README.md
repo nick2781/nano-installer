@@ -83,4 +83,4 @@ Everything — configuration, layouts, scripting, signing, and NSIS migration �
 
 > **Note:** Targets **Windows 10 (build 1803+) x64** and later. Upstream releases and generated setups are unsigned by default — plug your signing command into `finalize.installer` / `finalize.uninstaller` before public distribution (see [CODE_SIGNING.md](CODE_SIGNING.md)).
 
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [MIT License](LICENSE) *(Rust source is MIT-licensed; `examples/TapTap` branding & screenshots in `assets/` belong to 易玩（上海）网络科技有限公司).*
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [MIT License](LICENSE)

@@ -247,6 +247,7 @@ Rust doc comment，再退回用例名。
 | `bundle_index_ignores_images_without_a_footer` | 没有页脚的镜像不算捆绑数据：随便一个文件读出来没有索引。页脚长度字段比文件本身还大的那份被当成错误，而不是有效的捆绑数据。 |
 | `bundle_index_reads_a_bundle_that_a_signature_follows` | 签过名的安装包还是安装包，而 Authenticode 把证书表追加在构建写下的所有内容之后，从文件最后几个字节读页脚的做法正好会把它报成根本没有捆绑数据。 |
 | `bundle_index_streams_entries_without_loading_the_payload` | 捆绑索引按条目读取。3MB 多的应用文件读回来和打包的字节完全一致，流式复制到磁盘的文件也逐字节相同。界面用的文件集里没有应用文件，读不存在的条目则报错，且不留下文件。 |
+| `button_icons_input_sizing_and_dialog_style_parse_cleanly` | 声明式按钮图标、右侧徽章样式、单行输入框尺寸以及自定义弹窗样式都能正确解析，并保留各项配置字段。 |
 | `byte_index_walks_characters_not_bytes` | 字符下标转成字节下标时按字符边界走，所以在多字节字符的字段里插入文字，不会破坏前后的字符。下标超出长度就停在末尾。 |
 | `codes_stay_the_same_across_a_rebuild_and_the_upgrade_code_outlives_a_version` | 同一个产品两次构建得到相同的产品码与升级码。否则装过旧包的人既升不了级，也卸不掉。版本变了，产品码跟着变，升级码不变。 |
 | `command_arguments_are_quoted` | 命令行参数带空格时加上引号，参数里的引号被转义。 |
@@ -276,7 +277,7 @@ Rust doc comment，再退回用例名。
 | `image_style_supports_plain_path_destination_and_fade` | 图片写法两种都认：只写路径时整块控件都用这张图，完全不透明。写 `file`、`dest`、`fade` 时，目标矩形的宽高由坐标算出来，透明度按 `fade` 取。 |
 | `inspection_findings_reach_the_sidebar_and_the_log` | 一次检查发现的问题要同时进侧栏和日志。用例造出指南列的那三种：只有 1x 没有 2x 的 PNG，缺了默认语言定义过的页面文案的语言，以及列了却没有对应文件的语言。同一次检查要既填上侧栏显示的条数，又写下日志里的行。 |
 | `inspection_time_is_explicit_and_stable` | 检查时间格式化成固定宽度的 `2026-09-15 13:04`，月和日补零。 |
-| `inspects_taptap_project_without_dpi_warnings` | 检查示例工程 TapTap：名字、版本、文件版本、应用文件格式、卸载程序名字、默认安装路径、卸载程序图标和应用文件大小都对得上，而且一条告警都没有。示例应用文件不在仓库里时，这条用例跳过。 |
+| `inspects_custom_skin_project_without_dpi_warnings` | 检查示例工程 Prism Studio：名字、版本、文件版本、应用文件格式、卸载程序名字、默认安装路径、卸载程序图标和应用文件大小都对得上，而且一条告警都没有。示例应用文件不在仓库里时，这条用例跳过。 |
 | `install_button_uses_xml_images_for_interaction_state` | 安装按钮的状态图来自布局。条件没满足时用 `disabled-image`，满足后用 `normal-image`，悬停和按下各自换成对应的图。没有条件的按钮只用普通和禁用两张。 |
 | `installing_over_an_existing_installation_drops_stale_files` | 用这个版本覆盖上一个版本会替换产品，并删掉新应用文件里不再有的文件。 |
 | `a_script_driven_install_replaces_its_own_previous_version` | 安装由工程自己的脚本驱动时，也能装在自己的上一版之上：应用文件的文件都已在目录里，运行仍然知道自己部署了什么，卸载仍会把这些文件带走。 |
@@ -300,6 +301,7 @@ Rust doc comment，再退回用例名。
 | `orders_versions_the_way_a_rule_means_them` | `at_least` 按点分数字判断大小：四位版本号、.NET 那种纯数字的 `Release`、缺段的版本号（缺的算 0，所以 `14.0.1` 大于 `14.0`）各按预期给出答案。 |
 | `out_of_range_pages_fall_back_to_the_first_layout` | 安装模式取到 `installingpage.xml` 和 `finishpage.xml`，卸载模式取到 `uninstallingpage.xml` 和 `uninstallpage.xml`。页码越界时退回第一份布局。两个模式的页面总数都是 3。 |
 | `out_of_range_progress_and_both_status_forms_do_not_disturb_the_install` | 进度设成负数、超过 100 或非数字，以及两种形式的状态文字，都不会打断安装：部署照常完成，清单文件写好，模式和取消状态也照常读得到。 |
+| `overwrites_existing_directory_preserving_unrelated_files` | 向已存在且没有清单的目录安装时，会就地覆盖同名载荷文件，同时保留目录里原有的无关用户文件。 |
 | `padding_and_margin_take_one_to_four_values_and_their_single_side_forms` | `padding` 和 `margin` 接受一到四个值，按 CSS 的写法分到四边。单边写法独立生效，并覆盖简写里那一边。两个属性互不干扰，所有值都按 96 DPI 计算并随显示缩放。 |
 | `parameter_fields_use_the_available_work_area` | 参数面板里的输入框宽度按可用工作区算出来，扣掉标签、浏览按钮和两处间距，宽度不够时保底 120。 |
 | `parameters_carry_the_package_the_user_asked_for_into_the_request` | 勾上包之后，它真的进了构建请求，也出现在等价命令行预览里。没勾时，请求里没有它，预览里也没有 `--msi`。路径留在界面上却没有进请求，就等于这次发布根本没有包，而且没人看得出来。 |
@@ -340,7 +342,6 @@ Rust doc comment，再退回用例名。
 | `refuses_an_unknown_component_key` | 组件条目里拼错的键会被拒绝。这张表只认 `id`、`payload`、`default`、`required`，多出来的键会报出第几个组件和键名，免得工程以为那条设置已经生效。 |
 | `refuses_an_unknown_page_key` | 向导页条目里多写的键会被拒绝，并指出是第几页，防止一个多打的键悄悄沉在配置里。 |
 | `refuses_relative_or_root_installation` | 安装目标必须是绝对路径，相对路径和盘符根目录都被拒绝。 |
-| `refuses_to_install_over_a_directory_it_did_not_create` | 目标目录已经存在、里面还有你的文件时，读取上次安装和部署都失败。你的文件原样留着，也不写清单文件。 |
 | `refuses_two_components_that_share_an_id_or_a_payload` | 两个组件不能共用一个 `id` 或一个归档。同名 `id` 让一个复选框代表两个组件，同一个归档让它们无法分别勾选。两种都在构建期拒绝。 |
 | `refuses_two_pages_answering_to_one_id` | 同一个页面列表里两页共用一个 id 会被构建时拒绝：页面钩子按 id 点名，一个 id 两页会让向导走到排在前面的那一页。 |
 | `refuses_two_pages_claiming_one_role` | 两个页面都声明同一个职责会被拒绝，并点出是第几页，免得任务报到哪一页变得看运气。 |
@@ -370,8 +371,8 @@ Rust doc comment，再退回用例名。
 | `status_source_replaces_placeholder_text_with_the_published_step` | `value-source="status"` 的标签在步骤发布时显示该步骤的翻译文字。没有发布的步骤时，保留布局里写死的占位文字。 |
 | `swap_with_rollback_replaces_target_and_restores_on_failure` | 激活成功后，新文件替换原文件，原文件留作备份。激活失败时会还原原文件并保留候选文件。 |
 | `tab_reaches_every_control_in_the_order_the_page_lays_them_out` | 键盘到得了的控件，按布局声明它们的顺序排好，各自带着自己被放下的那个矩形。Tab 因此走的是读页面的人从上往下看到的顺序，布局不必另外维护一套编号。带动作的控件同时记着按下去做什么，输入框则不带动作，因为那里的按键是打字。 |
-| `taptap_first_page_places_controls_at_192_dpi` | 在 2 倍缩放下加载示例工程首页：窗口是 1440×900，图层数和顺序符合布局。页面底色、语言选择框、最小化和关闭按钮的位置与透明度，都按倍率算对。 |
-| `taptap_uninstaller_buttons_have_distinct_hit_regions` | 示例卸载页上卸载和取消两个按钮的点击区域不重叠，卸载键完全在取消键右侧。 |
+| `custom_skin_first_page_places_controls_at_192_dpi` | 在 2 倍缩放下加载示例工程首页：窗口是 1440×900，图层数和顺序符合布局。页面底色、语言选择框、最小化和关闭按钮的位置与透明度，都按倍率算对。 |
+| `custom_skin_uninstaller_buttons_have_distinct_hit_regions` | 示例卸载页上卸载和取消两个按钮的点击区域不重叠，卸载键完全在取消键右侧。 |
 | `text_colors_read_as_rgb_with_or_without_an_alpha_channel` | 颜色写六位和写八位都读成同一个 RGB。画文字时忽略 alpha，字节顺序是 RGB 而不是 BGR。读不懂的颜色画成白色。 |
 | `the_boxes_the_page_carries_decide_which_components_install` | 在真窗口里勾上一个组件，再清掉页面上已经勾着的另一个。装完之后，被勾中的那个组件的文件在盘上，被清掉的那个不在，而页面上没有复选框的组件按工程的 `required` 与 `default` 决定。四个组件四种规则，一次安装全走一遍。 |
 | `the_end_of_the_declared_order_is_an_end` | 声明的顺序走到最后一页就是尽头，报出「没有下一页」而不是绕回去。钩子这时仍可以点名一页，把向导从最后一页带走。 |

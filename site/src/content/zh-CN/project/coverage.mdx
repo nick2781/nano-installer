@@ -41,12 +41,12 @@ sidebar:
 | 配置 | 测试用例 |
 | --- | --- |
 | `project.name` | `uninstaller_metadata_uses_project_version_and_configured_name`、`a_silent_install_writes_the_shortcuts_and_the_autostart_entry`、`a_built_setup_installs_its_payload_and_registers_an_uninstall_entry` |
-| `project.version`、`project.file_version` | `version::tests::parses_numeric_windows_versions`、`project_file_version_overrides_release_version_for_pe`、`inspects_taptap_project_without_dpi_warnings` |
+| `project.version`、`project.file_version` | `version::tests::parses_numeric_windows_versions`、`project_file_version_overrides_release_version_for_pe`、`inspects_custom_skin_project_without_dpi_warnings` |
 | `project.description`、`project.publisher`、`project.copyright`、`project.output_name` | `version::tests::builds_unicode_version_resource` |
 | `output.installer_name` | `the_summary_reports_what_the_project_declares`、`reset_output_restores_the_dist_path_named_by_the_project` |
 | `output.installer_icon` | `window_icon_uses_the_brand_asset`、`icon::tests::parses_ico_and_creates_group_directory`、`icon::tests::rejects_ico_image_outside_file` |
 | `output.uninstaller_name` | `uninstaller_name_rejects_directory_components`、`uninstaller_metadata_uses_project_version_and_configured_name` |
-| `output.uninstaller_icon` | `inspects_taptap_project_without_dpi_warnings` |
+| `output.uninstaller_icon` | `inspects_custom_skin_project_without_dpi_warnings` |
 | `finalize.installer`、`finalize.uninstaller`、`finalize.package` | `a_finalize_command_runs_on_the_finished_setup_and_uninstaller`、`a_finalize_command_that_fails_stops_the_build`、`a_finalize_command_runs_on_the_package_a_build_writes`、`a_finalize_command_that_refuses_the_package_stops_the_build`、`refuses_a_finalize_command_that_is_not_there` |
 | `install.default_path` | `configured_install_paths_are_expanded`、`an_explicit_install_path_wins_over_the_configured_one`、`a_run_without_any_install_path_is_refused`、`a_configured_percent_path_is_expanded_and_used`、`an_explicit_directory_wins_over_the_configured_one` |
 | `install.exe_name` | `a_payload_without_the_declared_executable_is_refused`、`an_install_script_that_never_deploys_the_executable_is_refused` |
@@ -71,7 +71,7 @@ sidebar:
 | `advanced.silent_mode_support`、`advanced.uninstall_mode_support` | `a_project_without_silent_support_refuses_a_windowless_install`、`a_project_without_silent_support_refuses_a_windowless_uninstall`、`a_project_that_did_not_opt_in_refuses_a_windowless_run` |
 | 应用文件格式判定 | `the_payload_format_selects_the_runtime_that_gets_embedded`、`zip_backend_rejects_invalid_archive`、`zip_backend_rejects_paths_outside_destination`、`rejects_unsafe_7z_paths` |
 | `installer_config.json` 里这个构建器不读的键 | `accepts_a_configuration_of_read_settings`、`leaves_a_section_of_the_projects_own_alone`、`refuses_a_setting_that_does_nothing`、`refuses_a_misspelled_setting`、`refuses_a_section_that_does_nothing`、`refuses_an_unknown_page_key`、`refuses_a_page_role_the_runtime_does_not_run`、`refuses_two_pages_claiming_one_role`、`reports_every_problem_at_once`、`the_example_project_matches_the_schema`、`the_migrated_example_matches_the_schema` |
-| 构建告警 | `an_asset_without_its_density_pair_is_reported`、`a_translation_missing_page_text_is_reported`、`a_supported_locale_without_a_file_is_reported`、`inspects_taptap_project_without_dpi_warnings`、`a_validation_message_the_page_asks_for_is_reported` |
+| 构建告警 | `an_asset_without_its_density_pair_is_reported`、`a_translation_missing_page_text_is_reported`、`a_supported_locale_without_a_file_is_reported`、`inspects_custom_skin_project_without_dpi_warnings`、`a_validation_message_the_page_asks_for_is_reported` |
 
 ## 页面与控件
 
@@ -118,7 +118,7 @@ sidebar:
 | 有 `pick_directory` 动作的按钮打开外壳自己的选目录对话框，关掉它不改变向导 | `a_browse_button_opens_the_folder_picker_and_leaving_it_changes_nothing` |
 | 窗口摆放和缩放 | `a_window_is_centred_and_clamped_to_its_work_area`、`a_placed_window_is_pulled_back_inside_its_work_area`、`a_display_scales_the_layout_by_its_own_dpi` |
 | 从窗口停掉正在跑的任务（`cancel` 按钮、确认后的 `close_confirm`） | `a_cancel_button_stops_the_project_script_and_leaves_nothing_installed` |
-| 示例工程自己的页面 | `taptap_first_page_places_controls_at_192_dpi`、`taptap_uninstaller_buttons_have_distinct_hit_regions`、`progress_pages_render_every_control_they_declare` |
+| 示例工程自己的页面 | `custom_skin_first_page_places_controls_at_192_dpi`、`custom_skin_uninstaller_buttons_have_distinct_hit_regions`、`progress_pages_render_every_control_they_declare` |
 
 ## 项目脚本
 
@@ -156,7 +156,7 @@ sidebar:
 | 全新安装：文件、清单文件（manifest）、注册项 | `installs_a_fresh_directory_and_records_the_manifest`、`a_built_setup_installs_its_payload_and_registers_an_uninstall_entry` |
 | 卸载项：容量、静默卸载命令，还有不提供修改和修复的标记 | `the_uninstall_entry_reports_the_size_the_quiet_uninstall_and_no_repair`、`the_reported_size_counts_every_owned_file` |
 | 配置路径展开，显式目录优先 | `configured_install_paths_are_expanded`、`an_explicit_install_path_wins_over_the_configured_one`、`a_configured_percent_path_is_expanded_and_used`、`an_explicit_directory_wins_over_the_configured_one` |
-| 拒绝装进不是自己创建的目录 | `refuses_to_install_over_a_directory_it_did_not_create`、`refuses_a_foreign_manifest_at_the_destination`、`refuses_relative_or_root_installation` |
+| 处理已有目录与他方清单 | `overwrites_existing_directory_preserving_unrelated_files`、`refuses_a_foreign_manifest_at_the_destination`、`refuses_relative_or_root_installation` |
 | 更新包：只带字节变了的文件，装之前先在机器上核对它做出来的那一版 | `an_update_package_carries_only_what_changed`、`an_update_package_refuses_a_machine_it_does_not_fit`、`an_update_leaves_a_target_that_already_holds_the_bytes`、`files_are_compared_by_their_bytes_in_chunks`、`an_unchanged_file_is_kept_rather_than_carried`、`a_changed_or_new_file_travels_in_the_update`、`a_file_that_moved_in_size_travels`、`a_tree_is_described_by_its_installed_paths`、`a_plan_round_trips_through_its_json` |
 | 内容切成组件的工程做不出更新包 | `a_component_project_is_refused_an_update_package` |
 | 升级：替换版本、删掉陈旧文件、保留别人的文件 | `an_upgrade_replaces_the_previous_version_and_drops_stale_files`、`installing_over_an_existing_installation_drops_stale_files`、`an_upgrade_keeps_a_file_the_payload_does_not_own` |

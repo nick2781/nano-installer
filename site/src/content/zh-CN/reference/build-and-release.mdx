@@ -52,7 +52,7 @@ target/release/
 构建安装包时会顺带审计一次，因为 `scripts/audit_application_manifest.ps1` 会读回清单资源，核对权限
 级别和 DPI 行为是否和项目配置一致。悄悄丢掉管理员权限声明的安装包会让构建失败，而不是发出去。
 
-发布将构建器、GUI 和三个运行时各自上传，共五个可执行文件。要构建 TapTap 示例，在本机传入
+发布将构建器、GUI 和三个运行时各自上传，共五个可执行文件。要构建 Prism Studio 示例，在本机传入
 `-Project`。加 `-Msi` 可验收集中部署。脚本还会提取示例的 `uninst.exe`，检查导入表与版本资源。
 
 手工推 tag 后，`scripts/audit_release_evidence.ps1` 会先确认该提交最新一次整套检查已通过。
@@ -81,7 +81,7 @@ subject 摘要和下载文件一致，并确认 workflow 是这个仓库的 `Rel
 值得同一条规矩。
 </Aside>
 
-示例应用文件 `examples/TapTap/payload/app.7z` 没有存进仓库，所以上面的 CI job 只构建工具链。安装包级
+示例应用文件 `examples/custom-skin/payload/app.7z` 没有存进仓库，所以上面的 CI job 只构建工具链。安装包级
 验证放在独立的 `setup-end-to-end` job：`crates/nano-installer-core/tests/e2e_setup.rs` 自己写出一份
 项目，用它构建安装包，再运行这个安装包和它部署出来的卸载程序。fixture 不含任何产品应用文件和第三方
 素材，装到临时目录里，注册到每个用例自己的注册表键下，所以这个 job 不需要虚拟机，也不和别的运行
@@ -193,7 +193,7 @@ subject 摘要和下载文件一致，并确认 workflow 是这个仓库的 `Rel
 1. 取回这个 tag 的全部资源。
 2. 逐个重算摘要，和 `SHA256SUMS.txt` 对照。
 3. 读构建器与 GUI 的版本资源，要求与 tag 一致。
-4. 除非加 `-SkipUi`，用**下载来的**构建器与运行时构建 TapTap 示例：示例声明的每一页都真的跑一遍，
+4. 除非加 `-SkipUi`，用**下载来的**构建器与运行时构建 Prism Studio 示例：示例声明的每一页都真的跑一遍，
    并对照工程自己的布局逐项检查。
 
 </Steps>
@@ -263,9 +263,9 @@ nano-installer-native-x64.exe build --project <目录> --msi <安装包.msi>
 
 ```powershell
 # 静默装到指定目录
-msiexec /i TapTap.msi /qn /norestart INSTALLDIR="D:\Programs\TapTap"
+msiexec /i PrismStudio.msi /qn /norestart INSTALLDIR="D:\Programs\Prism Studio"
 # 再卸掉；包会到它自己记下的位置去找产品
-msiexec /x TapTap.msi /qn /norestart
+msiexec /x PrismStudio.msi /qn /norestart
 ```
 
 `install.require_admin` 决定 MSI 按整机还是按用户安装，默认目录分别是

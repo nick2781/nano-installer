@@ -477,8 +477,8 @@ mod tests {
     #[test]
     fn the_example_projects_scripts_parse() {
         for relative in [
-            "../../examples/TapTap/scripts/install.rhai",
-            "../../examples/TapTap/scripts/uninstall.rhai",
+            "../../examples/custom-skin/scripts/install.rhai",
+            "../../examples/custom-skin/scripts/uninstall.rhai",
             "../../examples/nsis-migration/migrated/scripts/install.rhai",
             "../../examples/nsis-migration/migrated/scripts/uninstall.rhai",
             "../../examples/updater-bootstrapper/scripts/bootstrap.rhai",
@@ -2733,8 +2733,8 @@ mod tests {
         assert!(!api_file::is_file_locked(&lock_file));
 
         let groups =
-            api_system::regex_captures(r"taptap_([a-z0-9]+)_(\d+)\.exe", "taptap_sem123_2026.exe")?;
-        assert_eq!(groups, vec!["taptap_sem123_2026.exe", "sem123", "2026"]);
+            api_system::regex_captures(r"prism_([a-z0-9]+)_(\d+)\.exe", "prism_sem123_2026.exe")?;
+        assert_eq!(groups, vec!["prism_sem123_2026.exe", "sem123", "2026"]);
         assert!(api_system::regex_captures(r"nomatch", "abc")?.is_empty());
 
         assert_eq!(

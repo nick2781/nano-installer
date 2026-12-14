@@ -293,15 +293,16 @@ pub(super) fn audit(config: &Value) -> Result<()> {
                         for (dialog_key, dialog_val) in table {
                             let dpath = format!("{path}.{dialog_key}");
                             if !DIALOG_KEYS.contains(&dialog_key.as_str()) {
-                                problems.push(format!(
-                                    "{dpath}: is not a supported dialog setting"
-                                ));
+                                problems
+                                    .push(format!("{dpath}: is not a supported dialog setting"));
                                 continue;
                             }
                             if matches!(dialog_key.as_str(), "background" | "border_color")
                                 && dialog_val
                                     .as_str()
-                                    .and_then(|raw| crate::ui_schema::parse_rgba_hex_color(raw).ok())
+                                    .and_then(|raw| {
+                                        crate::ui_schema::parse_rgba_hex_color(raw).ok()
+                                    })
                                     .is_none()
                             {
                                 problems.push(format!(
@@ -729,7 +730,7 @@ mod tests {
     #[test]
     fn the_example_project_matches_the_schema() {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../examples/TapTap/installer_config.json");
+            .join("../../examples/custom-skin/installer_config.json");
         let data = std::fs::read(&path).expect("the example project ships a configuration");
         let config: Value =
             serde_json::from_slice(&data).expect("the example configuration parses");

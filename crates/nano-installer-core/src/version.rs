@@ -451,19 +451,19 @@ mod tests {
     #[test]
     fn builds_unicode_version_resource() -> anyhow::Result<()> {
         let data = build_version_info(&VersionInfo {
-            product_name: "TapTap".to_string(),
+            product_name: "Prism Studio".to_string(),
             product_version: "1.0.0".to_string(),
-            file_description: "TapTap Installer".to_string(),
+            file_description: "Prism Studio Installer".to_string(),
             file_version: "1.0.0".to_string(),
             file_version_string: None,
-            company_name: Some("易玩（上海）网络科技有限公司".to_string()),
-            copyright: Some("© 2025 TapTap".to_string()),
+            company_name: Some("棱镜工作室科技有限公司".to_string()),
+            copyright: Some("© 2025 Prism Studio".to_string()),
             comments: Some("ch:sem".to_string()),
-            internal_name: "TapTap".to_string(),
-            original_filename: "TapTap_Setup.exe".to_string(),
+            internal_name: "Prism Studio".to_string(),
+            original_filename: "PrismStudio_Setup.exe".to_string(),
             language_id: language_id("zh-CN"),
         })?;
-        let company_utf16 = "易玩（上海）网络科技有限公司"
+        let company_utf16 = "棱镜工作室科技有限公司"
             .encode_utf16()
             .flat_map(u16::to_le_bytes)
             .collect::<Vec<_>>();
@@ -486,16 +486,16 @@ mod tests {
     #[test]
     fn uses_file_version_string_override_in_string_table() -> anyhow::Result<()> {
         let data = build_version_info(&VersionInfo {
-            product_name: "TapTap".to_string(),
+            product_name: "Prism Studio".to_string(),
             product_version: "2.3.4".to_string(),
-            file_description: "TapTap Installer".to_string(),
+            file_description: "Prism Studio Installer".to_string(),
             file_version: "2.3.4.0".to_string(),
             file_version_string: Some("987654321".to_string()),
             company_name: None,
             copyright: None,
             comments: None,
-            internal_name: "TapTap".to_string(),
-            original_filename: "TapTap_Setup.exe".to_string(),
+            internal_name: "Prism Studio".to_string(),
+            original_filename: "PrismStudio_Setup.exe".to_string(),
             language_id: language_id("en-US"),
         })?;
         let custom_utf16 = "987654321"

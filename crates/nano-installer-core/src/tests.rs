@@ -1058,20 +1058,20 @@ fn the_example_dialog_places_its_message_and_both_buttons() -> anyhow::Result<()
     let (mut files, _) = dialog_fixture();
     files.insert(
         "layouts/msgBox.xml".to_string(),
-        include_bytes!("../../../examples/TapTap/layouts/msgBox.xml").to_vec(),
+        include_bytes!("../../../examples/custom-skin/layouts/msgBox.xml").to_vec(),
     );
     files.insert(
         "assets/btn_dialog.png".to_string(),
-        include_bytes!("../../../examples/TapTap/assets/btn_dialog.png").to_vec(),
+        include_bytes!("../../../examples/custom-skin/assets/btn_dialog.png").to_vec(),
     );
     files.insert(
         "assets/btn_dialog_primary.png".to_string(),
-        include_bytes!("../../../examples/TapTap/assets/btn_dialog_primary.png").to_vec(),
+        include_bytes!("../../../examples/custom-skin/assets/btn_dialog_primary.png").to_vec(),
     );
     // The example's own translations, read the way the runtime reads them
     // when it opens the question.
     let locale: HashMap<String, String> = serde_json::from_slice(include_bytes!(
-        "../../../examples/TapTap/locales/zh-CN.json"
+        "../../../examples/custom-skin/locales/zh-CN.json"
     ))?;
     let question = locale
         .get("close_confirm_message")
@@ -1087,7 +1087,7 @@ fn the_example_dialog_places_its_message_and_both_buttons() -> anyhow::Result<()
     };
     files.insert(
         "locales/zh-CN.json".to_string(),
-        include_bytes!("../../../examples/TapTap/locales/zh-CN.json").to_vec(),
+        include_bytes!("../../../examples/custom-skin/locales/zh-CN.json").to_vec(),
     );
     let ui = load_layout(
         &files,
@@ -1159,7 +1159,7 @@ fn the_example_dialog_places_its_message_and_both_buttons() -> anyhow::Result<()
 /// the ones that only break on a user's machine.
 #[test]
 fn every_shipped_question_keeps_its_answers_inside_the_card() -> anyhow::Result<()> {
-    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/TapTap");
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/custom-skin");
     let layout = std::fs::read(project.join("layouts/msgBox.xml"))?;
     let mut checked = 0;
     for entry in std::fs::read_dir(project.join("locales"))? {
@@ -1668,88 +1668,88 @@ fn a_container_measures_the_edge_its_children_are_asked_for() -> anyhow::Result<
 }
 
 #[test]
-fn taptap_first_page_places_controls_at_192_dpi() -> anyhow::Result<()> {
+fn custom_skin_first_page_places_controls_at_192_dpi() -> anyhow::Result<()> {
     let mut files = HashMap::new();
     files.insert(
         "installer_config.json".to_string(),
-        include_bytes!("../../../examples/TapTap/installer_config.json").to_vec(),
+        include_bytes!("../../../examples/custom-skin/installer_config.json").to_vec(),
     );
     files.insert(
         "layouts/configpage.xml".to_string(),
-        include_bytes!("../../../examples/TapTap/layouts/configpage.xml").to_vec(),
+        include_bytes!("../../../examples/custom-skin/layouts/configpage.xml").to_vec(),
     );
     files.insert(
         "locales/zh-CN.json".to_string(),
-        include_bytes!("../../../examples/TapTap/locales/zh-CN.json").to_vec(),
+        include_bytes!("../../../examples/custom-skin/locales/zh-CN.json").to_vec(),
     );
     files.insert(
         "locales/en-US.json".to_string(),
-        include_bytes!("../../../examples/TapTap/locales/en-US.json").to_vec(),
+        include_bytes!("../../../examples/custom-skin/locales/en-US.json").to_vec(),
     );
     files.insert(
         "locales/ru.json".to_string(),
-        include_bytes!("../../../examples/TapTap/locales/ru.json").to_vec(),
+        include_bytes!("../../../examples/custom-skin/locales/ru.json").to_vec(),
     );
     let assets: [(&str, &[u8]); 15] = [
         (
             "bg_main@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/bg_main@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/bg_main@2x.png"),
         ),
         (
             "btn_minimize@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/btn_minimize@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/btn_minimize@2x.png"),
         ),
         (
             "btn_close@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/btn_close@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/btn_close@2x.png"),
         ),
         (
             "logo@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/logo@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/logo@2x.png"),
         ),
         (
             "v2_logo_tagline@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/v2_logo_tagline@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/v2_logo_tagline@2x.png"),
         ),
         (
             "btn_primary@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/btn_primary@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/btn_primary@2x.png"),
         ),
         (
             "btn_disabled@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/btn_disabled@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/btn_disabled@2x.png"),
         ),
         (
             "btn_hover@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/btn_hover@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/btn_hover@2x.png"),
         ),
         (
             "checkbox-2@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/checkbox-2@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/checkbox-2@2x.png"),
         ),
         (
             "checkbox-0@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/checkbox-0@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/checkbox-0@2x.png"),
         ),
         (
             "folder-icon@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/folder-icon@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/folder-icon@2x.png"),
         ),
         (
             "arrow-down@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/arrow-down@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/arrow-down@2x.png"),
         ),
         (
             "arrow-up@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/arrow-up@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/arrow-up@2x.png"),
         ),
         (
             "select-arrow@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/select-arrow@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/select-arrow@2x.png"),
         ),
         (
             "select-arrow-up@2x.png",
-            include_bytes!("../../../examples/TapTap/assets/select-arrow-up@2x.png"),
+            include_bytes!("../../../examples/custom-skin/assets/select-arrow-up@2x.png"),
         ),
     ];
     for (name, data) in assets {
@@ -1845,8 +1845,8 @@ fn taptap_first_page_places_controls_at_192_dpi() -> anyhow::Result<()> {
     assert_eq!(
         targets,
         [
-            "https://www.taptap.cn/doc/terms/",
-            "https://www.taptap.cn/doc/privacy-policy/"
+            "https://example.com/prism-studio/terms",
+            "https://example.com/prism-studio/privacy"
         ]
     );
     // A hit is the link run's own box, inside the label and smaller than it.
@@ -1959,7 +1959,7 @@ fn taptap_first_page_places_controls_at_192_dpi() -> anyhow::Result<()> {
     assert!(
         expanded_text
             .iter()
-            .any(|text| text == "C:\\Program Files\\TapTapTest")
+            .any(|text| text == "C:\\Program Files\\PrismStudio")
     );
     assert!(expanded_text.iter().any(|text| text == "所需空间：200 MB"));
     assert!(
@@ -2087,7 +2087,7 @@ fn formats_bound_disk_sizes() {
 #[test]
 fn resolves_and_queries_windows_disk_root() -> anyhow::Result<()> {
     let root =
-        disk_root(std::path::Path::new("C:\\Program Files\\TapTapTest")).expect("drive root");
+        disk_root(std::path::Path::new("C:\\Program Files\\PrismStudio")).expect("drive root");
     assert_eq!(root, std::path::PathBuf::from("C:\\"));
     let available = query_disk_free_bytes(&root)?;
     assert!(available > 0);
@@ -2097,28 +2097,25 @@ fn resolves_and_queries_windows_disk_root() -> anyhow::Result<()> {
 #[test]
 fn project_file_version_overrides_release_version_for_pe() -> anyhow::Result<()> {
     let config: serde_json::Value = serde_json::from_slice(include_bytes!(
-        "../../../examples/TapTap/installer_config.json"
+        "../../../examples/custom-skin/installer_config.json"
     ))?;
-    let info = installer_version_info(&config, std::path::Path::new("dist/TapTap_Setup.exe"))?;
-    assert_eq!(config["project"]["version"], "2026.9.22-rel.1");
-    assert_eq!(info.file_version, "2026.9.22");
-    assert_eq!(info.product_version, "2026.9.22");
+    let info = installer_version_info(&config, std::path::Path::new("dist/PrismStudio_Setup.exe"))?;
+    assert_eq!(config["project"]["version"], "2026.12.14-rel.1");
+    assert_eq!(info.file_version, "2026.12.14");
+    assert_eq!(info.product_version, "2026.12.14");
     Ok(())
 }
 
 #[test]
 fn uninstaller_metadata_uses_project_version_and_configured_name() -> anyhow::Result<()> {
     let config: serde_json::Value = serde_json::from_slice(include_bytes!(
-        "../../../examples/TapTap/installer_config.json"
+        "../../../examples/custom-skin/installer_config.json"
     ))?;
     let info = uninstaller_version_info(&config, "uninst.exe");
-    assert_eq!(info.file_version, "2026.9.22");
+    assert_eq!(info.file_version, "2026.12.14");
     assert_eq!(info.original_filename, "uninst.exe");
-    assert_eq!(info.file_description, "TapTap Uninstaller");
-    assert_eq!(
-        info.company_name.as_deref(),
-        Some("易玩（上海）网络科技有限公司")
-    );
+    assert_eq!(info.file_description, "Prism Studio Uninstaller");
+    assert_eq!(info.company_name.as_deref(), Some("Prism Studio Labs"));
     Ok(())
 }
 
@@ -2165,7 +2162,7 @@ fn the_uninstaller_is_deleted_and_the_empty_directory_follows_it() -> anyhow::Re
 #[test]
 fn runtime_modes_select_distinct_layout_lists() -> anyhow::Result<()> {
     let config: serde_json::Value = serde_json::from_slice(include_bytes!(
-        "../../../examples/TapTap/installer_config.json"
+        "../../../examples/custom-skin/installer_config.json"
     ))?;
     assert_eq!(
         runtime_layout_path_at(&config, RuntimeMode::Installer, 0)?,
@@ -2316,8 +2313,8 @@ fn a_page_id_finds_the_page_that_carries_it() {
 }
 
 #[test]
-fn taptap_uninstaller_buttons_have_distinct_hit_regions() -> anyhow::Result<()> {
-    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/TapTap");
+fn custom_skin_uninstaller_buttons_have_distinct_hit_regions() -> anyhow::Result<()> {
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/custom-skin");
     let bundle = pack_project_with_progress(
         &project,
         Vec::new(),
@@ -2354,13 +2351,13 @@ fn taptap_uninstaller_buttons_have_distinct_hit_regions() -> anyhow::Result<()> 
     Ok(())
 }
 
-/// Loads one wizard page of the TapTap example at 96 DPI.
-fn taptap_page(
+/// Loads one wizard page of the custom-skin example at 96 DPI.
+fn custom_skin_page(
     mode: RuntimeMode,
     page_index: usize,
     interaction: &InteractionState,
 ) -> anyhow::Result<RuntimeUi> {
-    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/TapTap");
+    let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/custom-skin");
     let bundle = pack_project_with_progress(
         &project,
         Vec::new(),
@@ -2584,7 +2581,7 @@ fn a_selection_band_covers_the_characters_it_selects() {
 
 #[test]
 fn a_double_click_selects_the_word_under_the_pointer() {
-    let words = "C:\\Program Files\\TapTap";
+    let words = "C:\\Program Files\\PrismStudio";
     // A word: letters and digits run together, so the directory name is one
     // selection rather than one character.
     assert_eq!(word_range(words, 3), (3, 10));
@@ -2597,16 +2594,17 @@ fn a_double_click_selects_the_word_under_the_pointer() {
     // An underscore is part of the word it joins.
     assert_eq!(word_range("install_dir", 4), (0, 11));
     // Presses outside the text have nothing to select.
-    assert_eq!(word_range(words, words.chars().count()), (23, 23));
+    let end = words.chars().count();
+    assert_eq!(word_range(words, end), (end, end));
     assert_eq!(word_range("", 0), (0, 0));
 }
 
 #[test]
 fn word_keys_stop_at_the_boundaries_they_delete() {
-    let text = "C:\\Program Files\\TapTap";
+    let text = "C:\\Program Files\\PrismStudio";
     // Ctrl+Backspace from the end takes the last name and stops at the
     // separator, leaving the separator in place.
-    assert_eq!(word_start_before(text, 23), 17);
+    assert_eq!(word_start_before(text, text.chars().count()), 17);
     // A second one takes the separator on its own.
     assert_eq!(word_start_before(text, 17), 16);
     // Repeated presses walk the whole path down to its start and stop there.
@@ -3020,7 +3018,7 @@ fn progress_bar_clips_its_sprite_to_the_completed_share() -> anyhow::Result<()> 
     let mut files: HashMap<String, Vec<u8>> = HashMap::new();
     files.insert(
         "assets/bar.png".to_string(),
-        include_bytes!("../../../examples/TapTap/assets/bar_installing.png").to_vec(),
+        include_bytes!("../../../examples/custom-skin/assets/bar_installing.png").to_vec(),
     );
     let config = serde_json::json!({});
     let document = roxmltree::Document::parse(
@@ -3073,10 +3071,10 @@ fn progress_bar_clips_its_sprite_to_the_completed_share() -> anyhow::Result<()> 
         (10, 20, 600, 10)
     );
     let fill = &output.layers[1];
-    // A quarter of the control, drawn from the leading quarter of a 60px sprite.
+    // A quarter of the control, drawn from the leading quarter of a 576px sprite.
     assert_eq!((fill.left, fill.width), (10, 150));
     let source = fill.source.context("fill must clip the sprite")?;
-    assert_eq!((source.left, source.width), (0, 15));
+    assert_eq!((source.left, source.width), (0, 144));
     Ok(())
 }
 
@@ -3254,7 +3252,7 @@ fn a_page_describes_the_rule_a_field_breaks() -> anyhow::Result<()> {
 #[test]
 fn out_of_range_pages_fall_back_to_the_first_layout() -> anyhow::Result<()> {
     let config: serde_json::Value = serde_json::from_slice(include_bytes!(
-        "../../../examples/TapTap/installer_config.json"
+        "../../../examples/custom-skin/installer_config.json"
     ))?;
     assert_eq!(
         runtime_layout_path_at(&config, RuntimeMode::Installer, 1)?,
@@ -3285,7 +3283,7 @@ fn out_of_range_pages_fall_back_to_the_first_layout() -> anyhow::Result<()> {
 #[test]
 fn progress_pages_render_every_control_they_declare() -> anyhow::Result<()> {
     let interaction = {
-        let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/TapTap");
+        let project = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/custom-skin");
         let bundle = pack_project_with_progress(
             &project,
             Vec::new(),
@@ -3296,7 +3294,7 @@ fn progress_pages_render_every_control_they_declare() -> anyhow::Result<()> {
         )?;
         initial_interaction(&parse_bundle(&bundle)?, RuntimeMode::Installer)?
     };
-    let ui = taptap_page(RuntimeMode::Installer, 1, &interaction)?;
+    let ui = custom_skin_page(RuntimeMode::Installer, 1, &interaction)?;
     // The installing page is fully absolute: a background, two window
     // buttons, the progress fill and its track.
     assert!(
@@ -3315,7 +3313,7 @@ fn progress_pages_render_every_control_they_declare() -> anyhow::Result<()> {
     );
 
     // The uninstalling page uses a VBox, which has to stack its children.
-    let uninstall = taptap_page(RuntimeMode::Uninstaller, 1, &interaction)?;
+    let uninstall = custom_skin_page(RuntimeMode::Uninstaller, 1, &interaction)?;
     assert!(
         uninstall.layers.iter().any(|layer| layer.height == 6),
         "uninstall progress bar is missing: {:?}",
@@ -3454,29 +3452,29 @@ fn a_built_in_step_clears_a_script_step_text() {
 }
 
 #[test]
-fn inspects_taptap_project_without_dpi_warnings() -> anyhow::Result<()> {
+fn inspects_custom_skin_project_without_dpi_warnings() -> anyhow::Result<()> {
     let project = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
         .join("examples")
-        .join("TapTap");
+        .join("custom-skin");
     let payload = project.join("payload").join("app.7z");
     if !payload.is_file() {
         eprintln!(
-            "skipping TapTap inspection: {} is absent; example payloads are not tracked",
+            "skipping custom-skin inspection: {} is absent; example payloads are not tracked",
             payload.display()
         );
         return Ok(());
     }
     let summary = inspect_project(project)?;
-    assert_eq!(summary.project_name, "TapTap");
-    assert_eq!(summary.project_version, "2026.9.22-rel.1");
-    assert_eq!(summary.file_version, "2026.9.22");
+    assert_eq!(summary.project_name, "Prism Studio");
+    assert_eq!(summary.project_version, "2026.12.14-rel.1");
+    assert_eq!(summary.file_version, "2026.12.14");
     assert_eq!(summary.payload_format, PayloadFormat::SevenZip);
     assert_eq!(summary.uninstaller_name, "uninst.exe");
     assert_eq!(
         summary.default_install_path.as_deref(),
-        Some("C:\\Program Files\\TapTapTest")
+        Some("C:\\Program Files\\PrismStudio")
     );
     assert_eq!(
         summary
@@ -3504,19 +3502,19 @@ fn inspects_taptap_project_without_dpi_warnings() -> anyhow::Result<()> {
 /// lets the same artwork prove both sides of the density choice.
 fn example_asset(name: &str) -> Vec<u8> {
     let bytes: &[u8] = match name {
-        "logo.png" => include_bytes!("../../../examples/TapTap/assets/logo.png"),
-        "logo@2x.png" => include_bytes!("../../../examples/TapTap/assets/logo@2x.png"),
-        "bg_main.png" => include_bytes!("../../../examples/TapTap/assets/bg_main.png"),
-        "checkbox-0.png" => include_bytes!("../../../examples/TapTap/assets/checkbox-0.png"),
-        "checkbox-2.png" => include_bytes!("../../../examples/TapTap/assets/checkbox-2.png"),
+        "logo.png" => include_bytes!("../../../examples/custom-skin/assets/logo.png"),
+        "logo@2x.png" => include_bytes!("../../../examples/custom-skin/assets/logo@2x.png"),
+        "bg_main.png" => include_bytes!("../../../examples/custom-skin/assets/bg_main.png"),
+        "checkbox-0.png" => include_bytes!("../../../examples/custom-skin/assets/checkbox-0.png"),
+        "checkbox-2.png" => include_bytes!("../../../examples/custom-skin/assets/checkbox-2.png"),
         "bar_installing.png" => {
-            include_bytes!("../../../examples/TapTap/assets/bar_installing.png")
+            include_bytes!("../../../examples/custom-skin/assets/bar_installing.png")
         }
         "select-arrow.png" => {
-            include_bytes!("../../../examples/TapTap/assets/select-arrow.png")
+            include_bytes!("../../../examples/custom-skin/assets/select-arrow.png")
         }
         "select-arrow-up.png" => {
-            include_bytes!("../../../examples/TapTap/assets/select-arrow-up.png")
+            include_bytes!("../../../examples/custom-skin/assets/select-arrow-up.png")
         }
         other => panic!("the example project ships no asset called {other}"),
     };
@@ -6913,7 +6911,7 @@ fn config_overrides_preserve_existing_scalar_types_and_create_custom_sections() 
 {
     let mut config = serde_json::json!({
         "project": {
-            "name": "TapTap",
+            "name": "Prism Studio",
             "version": "1.0.0"
         },
         "install": {

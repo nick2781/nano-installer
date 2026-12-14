@@ -1051,7 +1051,7 @@ struct QuickExample {
 fn detect_local_examples() -> Vec<QuickExample> {
     const CANDIDATES: [(&str, &str); 3] = [
         ("gpui-modern", "GPUI · JSON"),
-        ("TapTap", "Win32 · XML"),
+        ("custom-skin", "Win32 · XML"),
         ("updater-bootstrapper", "Updater · Silent"),
     ];
 
@@ -2397,34 +2397,49 @@ impl BuilderView {
                 .gap_3()
                 .child(left_group)
                 .child(
-                    TabBar::new("workspace-tabs")
-                        .segmented()
-                        .small()
-                        .selected_index(selected_tab)
+                    div()
+                        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                            // Prevent TitleBar's WindowControlArea::Drag from swallowing
+                            // clicks on Windows (WM_NCLBUTTONDOWN HTCAPTION).
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        })
                         .child(
-                            Tab::new()
-                                .prefix(Icon::new(IconName::Play).xsmall())
-                                .label(self.app.text("workspace").to_string()),
-                        )
-                        .child(
-                            Tab::new()
-                                .prefix(Icon::new(IconName::Settings2).xsmall())
-                                .label(self.app.text("parameters").to_string()),
-                        )
-                        .on_click(cx.listener(|this, index, _, cx| {
-                            this.app.tab = if *index == 0 {
-                                WorkspaceTab::Build
-                            } else {
-                                WorkspaceTab::Parameters
-                            };
-                            this.sync_menus(cx);
-                            cx.notify();
-                        })),
+                            TabBar::new("workspace-tabs")
+                                .segmented()
+                                .small()
+                                .selected_index(selected_tab)
+                                .child(
+                                    Tab::new()
+                                        .prefix(Icon::new(IconName::Play).xsmall())
+                                        .label(self.app.text("workspace").to_string()),
+                                )
+                                .child(
+                                    Tab::new()
+                                        .prefix(Icon::new(IconName::Settings2).xsmall())
+                                        .label(self.app.text("parameters").to_string()),
+                                )
+                                .on_click(cx.listener(|this, index, _, cx| {
+                                    this.app.tab = if *index == 0 {
+                                        WorkspaceTab::Build
+                                    } else {
+                                        WorkspaceTab::Parameters
+                                    };
+                                    this.sync_menus(cx);
+                                    cx.notify();
+                                })),
+                        ),
                 )
                 .child(
                     h_flex()
                         .items_center()
                         .gap_1p5()
+                        .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                            // Prevent TitleBar's WindowControlArea::Drag from swallowing
+                            // theme/language button clicks on Windows.
+                            window.prevent_default();
+                            cx.stop_propagation();
+                        })
                         .child(
                             Button::new("tb-theme-dropdown")
                                 .outline()

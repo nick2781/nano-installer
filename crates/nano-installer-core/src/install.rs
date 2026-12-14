@@ -3217,7 +3217,7 @@ mod tests {
     fn a_cancelled_deployment_writes_nothing() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let extracted = temp.path().join("extracted");
-        let files = write_payload(&extracted, &[("TapTap.exe", b"app")])?;
+        let files = write_payload(&extracted, &[("PrismStudio.exe", b"app")])?;
         let destination = temp.path().join("installed");
         let mut journal = begin_deployment(&destination, &temp.path().join("rollback"), None)?;
         let task = Cancellation::default();
@@ -3362,7 +3362,10 @@ mod tests {
         let extracted = temp.path().join("extracted");
         let files = write_payload(
             &extracted,
-            &[("TapTap.exe", b"app"), ("assets/config.ini", b"config")],
+            &[
+                ("PrismStudio.exe", b"app"),
+                ("assets/config.ini", b"config"),
+            ],
         )?;
         let destination = temp.path().join("installed");
         deploy(
@@ -3373,14 +3376,17 @@ mod tests {
             &temp.path().join("rollback"),
             || Ok(()),
         )?;
-        assert_eq!(std::fs::read(destination.join("TapTap.exe"))?, b"app");
+        assert_eq!(std::fs::read(destination.join("PrismStudio.exe"))?, b"app");
         assert_eq!(
             std::fs::read(destination.join("assets/config.ini"))?,
             b"config"
         );
         assert_eq!(
             manifest_files(&destination)?,
-            vec!["TapTap.exe".to_string(), "assets/config.ini".to_string()]
+            vec![
+                "PrismStudio.exe".to_string(),
+                "assets/config.ini".to_string()
+            ]
         );
         assert!(destination.join("uninst.exe").is_file());
         Ok(())
@@ -3392,13 +3398,13 @@ mod tests {
         let destination = temp.path().join("existing");
         std::fs::create_dir_all(&destination)?;
         std::fs::write(destination.join("user-data.txt"), b"keep me")?;
-        std::fs::write(destination.join("TapTap.exe"), b"old")?;
+        std::fs::write(destination.join("PrismStudio.exe"), b"old")?;
         let previous = previous_install(&destination, &test_config())?
             .expect("existing directory without manifest should be reused");
         assert!(previous.files.is_empty());
 
         let extracted = temp.path().join("extracted");
-        let files = write_payload(&extracted, &[("TapTap.exe", b"new")])?;
+        let files = write_payload(&extracted, &[("PrismStudio.exe", b"new")])?;
         deploy(
             &extracted,
             &destination,
@@ -3407,7 +3413,7 @@ mod tests {
             &temp.path().join("rollback"),
             || Ok(()),
         )?;
-        assert_eq!(std::fs::read(destination.join("TapTap.exe"))?, b"new");
+        assert_eq!(std::fs::read(destination.join("PrismStudio.exe"))?, b"new");
         assert_eq!(
             std::fs::read(destination.join("user-data.txt"))?,
             b"keep me"
@@ -3440,12 +3446,18 @@ mod tests {
         let rollback = temp.path().join("rollback");
         let destination = temp.path().join("installed");
         let first = temp.path().join("first");
-        let files = write_payload(&first, &[("TapTap.exe", b"v1"), ("stale.txt", b"stale")])?;
+        let files = write_payload(
+            &first,
+            &[("PrismStudio.exe", b"v1"), ("stale.txt", b"stale")],
+        )?;
         deploy(&first, &destination, &files, None, &rollback, || Ok(()))?;
         let previous = previous_install(&destination, &test_config())?.expect("previous install");
 
         let second = temp.path().join("second");
-        let files = write_payload(&second, &[("TapTap.exe", b"v2"), ("fresh.txt", b"fresh")])?;
+        let files = write_payload(
+            &second,
+            &[("PrismStudio.exe", b"v2"), ("fresh.txt", b"fresh")],
+        )?;
         deploy(
             &second,
             &destination,
@@ -3454,12 +3466,12 @@ mod tests {
             &rollback,
             || Ok(()),
         )?;
-        assert_eq!(std::fs::read(destination.join("TapTap.exe"))?, b"v2");
+        assert_eq!(std::fs::read(destination.join("PrismStudio.exe"))?, b"v2");
         assert_eq!(std::fs::read(destination.join("fresh.txt"))?, b"fresh");
         assert!(!destination.join("stale.txt").exists());
         assert_eq!(
             manifest_files(&destination)?,
-            vec!["TapTap.exe".to_string(), "fresh.txt".to_string()]
+            vec!["PrismStudio.exe".to_string(), "fresh.txt".to_string()]
         );
         Ok(())
     }
@@ -3470,12 +3482,12 @@ mod tests {
         let rollback = temp.path().join("rollback");
         let destination = temp.path().join("installed");
         let first = temp.path().join("first");
-        let files = write_payload(&first, &[("TapTap.exe", b"v1"), ("old.txt", b"old")])?;
+        let files = write_payload(&first, &[("PrismStudio.exe", b"v1"), ("old.txt", b"old")])?;
         deploy(&first, &destination, &files, None, &rollback, || Ok(()))?;
         let previous = previous_install(&destination, &test_config())?.expect("previous install");
 
         let second = temp.path().join("second");
-        let files = write_payload(&second, &[("TapTap.exe", b"v2"), ("new.txt", b"new")])?;
+        let files = write_payload(&second, &[("PrismStudio.exe", b"v2"), ("new.txt", b"new")])?;
         assert!(
             deploy(
                 &second,
@@ -3487,12 +3499,12 @@ mod tests {
             )
             .is_err()
         );
-        assert_eq!(std::fs::read(destination.join("TapTap.exe"))?, b"v1");
+        assert_eq!(std::fs::read(destination.join("PrismStudio.exe"))?, b"v1");
         assert_eq!(std::fs::read(destination.join("old.txt"))?, b"old");
         assert!(!destination.join("new.txt").exists());
         assert_eq!(
             manifest_files(&destination)?,
-            vec!["TapTap.exe".to_string(), "old.txt".to_string()]
+            vec!["PrismStudio.exe".to_string(), "old.txt".to_string()]
         );
         Ok(())
     }
@@ -3501,7 +3513,7 @@ mod tests {
     fn removes_a_fresh_install_whose_registration_fails() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let extracted = temp.path().join("extracted");
-        let files = write_payload(&extracted, &[("TapTap.exe", b"app")])?;
+        let files = write_payload(&extracted, &[("PrismStudio.exe", b"app")])?;
         let destination = temp.path().join("installed");
         assert!(
             deploy(
@@ -3543,9 +3555,9 @@ mod tests {
     fn removes_recorded_shortcuts_and_only_their_empty_folder() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let start_menu = temp.path().join("Programs");
-        let product = start_menu.join("TapTapTest");
+        let product = start_menu.join("PrismStudio");
         std::fs::create_dir_all(&product)?;
-        let link = product.join("TapTap.lnk");
+        let link = product.join("PrismStudio.lnk");
         std::fs::write(&link, b"")?;
         std::fs::write(product.join("kept.txt"), b"user file")?;
         let manifest = serde_json::json!({
@@ -3566,9 +3578,9 @@ mod tests {
     fn drops_the_shortcut_folder_once_it_is_empty() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let start_menu = temp.path().join("Programs");
-        let product = start_menu.join("TapTapTest");
+        let product = start_menu.join("PrismStudio");
         std::fs::create_dir_all(&product)?;
-        let link = product.join("TapTap.lnk");
+        let link = product.join("PrismStudio.lnk");
         std::fs::write(&link, b"")?;
         let manifest = serde_json::json!({
             "shortcuts": [link.to_string_lossy()],

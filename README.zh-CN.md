@@ -83,4 +83,4 @@
 
 > **说明：** 运行基线为 **Windows 10（build 1803+）x64** 及以上。上游发布包与生成的安装包默认不含代码签名，公开分发前请通过 `finalize.installer` / `finalize.uninstaller` 接入自有证书签名（详见 [CODE_SIGNING.md](CODE_SIGNING.md)）。
 
-[参与贡献](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [社区规范](CODE_OF_CONDUCT.md) · [MIT 许可](LICENSE) *（Rust 源码采用 MIT 许可；`examples/TapTap` 品牌资源与 `assets/` 截图归易玩（上海）网络科技有限公司所有。）*
+[参与贡献](CONTRIBUTING.md) · [安全策略](SECURITY.md) · [社区规范](CODE_OF_CONDUCT.md) · [MIT 许可](LICENSE)

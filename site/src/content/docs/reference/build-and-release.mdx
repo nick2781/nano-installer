@@ -60,7 +60,7 @@ resource back and checks the execution level and DPI behaviour against the proje
 setup that silently lost its elevation requirement fails the build instead of shipping.
 
 Release uploads the builder, GUI, and three runtimes as five separate executables. To build
-the TapTap example locally, pass `-Project`. Add `-Msi` to test managed deployment. The script
+the custom-skin example locally, pass `-Project`. Add `-Msi` to test managed deployment. The script
 extracts the example's `uninst.exe` and audits its imports and version resource.
 
 Before building a hand-pushed tag, `scripts/audit_release_evidence.ps1` requires the tagged commit's
@@ -94,7 +94,7 @@ dependency whose bytes do not match the digest its project wrote down, so the as
 ships deserve the same.
 </Aside>
 
-The example payload `examples/TapTap/payload/app.7z` is not stored in the repository, so the CI job
+The example payload `examples/custom-skin/payload/app.7z` is not stored in the repository, so the CI job
 above builds only the toolchain. Setup-level validation runs in its own `setup-end-to-end` job:
 `crates/nano-installer-core/tests/e2e_setup.rs` writes a project of its own, builds a setup from it, and
 then runs that setup and the uninstaller it deployed. The fixture carries no product payload and no
@@ -220,7 +220,7 @@ Run `scripts/smoke_release.ps1` to verify the files a user actually downloads.
 1. It fetches every asset of the tag.
 2. It recomputes each digest against `SHA256SUMS.txt`.
 3. It reads the version resource out of the builder and the GUI and requires the version the tag names.
-4. Unless `-SkipUi` is given, it builds the TapTap example with the downloaded builder and the downloaded
+4. Unless `-SkipUi` is given, it builds the custom-skin example with the downloaded builder and the downloaded
    stubs and runs every page it declares, checking each against the project's own layout.
 
 </Steps>
@@ -297,9 +297,9 @@ install directory.
 
 ```powershell
 # Install silently, into a directory of your choosing
-msiexec /i TapTap.msi /qn /norestart INSTALLDIR="D:\Programs\TapTap"
+msiexec /i PrismStudio.msi /qn /norestart INSTALLDIR="D:\Programs\Prism Studio"
 # Remove it again; the package finds the product where it put it
-msiexec /x TapTap.msi /qn /norestart
+msiexec /x PrismStudio.msi /qn /norestart
 ```
 
 MSI installs machine-wide with `install.require_admin`, otherwise for the calling user.

@@ -1667,7 +1667,7 @@ mod tests {
     /// what the machine running the case has installed.
     #[test]
     fn a_latin_code_page_cannot_hold_a_chinese_name() {
-        assert!(!code_page_holds(1252, "易玩安装器"));
+        assert!(!code_page_holds(1252, "棱镜安装器"));
         assert!(code_page_holds(1252, "Widget Factory"));
     }
 
@@ -1684,9 +1684,9 @@ mod tests {
         let directory = scratch("unicode");
         let setup = setup_image(&directory);
         let package = directory.join("Probe.msi");
-        let mut wrapper = wrapper(&setup, &package, "易玩安装器", "2026.9.22");
+        let mut wrapper = wrapper(&setup, &package, "棱镜安装器", "2026.9.22");
         wrapper.locale = "zh-CN";
-        let storable = code_page_holds(machine_code_page(), "易玩安装器");
+        let storable = code_page_holds(machine_code_page(), "棱镜安装器");
         let built = write_wrapper(&wrapper);
         match (built, storable) {
             (Ok(_), true) => assert_eq!(
@@ -1694,7 +1694,7 @@ mod tests {
                     &package,
                     "SELECT `Value` FROM `Property` WHERE `Property`='ProductName'"
                 )?,
-                "易玩安装器",
+                "棱镜安装器",
                 "the name the machine can store did not come back"
             ),
             (Err(error), false) => {
@@ -1819,7 +1819,7 @@ mod tests {
         assert_eq!(directory_name("Widget")?, "Widget");
         // A longer or non-Latin name gets a short name made of the characters a
         // file system keeps, and the name the user knows follows the bar.
-        for name in ["Widget Factory", "易玩安装器"] {
+        for name in ["Widget Factory", "棱镜安装器"] {
             let written = directory_name(name)?;
             let (short, long) = written.split_once('|').expect("a short and a long name");
             assert_eq!(long, name);
