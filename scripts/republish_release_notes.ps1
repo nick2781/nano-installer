@@ -6,7 +6,7 @@ param(
     [switch]$DryRun
 )
 
-Set-Location 'D:\projects\nano-installer'
+Set-Location (Split-Path -Parent $PSScriptRoot)
 $env:GITHUB_REPOSITORY = $Repository
 
 $releases = gh release list --repo $Repository --limit 50 --json tagName,publishedAt | ConvertFrom-Json
