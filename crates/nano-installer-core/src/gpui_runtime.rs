@@ -11,12 +11,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context as _, Result};
-use gpui_kit::component::button::{Button, ButtonRounded, ButtonVariants};
+use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonRounded, ButtonVariants};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::theme::{ActiveTheme, Theme, ThemeMode};
-use gpui_kit::component::{Disableable, GlobalState, Sizable, StyledExt, TitleBar, h_flex, v_flex};
+use gpui_kit::component::{
+    Disableable, GlobalState, Icon, IconName, Sizable, StyledExt, TitleBar, h_flex, v_flex,
+};
 use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use serde_json::Value;
@@ -26,8 +28,8 @@ use crate::gpui_theme::apply_accent_theme;
 use crate::layout::{disk_free_bytes, format_size_bytes, mask_matches, runtime_layout_path_at};
 use crate::ui_schema::{
     Align, ButtonVariant, ChoiceOption, ChromeStyle, ImageFit, Justify, PageSpec, TextSize,
-    TextTone, UiNode, UiSettings, UiThemeMode, checkbox_state_key, input_state_key, is_json_layout,
-    parse_page_spec, parse_rgba_hex_color, xml_to_page_spec,
+    TextTone, UiDialogStyle, UiNode, UiSettings, UiThemeMode, checkbox_state_key, input_state_key,
+    is_json_layout, parse_page_spec, parse_rgba_hex_color, xml_to_page_spec,
 };
 use crate::window::{
     answer_pending_custom_dialog, answer_pending_dialog, launch_installed_app, open_link,
@@ -47,6 +49,7 @@ pub(crate) fn run_gpui_window(
     let width = initial_width.max(360) as f32;
     let height = initial_height.max(240) as f32;
     let accent_hex = settings.accent;
+    let dialog_style = settings.dialog.clone();
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
@@ -68,7 +71,7 @@ pub(crate) fn run_gpui_window(
             };
 
             gpui_kit::open_window(options, cx, move |window, cx| {
-                cx.new(|cx| WizardView::new(accent_hex, window, cx))
+                cx.new(|cx| WizardView::new(accent_hex, dialog_style, window, cx))
             })
             .detach_and_log_err(cx);
         });
@@ -184,6 +187,7 @@ struct OpenSelectMenu {
 
 struct WizardView {
     accent_hex: Option<u32>,
+    dialog_style: UiDialogStyle,
     cached_page_index: usize,
     cached_locale: String,
     cached_images_version: u64,
@@ -200,7 +204,12 @@ struct WizardView {
 }
 
 impl WizardView {
-    fn new(accent_hex: Option<u32>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        accent_hex: Option<u32>,
+        dialog_style: UiDialogStyle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let (page_index, locale, page, locale_strings) = load_current_page_bundle()
             .unwrap_or_else(|_| (0, "en-US".to_string(), PageSpec::default(), HashMap::new()));
         let initial_size = (page.resolved_width(), page.resolved_height());
@@ -226,6 +235,7 @@ impl WizardView {
 
         let mut view = Self {
             accent_hex,
+            dialog_style,
             cached_page_index: page_index,
             cached_locale: locale,
             cached_images_version: images_version,
@@ -519,10 +529,20 @@ impl WizardView {
             return Some(cached.clone());
         }
         let normalized = src.replace('\\', "/");
+        let hidpi_candidate = normalized
+            .rsplit_once('.')
+            .filter(|(stem, _)| !stem.ends_with("@2x"))
+            .map(|(stem, ext)| format!("{stem}@2x.{ext}"));
         let bytes = read_runtime(|state| {
-            state
-                .files
-                .get(&normalized)
+            hidpi_candidate
+                .as_deref()
+                .and_then(|hi| {
+                    state
+                        .files
+                        .get(hi)
+                        .or_else(|| state.files.get(&format!("assets/{hi}")))
+                })
+                .or_else(|| state.files.get(&normalized))
                 .or_else(|| state.files.get(&format!("assets/{normalized}")))
                 .cloned()
         })
@@ -564,7 +584,7 @@ impl WizardView {
             if install::busy() {
                 install::request_cancel();
             } else {
-                open_gpui_close_confirm();
+                open_gpui_close_confirm(&self.locale_strings);
             }
         } else if action == "minimize" {
             window.minimize_window();
@@ -696,6 +716,8 @@ impl WizardView {
                 height,
                 fit,
                 background,
+                border_color,
+                corner_radius,
                 align,
                 justify,
                 scroll,
@@ -728,6 +750,14 @@ impl WizardView {
                 {
                     el = el.bg(rgba(bg_rgba));
                 }
+                if let Some(border_hex) = border_color
+                    && let Ok(border_rgba) = parse_rgba_hex_color(border_hex)
+                {
+                    el = el.border_1().border_color(rgba(border_rgba));
+                }
+                if let Some(radius) = corner_radius {
+                    el = el.rounded(px(*radius as f32));
+                }
                 el = apply_align(el, *align);
                 el = apply_justify(el, *justify);
                 for (index, child) in children.iter().enumerate() {
@@ -756,6 +786,8 @@ impl WizardView {
                 height,
                 fit,
                 background,
+                border_color,
+                corner_radius,
                 align,
                 justify,
                 visible_when,
@@ -787,6 +819,14 @@ impl WizardView {
                     && let Ok(bg_rgba) = parse_rgba_hex_color(bg_hex)
                 {
                     el = el.bg(rgba(bg_rgba));
+                }
+                if let Some(border_hex) = border_color
+                    && let Ok(border_rgba) = parse_rgba_hex_color(border_hex)
+                {
+                    el = el.border_1().border_color(rgba(border_rgba));
+                }
+                if let Some(radius) = corner_radius {
+                    el = el.rounded(px(*radius as f32));
                 }
                 el = apply_align(el, *align);
                 el = apply_justify(el, *justify);
@@ -969,6 +1009,11 @@ impl WizardView {
                 label,
                 variant,
                 action,
+                icon,
+                icon_right,
+                icon_right_badge_bg,
+                icon_size,
+                background_image,
                 width,
                 height,
                 size,
@@ -986,13 +1031,123 @@ impl WizardView {
                     && !(install::busy()
                         && matches!(action.as_str(), "install" | "uninstall" | "next" | "back"));
                 let action_owned = action.clone();
-                let mut btn = Button::new(button_id).label(text).disabled(!enabled);
-                btn = match variant {
-                    ButtonVariant::Primary => btn.primary().font_semibold(),
-                    ButtonVariant::Secondary => btn,
-                    ButtonVariant::Outline => btn.outline(),
-                    ButtonVariant::Ghost => btn.ghost(),
-                    ButtonVariant::Danger => btn.danger().font_semibold(),
+                let icon_px = icon_size.unwrap_or_else(|| match size {
+                    Some(TextSize::Xs) => 12,
+                    Some(TextSize::Sm) => 13,
+                    _ => 14,
+                }) as f32;
+
+                if let Some(bg_img_path) = background_image.as_deref()
+                    && let Some(bg_image) = self.load_bundle_image(bg_img_path)
+                {
+                    let radius = px(rounded.unwrap_or(8) as f32);
+                    let mut el = div()
+                        .id(button_id)
+                        .relative()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .gap_1p5()
+                        .overflow_hidden()
+                        .rounded(radius)
+                        .text_color(gpui_kit::white())
+                        .font_semibold()
+                        .cursor_pointer();
+                    el = match size {
+                        Some(TextSize::Xs) => el.text_xs(),
+                        Some(TextSize::Sm) => el.text_sm(),
+                        Some(TextSize::Lg | TextSize::Xl) => el.text_base(),
+                        _ => el.text_sm(),
+                    };
+                    if let Some(w) = width {
+                        el = el.w(px(*w as f32));
+                    }
+                    if let Some(h) = height {
+                        el = el.h(px(*h as f32));
+                    } else {
+                        el = el.h(px(40.0));
+                    }
+                    el = el.child(
+                        img(bg_image)
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                            .object_fit(ObjectFit::Fill),
+                    );
+                    let mut content = h_flex()
+                        .relative()
+                        .items_center()
+                        .justify_center()
+                        .gap_1p5();
+                    if let Some(icon_spec) = icon.as_deref()
+                        && let Some(icon_el) = self.render_icon_spec(icon_spec, icon_px)
+                    {
+                        content = content.child(icon_el);
+                    }
+                    if !text.is_empty() {
+                        content = content.child(text);
+                    }
+                    if let Some(icon_spec) = icon_right.as_deref()
+                        && let Some(icon_el) = self.render_icon_spec(icon_spec, icon_px)
+                    {
+                        content = content.child(icon_el);
+                    }
+                    el = el.child(content);
+                    if enabled {
+                        el = el
+                            .hover(|style| style.opacity(0.9))
+                            .active(|style| style.opacity(0.82))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.execute_action(&action_owned, window, cx);
+                            }));
+                    } else {
+                        el = el.opacity(0.45).cursor_default();
+                    }
+                    return interactive_control(el);
+                }
+
+                let mut btn = Button::new(button_id).disabled(!enabled);
+                if !text.is_empty() {
+                    btn = btn.label(text.clone());
+                } else {
+                    btn = btn.p_0();
+                    if let Some(icon_spec) = icon.as_deref() {
+                        btn = btn.accessibility_label(icon_spec.to_string());
+                    }
+                }
+                let is_icon_only_ghost = *variant == ButtonVariant::Ghost
+                    && text.is_empty()
+                    && (icon.is_some() || icon_right.is_some());
+                btn = if is_icon_only_ghost
+                    && matches!(action.as_str(), "close" | "close_confirm")
+                {
+                    let fg = cx.theme().foreground;
+                    btn.custom(
+                        ButtonCustomVariant::new(cx)
+                            .color(cx.theme().transparent)
+                            .foreground(fg.opacity(0.75))
+                            .hover_foreground(cx.theme().danger_foreground)
+                            .hover(cx.theme().danger)
+                            .active(cx.theme().danger_active),
+                    )
+                } else if is_icon_only_ghost && action == "minimize" {
+                    let fg = cx.theme().foreground;
+                    btn.custom(
+                        ButtonCustomVariant::new(cx)
+                            .color(cx.theme().transparent)
+                            .foreground(fg.opacity(0.75))
+                            .hover_foreground(fg)
+                            .hover(fg.opacity(0.12))
+                            .active(fg.opacity(0.2)),
+                    )
+                } else {
+                    match variant {
+                        ButtonVariant::Primary => btn.primary().font_semibold(),
+                        ButtonVariant::Secondary => btn,
+                        ButtonVariant::Outline => btn.outline(),
+                        ButtonVariant::Ghost => btn.ghost(),
+                        ButtonVariant::Danger => btn.danger().font_semibold(),
+                    }
                 };
                 if let Some(sz) = size {
                     btn = match sz {
@@ -1001,6 +1156,44 @@ impl WizardView {
                         TextSize::Md => btn,
                         TextSize::Lg | TextSize::Xl => btn.large(),
                     };
+                }
+                if let Some(icon_spec) = icon.as_deref() {
+                    if let Some(icon_name) = resolve_icon_name(icon_spec) {
+                        if text.is_empty() && icon_size.is_some() {
+                            btn = btn.child(Icon::new(icon_name).with_size(px(icon_px)));
+                        } else {
+                            btn = btn.icon(Icon::new(icon_name));
+                        }
+                    } else if let Some(image) = self.load_bundle_image(icon_spec) {
+                        btn = btn.child(
+                            img(image)
+                                .w(px(icon_px))
+                                .h(px(icon_px))
+                                .object_fit(ObjectFit::Contain),
+                        );
+                    }
+                }
+                if let Some(icon_spec) = icon_right.as_deref()
+                    && let Some(icon_el) = self.render_icon_spec(icon_spec, icon_px)
+                {
+                    if let Some(badge_hex) = icon_right_badge_bg.as_deref()
+                        && let Ok(badge_rgba) = parse_rgba_hex_color(badge_hex)
+                    {
+                        btn = btn.child(
+                            div()
+                                .w(px(24.0))
+                                .h(px(24.0))
+                                .ml_1()
+                                .rounded_full()
+                                .bg(rgba(badge_rgba))
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(icon_el),
+                        );
+                    } else {
+                        btn = btn.child(icon_el);
+                    }
                 }
                 if let Some(w) = width {
                     btn = btn.w(px(*w as f32));
@@ -1020,12 +1213,26 @@ impl WizardView {
                 label,
                 action,
                 size,
+                underline,
             } => {
                 let link_id =
                     SharedString::from(id.clone().unwrap_or_else(|| format!("{key_prefix}-link")));
                 let text = self.resolve_text(label);
                 let action_owned = action.clone();
-                let mut btn = Button::new(link_id).link().label(text);
+                let mut btn = Button::new(link_id).label(text).cursor_pointer();
+                btn = if *underline == Some(false) {
+                    btn.custom(
+                        ButtonCustomVariant::new(cx)
+                            .color(cx.theme().transparent)
+                            .foreground(cx.theme().link)
+                            .hover_foreground(cx.theme().link_hover)
+                            .hover(cx.theme().transparent)
+                            .active(cx.theme().transparent),
+                    )
+                    .px_0()
+                } else {
+                    btn.link()
+                };
                 btn = match size.unwrap_or(TextSize::Xs) {
                     TextSize::Xs => btn.xsmall(),
                     TextSize::Sm => btn.small(),
@@ -1043,6 +1250,9 @@ impl WizardView {
                 required,
                 pattern,
                 validation_message,
+                size,
+                height,
+                borderless,
                 ..
             } => {
                 let state_key = input_state_key(id, bind.as_deref());
@@ -1062,7 +1272,7 @@ impl WizardView {
                     validation_message.as_deref(),
                     |raw| self.resolve_text(raw),
                 );
-                let mut col = v_flex().flex_1().w_full().gap_1();
+                let mut col = v_flex().flex_1().min_w_0().gap_1();
                 if let Some(label_text) = label {
                     col = col.child(
                         div()
@@ -1073,7 +1283,24 @@ impl WizardView {
                     );
                 }
                 if let Some(entity) = self.inputs.get(state_key) {
-                    col = col.child(Input::new(entity).disabled(install::busy()));
+                    let mut input = Input::new(entity).disabled(install::busy());
+                    if *borderless {
+                        input = input.appearance(false);
+                    }
+                    input = match size {
+                        Some(TextSize::Xs) => input.xsmall().text_xs(),
+                        Some(TextSize::Sm) => input.small().text_xs(),
+                        Some(TextSize::Lg | TextSize::Xl) => input.large().text_base(),
+                        _ => input.text_sm(),
+                    };
+                    // `gpui-base`'s single-line `InputBaseState` already centers
+                    // its text line vertically via `min_h_full().flex().items_center()`.
+                    // Clearing the outer vertical padding avoids `gpui-component`'s
+                    // default `input_py(Medium) = 8px` squeezing the 32px frame
+                    // below the 20px line height and pushing text onto the bottom edge.
+                    let input_height = px(height.unwrap_or(34) as f32);
+                    let input_px = if *borderless { px(4.0) } else { px(12.0) };
+                    col = col.child(input.h(input_height).py_0().px(input_px));
                 }
                 if let Some(hint) = error_hint {
                     col = col.child(div().text_xs().text_color(rgb(0xC9372C)).child(hint));
@@ -1305,7 +1532,14 @@ impl WizardView {
                 }
                 col.child(bar).into_any_element()
             }
-            UiNode::Divider => div().w_full().h(px(1.0)).bg(border).into_any_element(),
+            UiNode::Divider { color } => {
+                let divider_color = color
+                    .as_deref()
+                    .and_then(|raw| parse_rgba_hex_color(raw).ok())
+                    .map(|c| Hsla::from(rgba(c)))
+                    .unwrap_or(border);
+                div().w_full().h(px(1.0)).bg(divider_color).into_any_element()
+            }
             UiNode::Spacer { width, height } => match (width, height) {
                 (Some(w), Some(h)) => div()
                     .w(px(*w as f32))
@@ -1410,8 +1644,21 @@ impl WizardView {
             .into_any_element()
     }
 
+    fn render_icon_spec(&mut self, spec: &str, size_px: f32) -> Option<AnyElement> {
+        if let Some(icon_name) = resolve_icon_name(spec) {
+            return Some(Icon::new(icon_name).with_size(px(size_px)).into_any_element());
+        }
+        self.load_bundle_image(spec).map(|image| {
+            img(image)
+                .w(px(size_px))
+                .h(px(size_px))
+                .object_fit(ObjectFit::Contain)
+                .into_any_element()
+        })
+    }
+
     fn render_dialog_overlay(
-        &self,
+        &mut self,
         dialog: &DialogState,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -1426,18 +1673,57 @@ impl WizardView {
         let show_dismiss =
             !dismiss.is_empty() && matches!(kind, DialogKind::CloseConfirm | DialogKind::Question);
 
-        let mut button_row = h_flex().w_full().justify_end().gap_2().flex_wrap();
+        let dialog_width = px(self.dialog_style.width.unwrap_or(400) as f32);
+        let dialog_radius = px(self.dialog_style.corner_radius.unwrap_or(14) as f32);
+        let button_radius = px(self.dialog_style.button_radius.unwrap_or(10) as f32);
+        let card_bg = self
+            .dialog_style
+            .background
+            .map(|c| Hsla::from(rgba(c)))
+            .unwrap_or_else(|| {
+                if theme.mode.is_dark() && self.page.background_color.is_some() {
+                    Hsla::from(rgba(0x25303BFF))
+                } else {
+                    theme.popover
+                }
+            });
+        let card_border = self
+            .dialog_style
+            .border_color
+            .map(|c| Hsla::from(rgba(c)))
+            .unwrap_or(theme.border);
+        let accept_img = self
+            .dialog_style
+            .accept_image
+            .clone()
+            .and_then(|path| self.load_bundle_image(&path));
+        let dismiss_img = self
+            .dialog_style
+            .dismiss_image
+            .clone()
+            .and_then(|path| self.load_bundle_image(&path));
+
+        let mut button_row = h_flex().w_full().justify_center().gap_4();
         if kind == DialogKind::Custom {
+            let single_custom = dialog.buttons.len() == 1;
             for (index, button) in dialog.buttons.iter().enumerate() {
                 let btn_id = SharedString::from(format!("dialog-custom-{index}"));
                 let reply_id = button.id.clone();
-                let mut btn = Button::new(btn_id).label(button.label.clone());
+                let mut btn = Button::new(btn_id)
+                    .h(px(38.0))
+                    .rounded(ButtonRounded::Size(button_radius))
+                    .label(button.label.clone());
+                btn = if single_custom {
+                    btn.w(px(160.0))
+                } else {
+                    btn.flex_1()
+                };
                 btn = match button.variant {
-                    ButtonVariant::Primary => btn.primary(),
+                    ButtonVariant::Primary => btn.primary().font_semibold(),
                     ButtonVariant::Secondary => btn,
                     ButtonVariant::Outline => btn.outline(),
                     ButtonVariant::Ghost => btn.ghost(),
-                    ButtonVariant::Danger => btn.danger(),
+                    ButtonVariant::Danger => btn.danger().font_semibold(),
                 };
                 button_row = button_row.child(btn.on_click(cx.listener(move |_, _, _, cx| {
                     close_gpui_custom_dialog(reply_id.clone());
@@ -1445,31 +1731,126 @@ impl WizardView {
                 })));
             }
         } else {
-            button_row = button_row
-                .when(show_dismiss, |row| {
-                    row.child(
-                        Button::new("dialog-dismiss")
-                            .outline()
-                            .label(dismiss)
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                close_gpui_dialog(false);
-                                cx.notify();
-                            })),
-                    )
-                })
-                .child(
-                    Button::new("dialog-accept")
-                        .primary()
-                        .label(accept)
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            close_gpui_dialog(true);
-                            if kind == DialogKind::CloseConfirm {
-                                cx.quit();
-                            }
+            if show_dismiss {
+                let dismiss_el = if let Some(image) = dismiss_img {
+                    div()
+                        .id("dialog-dismiss")
+                        .relative()
+                        .flex()
+                        .w(px(160.0))
+                        .h(px(40.0))
+                        .items_center()
+                        .justify_center()
+                        .overflow_hidden()
+                        .rounded(button_radius)
+                        .text_sm()
+                        .font_semibold()
+                        .text_color(gpui_kit::white())
+                        .cursor_pointer()
+                        .hover(|style| style.opacity(0.9))
+                        .active(|style| style.opacity(0.82))
+                        .child(
+                            img(image)
+                                .absolute()
+                                .inset_0()
+                                .size_full()
+                                .object_fit(ObjectFit::Fill),
+                        )
+                        .child(div().relative().child(dismiss))
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            close_gpui_dialog(false);
                             cx.notify();
-                        })),
-                );
+                        }))
+                        .into_any_element()
+                } else {
+                    Button::new("dialog-dismiss")
+                        .w(px(160.0))
+                        .h(px(38.0))
+                        .rounded(ButtonRounded::Size(button_radius))
+                        .secondary()
+                        .label(dismiss)
+                        .on_click(cx.listener(|_, _, _, cx| {
+                            close_gpui_dialog(false);
+                            cx.notify();
+                        }))
+                        .into_any_element()
+                };
+                button_row = button_row.child(dismiss_el);
+            }
+            let accept_el = if let Some(image) = accept_img {
+                div()
+                    .id("dialog-accept")
+                    .relative()
+                    .flex()
+                    .w(px(160.0))
+                    .h(px(40.0))
+                    .items_center()
+                    .justify_center()
+                    .overflow_hidden()
+                    .rounded(button_radius)
+                    .text_sm()
+                    .font_semibold()
+                    .text_color(gpui_kit::white())
+                    .cursor_pointer()
+                    .hover(|style| style.opacity(0.9))
+                    .active(|style| style.opacity(0.82))
+                    .child(
+                        img(image)
+                            .absolute()
+                            .inset_0()
+                            .size_full()
+                            .object_fit(ObjectFit::Fill),
+                    )
+                    .child(div().relative().child(accept))
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        close_gpui_dialog(true);
+                        if kind == DialogKind::CloseConfirm {
+                            cx.quit();
+                        }
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            } else {
+                Button::new("dialog-accept")
+                    .w(px(160.0))
+                    .h(px(38.0))
+                    .rounded(ButtonRounded::Size(button_radius))
+                    .primary()
+                    .font_semibold()
+                    .label(accept)
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        close_gpui_dialog(true);
+                        if kind == DialogKind::CloseConfirm {
+                            cx.quit();
+                        }
+                        cx.notify();
+                    }))
+                    .into_any_element()
+            };
+            button_row = button_row.child(accept_el);
         }
+
+        let is_long_message =
+            dialog.message.contains('\n') || dialog.message.chars().count() > 36;
+        let effective_width = if is_long_message {
+            dialog_width.max(px(440.0))
+        } else {
+            dialog_width
+        };
+        let message_el = if is_long_message {
+            div()
+                .w_full()
+                .text_center()
+                .text_sm()
+                .child(dialog.message.clone())
+        } else {
+            div()
+                .w_full()
+                .text_center()
+                .text_base()
+                .font_semibold()
+                .child(dialog.message.clone())
+        };
 
         div()
             .absolute()
@@ -1482,23 +1863,28 @@ impl WizardView {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 v_flex()
-                    .w(px(400.0))
-                    .p_5()
-                    .gap_4()
-                    .rounded_lg()
+                    .w(effective_width)
+                    .px_8()
+                    .pt_8()
+                    .pb_6()
+                    .gap_6()
+                    .items_center()
+                    .rounded(dialog_radius)
                     .border_1()
-                    .border_color(theme.border)
-                    .bg(theme.background)
+                    .border_color(card_border)
+                    .bg(card_bg)
                     .shadow_lg()
                     .when(!dialog.title.trim().is_empty(), |card| {
                         card.child(
                             div()
+                                .w_full()
+                                .text_center()
                                 .text_base()
                                 .font_semibold()
                                 .child(dialog.title.clone()),
                         )
                     })
-                    .child(div().text_sm().child(dialog.message.clone()))
+                    .child(message_el)
                     .child(button_row),
             )
     }
@@ -1598,6 +1984,11 @@ impl Render for WizardView {
         {
             root = root.rounded(px(radius as f32));
         }
+        if let Some(border_hex) = self.page.border_color.as_deref()
+            && let Ok(border_rgba) = parse_rgba_hex_color(border_hex)
+        {
+            root = root.border_1().border_color(rgba(border_rgba));
+        }
         if let Some(image) = bg_image {
             let mut bg_layer = div().absolute().top_0().left_0().right_0();
             bg_layer = if let Some(h) = hero_height {
@@ -1661,6 +2052,23 @@ impl Render for WizardView {
             root = root.child(self.render_dialog_overlay(&dialog_state, cx));
         }
         root
+    }
+}
+
+fn resolve_icon_name(name: &str) -> Option<IconName> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "minimize" | "window_minimize" => Some(IconName::WindowMinimize),
+        "maximize" | "window_maximize" => Some(IconName::WindowMaximize),
+        "restore" | "window_restore" => Some(IconName::WindowRestore),
+        "close" | "window_close" => Some(IconName::WindowClose),
+        "chevron_down" | "arrow_down" => Some(IconName::ChevronDown),
+        "chevron_up" | "arrow_up" => Some(IconName::ChevronUp),
+        "chevron_left" => Some(IconName::ChevronLeft),
+        "chevron_right" => Some(IconName::ChevronRight),
+        "check" => Some(IconName::Check),
+        "folder" => Some(IconName::Folder),
+        "folder_open" => Some(IconName::FolderOpen),
+        _ => None,
     }
 }
 
@@ -1822,15 +2230,23 @@ fn sync_dialog_labels_from_locale(locale_strings: &HashMap<String, String>) {
     });
 }
 
-fn open_gpui_close_confirm() {
+fn open_gpui_close_confirm(locale_strings: &HashMap<String, String>) {
     answer_pending_dialog(false);
     write_runtime(|state| {
+        let accept = locale_strings
+            .get("close_confirm_ok")
+            .cloned()
+            .unwrap_or_else(|| state.ui.dialog_accept_label.clone());
+        let dismiss = locale_strings
+            .get("close_confirm_cancel")
+            .cloned()
+            .unwrap_or_else(|| state.ui.dialog_dismiss_label.clone());
         state.interaction.dialog = Some(DialogState {
             kind: DialogKind::CloseConfirm,
             title: String::new(),
             message: state.ui.close_confirm_message.clone(),
-            accept_label: state.ui.dialog_accept_label.clone(),
-            dismiss_label: state.ui.dialog_dismiss_label.clone(),
+            accept_label: accept,
+            dismiss_label: dismiss,
             buttons: Vec::new(),
         });
     });

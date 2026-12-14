@@ -22,14 +22,17 @@
 
 ### 新增
 
-- **声明式布局尺寸与表面原语**：页面布局支持 `background_color`；`button` 支持 `width`、`height`、`size` 与 `rounded`；`row`/`column` 支持 `padding_x`、`padding_y`、`width`、`height`、`fit` 与 `background`；`checkbox`/`link` 支持 `size`；`progress` 支持 `height`；`spacer` 支持固定 `width`/`height`。
+- **声明式布局尺寸、图标与弹窗皮肤原语**：页面支持 `background_color` 与 `border_color`；`button` 支持 `width`、`height`、`size`、`rounded`、`icon`、`icon_right`、`icon_right_badge_bg`、`icon_size` 与 `background_image`；`row`/`column` 支持 `padding_x`、`padding_y`、`width`、`height`、`fit`、`background`、`border_color` 与 `corner_radius`；`input` 支持 `size`、`height` 与 `borderless`；`checkbox`/`link` 支持 `size`（`link` 支持 `underline`）；`progress` 支持 `height`；`divider` 支持 `color`；`spacer` 支持固定 `width`/`height`；`ui.dialog` 支持自定义背景、边框、圆角与图片按钮（`accept_image` / `dismiss_image`），并支持自动优先加载 `@2x` 高清图片资源。
+- **脚本项目原地覆盖与可选 manifest**：支持对已有目录原地覆盖安装（替换同名文件并保留无关文件），并通过 `install.write_manifest` 允许自定义安装/卸载脚本项目关闭目录内 `nano-installer-manifest.json` 写入。
 
 ### 修复
 
 - **修复 Windows 无边框 GPUI 窗口按钮点击无反应**：移除铺在背景与渐变层上的全窗拖拽命中区，改为独立窗口拖拽配合交互控件与弹窗遮罩的事件隔离，恢复最小化、关闭、展开自定义选项、复选框与主安装按钮的正常点击；同时锁定固定安装窗口尺寸，并在展开高级面板时固定顶部 Hero 背景图高度不拉伸变形。
 - **修复 `ui.accent` 未同步到主按钮与进度条**：统一经由主题更新路径派生并同步主按钮背景、悬停/按下态、自动对比度前景字色、勾选框填充色、进度条与链接色。
+- **修复单行输入框文字贴底、纯图标按钮裁切与弹窗布局**：消除 `gpui-component` 单行输入框外层纵向内边距挤压与横向 `w_full()` 挤压右侧控件的问题；为纯图标按钮清零内边距；统一弹窗单/双按钮为 160×40 居中尺寸并按关闭确认与普通提示分离按钮文案。
+- **修复卸载完成后安装目录残留与 `DisplayIcon` 指向**：卸载器及 `--cleanup` 清理子进程启动时立即将工作目录切出安装目录到 `%TEMP%` 并重试删除空目录，确保卸载后安装目录彻底删除；卸载注册表的 `DisplayIcon` 优先指向主程序（`install.exe_name`）。
 - **修复目录选择弹窗重入与输入校验误禁用**：目录选择器移至独立 STA 线程异步弹出，避免阻塞 GPUI 主线程；清空必填路径输入框时不再误禁用最小化、关闭、自定义选项与浏览按钮。
-- **完善本地化弹窗与字体渲染**：从语言包自动同步关闭确认弹窗文案与按钮文字，使用零内边距原生链接样式并补充 Windows 中文字体回退。
+- **完善本地化弹窗与字体渲染**：从语言包自动同步关闭确认弹窗文案与按钮文字（支持 `close_confirm_ok` / `close_confirm_cancel`），补充 Windows 中文字体回退。
 
 <!-- release-notes:end -->
 

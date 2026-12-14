@@ -1091,6 +1091,10 @@ pub const CLEANUP_FLAG: &str = "--cleanup";
 
 pub fn run_uninstaller_runtime() -> Result<()> {
     let _flush_http = HttpFlushGuard;
+    // Move the uninstaller's working directory out of the installation folder
+    // immediately so neither this process nor its cleanup helper ever holds a
+    // directory handle that prevents Windows from removing the emptied folder.
+    let _ = std::env::set_current_dir(std::env::temp_dir());
     // A finished uninstall leaves a copy of this executable in the temporary
     // directory to remove what the running process cannot remove about itself,
     // so the argument is handled before any window is created.
@@ -1176,6 +1180,7 @@ fn finish_bootstrap_exit(code: i32) -> Result<()> {
 /// Nothing here reports an error: by the time it runs the uninstall the user
 /// asked for is already done, and a second dialog would only worry them.
 fn run_cleanup_helper(arguments: &[std::ffi::OsString]) {
+    let _ = std::env::set_current_dir(std::env::temp_dir());
     let Some(directory) = arguments.get(1).map(PathBuf::from) else {
         return;
     };
@@ -1193,7 +1198,15 @@ fn run_cleanup_helper(arguments: &[std::ffi::OsString]) {
 fn cleanup_after_uninstall(directory: &Path, uninstaller: &Path) {
     wait_until_deletable(uninstaller);
     let _ = std::fs::remove_file(uninstaller);
-    let _ = std::fs::remove_dir(directory);
+    for _ in 0..20 {
+        match std::fs::remove_dir(directory) {
+            Ok(()) => break,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => break,
+            // Stop immediately when the directory still holds user files.
+            Err(error) if error.raw_os_error() == Some(145) => break,
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(150)),
+        }
+    }
 }
 
 /// Deletes this helper copy once the process has ended.
@@ -1236,6 +1249,7 @@ fn self_delete_current_image() {
         return;
     }
     let _ = std::process::Command::new("cmd.exe")
+        .current_dir(std::env::temp_dir())
         .raw_arg(format!("/c \"{}\"", script.display()))
         .creation_flags(CREATE_NO_WINDOW.0)
         // The cleanup script reads nothing from the console, and a setup that
