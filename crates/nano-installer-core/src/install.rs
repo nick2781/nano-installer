@@ -116,7 +116,7 @@ impl Cancellation {
 /// checkpoints between its steps -- and a project's own script reads it through
 /// `is_cancelled` -- so whatever it has written can be undone before it gives
 /// up.
-#[cfg_attr(not(any(feature = "gpui-ui", test)), allow(dead_code))]
+#[cfg_attr(not(feature = "gpui-ui"), allow(dead_code))]
 pub(super) fn request_cancel() {
     if let Ok(slot) = TASK.lock()
         && let Some(task) = slot.as_ref()
@@ -151,7 +151,7 @@ pub(super) fn check_cancelled(task: &Cancellation) -> Result<()> {
     Ok(())
 }
 
-#[cfg_attr(not(any(feature = "gpui-ui", test)), allow(dead_code))]
+#[cfg_attr(not(feature = "gpui-ui"), allow(dead_code))]
 pub(super) fn busy() -> bool {
     BUSY.load(Ordering::Acquire)
 }
