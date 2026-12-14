@@ -76,8 +76,9 @@ fn walk(root: &Path, current: &Path, snapshot: &mut Snapshot) {
 pub(super) struct ScriptState {
     /// Every path a script overwrote or created, so a failure can be undone.
     pub(super) journal: RollbackJournal,
-    /// The destination as it looked before the script ran.
-    pub(super) before: Snapshot,
+    /// The destination as it looked before the script ran, or `None` for a
+    /// standalone bootstrapper that owns no install directory.
+    pub(super) before: Option<Snapshot>,
     pub(super) shortcuts: Vec<PathBuf>,
     pub(super) shortcut_dirs: Vec<PathBuf>,
     pub(super) registry_values: Vec<(String, String)>,
@@ -253,7 +254,7 @@ impl ScriptContext {
             inner: Arc::new(inner),
             state: Arc::new(Mutex::new(ScriptState {
                 journal,
-                before: Snapshot::default(),
+                before: None,
                 shortcuts: Vec::new(),
                 shortcut_dirs: Vec::new(),
                 registry_values: Vec::new(),
@@ -271,7 +272,7 @@ impl ScriptContext {
     }
 
     /// Records the destination as it looked before the script ran.
-    pub(super) fn set_before(&self, before: Snapshot) {
+    pub(super) fn set_before(&self, before: Option<Snapshot>) {
         self.state().before = before;
     }
 
@@ -680,12 +681,18 @@ pub(super) fn undo(context: &ScriptContext) {
             let _ = key.delete_key();
         }
     }
-    let after = Snapshot::take(&install_path);
-    let mut created = after.directories_added_since(&state.before);
-    // Deepest first, so a parent is only removed once its children are gone.
-    created.sort_by_key(|directory| std::cmp::Reverse(directory.components().count()));
-    for directory in created {
-        let _ = std::fs::remove_dir(install_path.join(directory));
+    // Only prune newly created directories when the run snapshotted a real
+    // product destination. A standalone payload-less bootstrapper defaults its
+    // install_path to `%TEMP%` without snapshotting it, so walking it here
+    // would delete unrelated empty directories created by other processes.
+    if let Some(before) = state.before.as_ref() {
+        let after = Snapshot::take(&install_path);
+        let mut created = after.directories_added_since(before);
+        // Deepest first, so a parent is only removed once its children are gone.
+        created.sort_by_key(|directory| std::cmp::Reverse(directory.components().count()));
+        for directory in created {
+            let _ = std::fs::remove_dir(install_path.join(directory));
+        }
     }
 }
 

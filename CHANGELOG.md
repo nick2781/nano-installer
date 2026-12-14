@@ -16,6 +16,29 @@
 > 四个 tag 都把日期写在了实际发布日（9 月 16 日至 17 日）之后，后两个甚至是还没到的日期。
 > 这些 tag 与对应 release 已删除，当天完成的内容统一作为 `2026.9.17` 重新发布。
 
+## [2026.12.14-r2]
+
+2026.12.14-r2 彻底移除旧版 Win32 自绘界面引擎与 XML 页面布局，全面收敛至基于 GPUI 的声明式 JSON 界面（Windows 10 build 1803+ x64），并同步提供原创 MIT 许可的品牌换肤示例与 Windows 标题栏交互修复。
+
+### 破坏性变更
+
+- **全面收敛至 GPUI + 声明式 JSON 布局**：移除旧版 Win32 自绘渲染器与 `.xml` 页面布局解析，安装包与卸载程序统一使用 `layouts/*.json` 在 GPUI 引擎上渲染。若旧工程仍配置 `ui.renderer: "win32"`、`.xml` 页面、`ui.dialog_layout` 或 `ui.dpi_threshold`，构建与校验阶段会直接给出明确的迁移报错提示；应用内所有安装、卸载、升级、差分、静默、Rhai 脚本、原生插件与 MSI 能力保持完整。
+
+### 改进
+
+- **原创品牌换肤与迁移示例**：新增基于声明式 JSON 布局、11 套多语言表与 `1x`/`@2x` 原创素材的 Prism Studio 品牌示例（`examples/custom-skin/`），并将 `examples/nsis-migration/migrated/` 同步迁移至 JSON 布局；可视化构建器摘要标签与中英文文档同步对齐 GPUI + JSON 架构。
+
+### 修复
+
+- **修复无载荷独立更新器异常退出时误清理 `%TEMP%` 空目录**：无载荷脚本引导器在未指定安装目录时默认以系统临时目录作为上下文路径，修正失败回滚逻辑跳过对其子目录快照差分与空目录删除，避免误删同机其他进程在 `%TEMP%` 下创建的空目录。
+- **修复 Windows 可视化构建器标题栏点击拦截**：修复 Windows 下 `nano-installer-gui` 标题栏拖拽区吞掉 Tab 切换、主题下拉与中英文切换按钮点击的问题。
+
+<!-- release-notes:end -->
+
+### 技术细节
+
+- 删除 `crates/nano-installer-core/src/{window,layout,accessibility,contrast,render,text_edit}.rs` 并移除 `roxmltree` 与多余的 Win32 GDI/WIC/IME/UIA/OLE feature 依赖；加固 `e2e_setup` 中 `LocalServer` 生命周期；同步更新官网首页、中英文文档及 313 项测试用例说明。
+
 ## [2026.12.14]
 
 2026.12.14 重点修复 Windows 无边框 GPUI 安装器的交互点击拦截与主题配色同步问题，并补齐声明式 JSON 布局的尺寸与表面配置原语。
