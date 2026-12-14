@@ -4810,6 +4810,14 @@ fn payloadless_updater_downloads_verifies_and_exits_without_uninstaller_or_regis
     );
 
     let bad_target = fixture.case_path("bad-download.bin");
+    // Standalone bootstrappers have no install directory (defaulting to `%TEMP%`),
+    // so a failing run's rollback must never prune unrelated empty directories
+    // inside `%TEMP%`.
+    let sibling_empty = fixture.project.join("assets");
+    anyhow::ensure!(
+        sibling_empty.is_dir(),
+        "expected empty sibling directory under temp before updater failure"
+    );
     let mismatch = Command::new(&updater_exe)
         .args([
             "--silent",
@@ -4824,6 +4832,10 @@ fn payloadless_updater_downloads_verifies_and_exits_without_uninstaller_or_regis
     let _ = server.join();
     assert_eq!(mismatch.status.code(), Some(30));
     assert!(!bad_target.exists(), "hash-mismatched file must be removed");
+    assert!(
+        sibling_empty.is_dir(),
+        "standalone updater failure must not delete unrelated empty directories in %TEMP%"
+    );
     Ok(())
 }
 

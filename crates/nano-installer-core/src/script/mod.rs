@@ -289,9 +289,9 @@ fn begin_with_options(
         }
     };
     let before = if standalone {
-        Snapshot::default()
+        None
     } else {
-        Snapshot::take(&destination)
+        Some(Snapshot::take(&destination))
     };
     environment.journal = Some(journal);
     let context = ScriptContext::new(environment);
@@ -312,8 +312,9 @@ fn finish_install(context: &ScriptContext, exe_name: &str, prep: &InstallPrep) -
     //
     // The uninstaller and the manifest are recorded by their own fields, so
     // they never belong in the file list the uninstaller deletes.
+    let empty_before = Snapshot::default();
     let mut files = after
-        .files_added_since(&state.before)
+        .files_added_since(state.before.as_ref().unwrap_or(&empty_before))
         .into_iter()
         .chain(state.owned.iter().cloned())
         .filter(|path| path != Path::new(uninstaller_name))
@@ -361,7 +362,8 @@ fn finish_install(context: &ScriptContext, exe_name: &str, prep: &InstallPrep) -
     // which replays the manifest and nothing else. The difference against the
     // snapshot taken before the script ran is already relative to the
     // destination and never names the destination itself.
-    let mut directories = after.directories_added_since(&state.before);
+    let mut directories =
+        after.directories_added_since(state.before.as_ref().unwrap_or(&empty_before));
     // An upgrade replaces the manifest that named the directories the version
     // before it created, so those entries are carried over: this run did not
     // add them, and an uninstall replaying only the new manifest would leave
