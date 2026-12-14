@@ -18,20 +18,38 @@
 
 ## [2026.12.14-r2]
 
-2026.12.14-r2 彻底移除旧版 Win32 自绘界面引擎与 XML 页面布局，全面收敛至基于 GPUI 的声明式 JSON 界面（Windows 10 build 1803+ x64），并同步提供原创 MIT 许可的品牌换肤示例与 Windows 标题栏交互修复。
+<details>
+<summary>中文版</summary>
 
 ### 破坏性变更
 
-- **全面收敛至 GPUI + 声明式 JSON 布局**：移除旧版 Win32 自绘渲染器与 `.xml` 页面布局解析，安装包与卸载程序统一使用 `layouts/*.json` 在 GPUI 引擎上渲染。若旧工程仍配置 `ui.renderer: "win32"`、`.xml` 页面、`ui.dialog_layout` 或 `ui.dpi_threshold`，构建与校验阶段会直接给出明确的迁移报错提示；应用内所有安装、卸载、升级、差分、静默、Rhai 脚本、原生插件与 MSI 能力保持完整。
+1. 全面收敛至基于 GPUI 的现代原生界面与声明式 JSON 页面布局（Windows 10 build 1803+ x64），正式移除旧版 Win32 自绘引擎与 XML 布局；旧配置会在校验与构建阶段给出明确的迁移提示
 
-### 改进
+### 新功能与改进
 
-- **原创品牌换肤与迁移示例**：新增基于声明式 JSON 布局、11 套多语言表与 `1x`/`@2x` 原创素材的 Prism Studio 品牌示例（`examples/custom-skin/`），并将 `examples/nsis-migration/migrated/` 同步迁移至 JSON 布局；可视化构建器摘要标签与中英文文档同步对齐 GPUI + JSON 架构。
+1. 新增原创 MIT 许可的品牌换肤示例（Prism Studio，`examples/custom-skin/`），完整示范无边框圆角界面、11 种语言与高清 `@2x` 素材
+2. NSIS 迁移示例（`examples/nsis-migration/migrated/`）、可视化构建器界面标签及中英文文档同步升级为纯 JSON 布局体系
 
 ### 修复
 
-- **修复无载荷独立更新器异常退出时误清理 `%TEMP%` 空目录**：无载荷脚本引导器在未指定安装目录时默认以系统临时目录作为上下文路径，修正失败回滚逻辑跳过对其子目录快照差分与空目录删除，避免误删同机其他进程在 `%TEMP%` 下创建的空目录。
-- **修复 Windows 可视化构建器标题栏点击拦截**：修复 Windows 下 `nano-installer-gui` 标题栏拖拽区吞掉 Tab 切换、主题下拉与中英文切换按钮点击的问题。
+1. 修复 Windows 下可视化构建器标题栏会拦截顶部标签页、主题切换与中英文按钮点击的问题
+2. 修复无载荷独立更新器异常退出时可能误清理系统临时目录（`%TEMP%`）下其他进程空目录的问题
+
+</details>
+
+### Breaking Changes
+
+1. Fully converged on the GPUI native interface and declarative JSON layouts (`layouts/*.json`) for Windows 10 (build 1803+) x64, removing the legacy Win32 custom-drawn renderer and XML layouts; legacy configurations now fail fast with clear migration hints
+
+### Improvements
+
+1. Added an original MIT-licensed branded skin example (Prism Studio, `examples/custom-skin/`) showcasing frameless rounded UI, 11 locales, and `@2x` HiDPI assets
+2. Migrated the NSIS migration example (`examples/nsis-migration/migrated/`), Visual Builder labels, and bilingual documentation to declarative JSON layouts
+
+### Fixes
+
+1. Fixed an issue on Windows where the Visual Builder title bar intercepted clicks on top tabs, theme selector, and language switch buttons
+2. Fixed an issue where a failed standalone payload-less updater could remove unrelated empty directories under `%TEMP%` during rollback
 
 <!-- release-notes:end -->
 
@@ -41,21 +59,38 @@
 
 ## [2026.12.14]
 
-2026.12.14 重点修复 Windows 无边框 GPUI 安装器的交互点击拦截与主题配色同步问题，并补齐声明式 JSON 布局的尺寸与表面配置原语。
+<details>
+<summary>中文版</summary>
 
-### 新增
+### 新功能
 
-- **声明式布局尺寸、图标与弹窗皮肤原语**：页面支持 `background_color` 与 `border_color`；`button` 支持 `width`、`height`、`size`、`rounded`、`icon`、`icon_right`、`icon_right_badge_bg`、`icon_size` 与 `background_image`；`row`/`column` 支持 `padding_x`、`padding_y`、`width`、`height`、`fit`、`background`、`border_color` 与 `corner_radius`；`input` 支持 `size`、`height` 与 `borderless`；`checkbox`/`link` 支持 `size`（`link` 支持 `underline`）；`progress` 支持 `height`；`divider` 支持 `color`；`spacer` 支持固定 `width`/`height`；`ui.dialog` 支持自定义背景、边框、圆角与图片按钮（`accept_image` / `dismiss_image`），并支持自动优先加载 `@2x` 高清图片资源。
-- **脚本项目原地覆盖与可选 manifest**：支持对已有目录原地覆盖安装（替换同名文件并保留无关文件），并通过 `install.write_manifest` 允许自定义安装/卸载脚本项目关闭目录内 `nano-installer-manifest.json` 写入。
+1. 扩展声明式 JSON 布局的样式与换肤能力：支持页面背景与描边色、按钮尺寸/圆角/双侧图标/图片背景、容器尺寸与边框、无边框输入框、自定义高度进度条、品牌弹窗皮肤与 `@2x` 高清图片自动优先加载
+2. 支持对已有目录执行原地覆盖安装（替换同名文件并保留用户其他文件），并允许自定义脚本项目选择是否写入安装清单
 
 ### 修复
 
-- **修复 Windows 无边框 GPUI 窗口按钮点击无反应**：移除铺在背景与渐变层上的全窗拖拽命中区，改为独立窗口拖拽配合交互控件与弹窗遮罩的事件隔离，恢复最小化、关闭、展开自定义选项、复选框与主安装按钮的正常点击；同时锁定固定安装窗口尺寸，并在展开高级面板时固定顶部 Hero 背景图高度不拉伸变形。
-- **修复 `ui.accent` 未同步到主按钮与进度条**：统一经由主题更新路径派生并同步主按钮背景、悬停/按下态、自动对比度前景字色、勾选框填充色、进度条与链接色。
-- **修复单行输入框文字贴底、纯图标按钮裁切与弹窗布局**：消除 `gpui-component` 单行输入框外层纵向内边距挤压与横向 `w_full()` 挤压右侧控件的问题；为纯图标按钮清零内边距；统一弹窗单/双按钮为 160×40 居中尺寸并按关闭确认与普通提示分离按钮文案。
-- **修复卸载完成后安装目录残留与 `DisplayIcon` 指向**：卸载器及 `--cleanup` 清理子进程启动时立即将工作目录切出安装目录到 `%TEMP%` 并重试删除空目录，确保卸载后安装目录彻底删除；卸载注册表的 `DisplayIcon` 优先指向主程序（`install.exe_name`）。
-- **修复目录选择弹窗重入与输入校验误禁用**：目录选择器移至独立 STA 线程异步弹出，避免阻塞 GPUI 主线程；清空必填路径输入框时不再误禁用最小化、关闭、自定义选项与浏览按钮。
-- **完善本地化弹窗与字体渲染**：从语言包自动同步关闭确认弹窗文案与按钮文字（支持 `close_confirm_ok` / `close_confirm_cancel`），补充 Windows 中文字体回退。
+1. 修复 Windows 无边框安装包按钮点击无响应的问题，并锁定窗口尺寸与顶部头图比例，展开自定义选项时不再拉伸变形
+2. 修复自定义品牌强调色未同步生效到主按钮、勾选框、进度条与链接的问题
+3. 修复单行输入框文字贴底、纯图标按钮被裁切以及品牌弹窗按钮排布错位的问题
+4. 修复卸载完成后安装目录残留，并让系统卸载列表优先显示主程序图标
+5. 修复选择目录弹窗阻塞界面主线程，以及清空路径输入框时误禁用窗口关闭与浏览按钮的问题
+6. 完善关闭确认弹窗的多语言同步与 Windows 中文字体回退
+
+</details>
+
+### New Features
+
+1. Expanded declarative JSON layout and skinning capabilities: page background/border colors, button sizing/rounding/icons/image backgrounds, container sizing and borders, borderless inputs, custom progress height, branded dialogs, and automatic `@2x` HiDPI image selection
+2. Added in-place overwrite installation for existing directories (preserving unrelated files) and an option for custom-script projects to skip writing an install manifest
+
+### Fixes
+
+1. Fixed unresponsive buttons in Windows frameless GPUI installers, locked window sizing, and prevented hero banners from stretching when expanding advanced options
+2. Fixed custom brand accent colors not applying consistently to primary buttons, checkboxes, progress bars, and links
+3. Fixed single-line input vertical alignment, icon-only button clipping, and branded dialog button layout
+4. Fixed leftover installation folders after uninstall and ensured the Windows uninstall entry prefers the main app icon
+5. Fixed folder-picker dialogs blocking the UI thread and cleared path inputs accidentally disabling close/browse buttons
+6. Improved localized close-confirmation dialogs and Windows Chinese font fallback
 
 <!-- release-notes:end -->
 
@@ -65,19 +100,34 @@
 
 ## [2026.12.11-r2]
 
-2026.12.11-r2 首次带来 **macOS（Apple Silicon）原生构建与桌面应用**、全新 5 套主题的可视化构建器、带 SHA-256 校验的应用内自更新，以及统一的跨平台发行包命名规范。
+<details>
+<summary>中文版</summary>
 
-### 新增
+### 新功能
 
-- **macOS 原生构建与 `.app`/`.dmg` 发行包**：CLI 构建器、可视化构建器与 PE 资源写入引擎均已原生支持在 macOS/Linux 上交叉打包 Windows 安装包；同步提供 `Nano-Installer-2026.12.11-r2-macos-arm64.dmg`、`.zip` 与独立 `nano-installer-cli-2026.12.11-r2-macos-arm64` 二进制。
-- **应用内自更新**：桌面端 `Nano Installer` 内置「检查更新」与下载/校验/安装重启流程，强制校验 HTTPS 源与 SHA-256 摘要（macOS 额外校验架构、`Info.plist` 版本与签名完整性，Windows 校验 PE 头），支持原子替换与失败自动回滚。
-- **5 套主题与原生桌面菜单**：可视化构建器支持深夜 / 曜黑 / 北欧 / 素白 / 暖纸 5 套中英文配色方案（标题栏下拉切换）、macOS/Windows 常规菜单栏与快捷键、Apple 风格独立「关于」窗口及快捷键一览面板。
+1. 首次提供 macOS（Apple Silicon）原生桌面应用与命令行工具（`.dmg`、`.zip` 与独立 CLI），可在 macOS 上直接打包 Windows 安装包
+2. 桌面端新增「检查更新」与一键自更新，支持 HTTPS 与 SHA-256 完整性校验及失败自动回滚
+3. 可视化构建器全新升级为 5 套中英文配色主题（深夜 / 曜黑 / 北欧 / 素白 / 暖纸），补齐原生菜单栏、快捷键一览与独立「关于」窗口
 
 ### 改进
 
-- **全新 Indigo Prism 品牌图标**：桌面应用、macOS `.icns` 图标与项目文档统一升级为 Indigo Prism 品牌图标集。
-- **跨平台发行包命名规范**：Windows 发行包升级为带版本、系统与架构标识的单文件可执行程序（`Nano-Installer-2026.12.11-r2-windows-x64.exe` 与 `nano-installer-cli-2026.12.11-r2-windows-x64.exe`），与 macOS 资产命名保持一致，同时保留运行所需的三个 Windows stub 与 `SHA256SUMS.txt` 校验清单。
-- **异步文件选择器**：桌面端打开项目、选择输出路径与浏览目录改为原生异步弹窗，修复 macOS 下的界面阻塞与重入异常。
+1. 桌面应用、图标与文档统一升级为 Indigo Prism 品牌图标
+2. 统一 Windows 与 macOS 发行包命名规范（附带平台、架构与 `SHA256SUMS.txt` 校验清单）
+3. 打开项目、选择输出与浏览目录改为原生异步弹窗，修复 macOS 下的界面卡顿与重入问题
+
+</details>
+
+### New Features
+
+1. Added native macOS (Apple Silicon) desktop app and CLI packages (`.dmg`, `.zip`, and standalone CLI) capable of cross-building Windows installers directly on macOS
+2. Added in-app update checking and self-updating for the Visual Builder with HTTPS + SHA-256 verification and automatic rollback on failure
+3. Redesigned the Visual Builder with 5 bilingual themes (Midnight / Obsidian / Nordic / Porcelain / Warm Paper), native menu bars, shortcut sheet, and a dedicated About window
+
+### Improvements
+
+1. Upgraded app icons and branding across desktop apps and docs to the new Indigo Prism icon set
+2. Standardized Windows and macOS release asset naming with platform/architecture tags and `SHA256SUMS.txt` digests
+3. Switched project and folder pickers to native asynchronous dialogs, eliminating macOS UI freezes and re-entrancy issues
 
 <!-- release-notes:end -->
 
@@ -87,28 +137,50 @@
 
 ## [2026.12.11]
 
-2026.12.11 是 Nano Installer 面向 Windows 10+ 的一次大版本升级：全面引入基于 GPUI 的现代原生界面、新增无载荷独立更新器模式、打通从窗口启动前到卸载收尾的全生命周期脚本定制，并针对多渠道 CI 发布与防杀软干扰做了系统性加固。
+<details>
+<summary>中文版</summary>
 
-### 新增
+### 新功能
 
-- **现代原生声明式界面**：安装包、卸载程序与可视化构建器全面引入基于 GPUI 的 JSON 声明式界面（参见 `examples/gpui-modern/`），支持无边框圆角窗口、浅色/深色/跟随系统主题、品牌强调色、自定义背景与渐变遮罩、运行时动态拉取活动或游戏头图、可滚动下拉选择器以及多按钮品牌弹窗，同时保持对既有 XML 布局与静默模式的兼容。
-- **独立更新器与在线引导模式**：省略应用压缩包即可构建轻量的独立更新器或微端下载器（如 `UpdateTool.exe`，参见 `examples/updater-bootstrapper/`）。内置带实时字节进度的流式下载、MD5/SHA-256 完整性校验与 Windows 数字签名核验，并自动跳过内嵌卸载器打包。
-- **启动前介入与全生命周期定制**：支持在打开向导窗口或进入静默流程之前运行前置脚本，可按产品需求解析自定义命令行参数、控制单实例互斥、动态切换向导/自动进度/无界面运行模式、指定初始页与安装路径、切换语言和动态头图，并返回精确的自定义退出码。脚本层同时补齐了 JSON 解析、实时多语言查询、进程与文件锁检测、系统配置读取以及对旧版无清单安装目录的卸载清理能力。
-- **零污染 CI 构建与多渠道卸载器复用**：打包时可从外部直接传入应用归档、工具目录及版本/渠道覆盖参数，全程不修改工程源码目录；多渠道批量打包支持导出并复用同一份已完成签名的卸载程序，省去重复签名开销。同时支持将文件属性展示的版本文案与四段数字版本号解耦，方便承载带渠道或构建标识的发布号。
-- **打包前静态检查**：命令行构建器新增工程校验命令（`inspect`），在打包前自动检查配置、页面布局、语言表以及全部脚本语法，把配置失误和语法错误提前拦截在构建阶段。
+1. 推出基于 GPUI 的现代原生声明式界面，支持无边框圆角窗口、浅色/深色/跟随系统主题、品牌强调色、动态拉取活动头图、可滚动下拉框与品牌弹窗
+2. 新增无载荷独立更新器模式（`examples/updater-bootstrapper/`），可打包轻量在线下载与自更新工具，内置实时进度下载、哈希校验与数字签名核验
+3. 支持启动前脚本介入与全生命周期定制：可自定义命令行参数、单实例互斥、无界面/自动进度模式切换、动态切页与自定义退出码
+4. 支持零污染外部传参构建（不改动工程目录）、多渠道复用已签名卸载程序，以及独立展示版本号与打包前一键静态检查（`inspect`）
 
 ### 改进
 
-- **系统基线升级至 Windows 10+**：最低运行要求调整为 Windows 10（build 1803+）x64，并为生成的安装包与卸载程序补充 Windows 10/11 兼容性声明。
-- **消除单文件安装包的双份运行时体积**：内嵌卸载程序改为与主安装包共享同一运行时，仅以增量补丁形式保存差异部分，在保持独立图标、版本信息与安装/卸载双端独立签名的同时，显著降低安装包冗余体积。
-- **可视化构建器焕新**：桌面端构建器 `nano-installer-gui` 全面迁移至现代原生界面，支持浅色/深色主题、中英文切换、实时构建进度与分级日志视图，并在项目摘要栏直观展示界面引擎、布局格式与主题配置。
+1. 最低系统要求升级至 Windows 10（build 1803+）x64，并补齐 Windows 10/11 兼容性清单
+2. 安装包与内嵌卸载程序改为共享运行时，仅保存增量差异，显著降低单文件安装包体积
+3. 可视化构建器全面迁移至现代原生界面，支持主题切换、中英文切换、实时进度与分级日志视图
 
 ### 修复
 
-- **静默运行与语言切换体验**：启动阶段同时识别 `/S`（不区分大小写）与 `--silent`，且不再要求参数位于命令行首位，避免无界面模式下前置脚本出错时弹出阻塞对话框；在界面中切换语言下拉框时同步更新运行时语言状态与脚本查询结果。
-- **防杀软短暂锁文件干扰**：向可执行文件写入图标、版本信息与清单等资源时，遇到安全软件或系统扫描造成的短暂占用会自动退避重试，提升 Windows 打包稳定性。
-- **下载、解压与增量更新安全加固**：文件下载禁止 HTTPS 重定向降级到明文 HTTP、优先协商 TLS 1.2/1.3、支持超过 4 GiB 的大文件与独立的连接/读取超时及响应体积上限，并补齐 IPv6 与不带斜杠查询串的 URL 解析；ZIP 解压显式拒绝符号链接，增量更新校验保留文件路径以拦截绝对路径、盘符前缀与目录穿越。
-- **卸载收尾与边界健壮性**：卸载自删脚本增加重试上限并转义路径中的 `%` 字符，避免文件被长期占用时后台残留进程无限等待；同时修正了安装包页脚回扫遇到伪标记、插件回调空指针防御以及系统目录查询异常路径上的边界问题。
+1. 静默模式同时支持 `/S` 与 `--silent`（不限参数位置），并修复界面切换语言未同步到脚本状态的问题
+2. 写入图标、版本信息与清单时自动退避重试，缓解 Windows 杀毒软件短暂锁文件导致的打包失败
+3. 加固下载与解压安全性：禁止 HTTPS 降级重定向、支持 4 GiB 以上大文件下载、拒绝 ZIP 符号链接与增量更新路径穿越
+4. 修复卸载自删在文件被占用时的无限等待以及含 `%` 路径的转义问题
+
+</details>
+
+### New Features
+
+1. Introduced the modern native GPUI declarative UI with frameless rounded windows, light/dark/system themes, brand accent colors, dynamic banner fetching, scrollable dropdowns, and branded dialogs
+2. Added payload-less standalone updater mode (`examples/updater-bootstrapper/`) with streaming progress downloads, MD5/SHA-256 verification, and Windows Authenticode signature checks
+3. Added pre-UI bootstrap scripting for custom CLI flags, single-instance mutexes, wizard/auto-progress/headless mode switching, dynamic pages, and exact exit codes
+4. Added zero-mutation external inputs for CI builds, reusable signed uninstallers for multi-channel packaging, decoupled display versions, and pre-build static project inspection (`inspect`)
+
+### Improvements
+
+1. Raised the runtime baseline to Windows 10 (build 1803+) x64 with explicit Windows 10/11 compatibility manifests
+2. Deduplicated the embedded uninstaller against the installer runtime via delta self-patching, significantly reducing single-file installer size
+3. Rebuilt the Visual Builder on the modern native UI with light/dark themes, bilingual switching, live build progress, and structured logs
+
+### Fixes
+
+1. Recognized both `/S` and `--silent` at any argument position and synced runtime language selection with script queries
+2. Added automatic retry backoff when writing icons, version info, and manifests to handle transient antivirus file locks on Windows
+3. Hardened downloads and extraction: blocked HTTPS-to-HTTP downgrades, supported >4 GiB downloads, rejected ZIP symlinks, and guarded delta updates against path traversal
+4. Fixed uninstaller self-cleanup retry bounds and `%` path escaping when files remain locked
 
 <!-- release-notes:end -->
 
@@ -174,34 +246,31 @@
 
 ## [2026.10.10]
 
-### 修复
-
-- 首页不再声称一个并不存在的签名安排：面向开源项目的免费证书计划以公信力不足为由拒绝了这个申请，签名政策页改成
-  说明现状——发布目前没有签名，同时记下演练怎么走。
+<details>
+<summary>中文版</summary>
 
 ### 改进
 
-- 状态页写清了签完名之后怎么核对，以及为什么时间戳不是可选项：短时效证书的签名正是靠时间戳才在证书过期
-  之后仍然有效。
+1. 补充代码签名政策（`CODE_SIGNING.md`）与发布验签说明，明确当前未签名现状与时间戳签名的核验方法
+2. 文档站新增「回到顶部」按钮，并按当前页面语言自动切换文案
+3. 补充卸载后空目录清理与保留用户文件的验证说明
 
-- 文档地图多了「这些页面怎么写」一节：句子长短交错，连接词留着，一段讲一个意思，用中文计算机领域的通用
-  说法，括号里的补充不与前面的词重复；而事实、数字、命令、路径、标题、锚点与链接目标一个都不动。状态页
-  也记下了签名的实测结论：走真实 `finalize` 钩子签出来的安装包与取出的内嵌卸载程序都通过
-  `signtool verify /pa`，时间戳来自 DigiCert；示例安装包签上自签证书之后，Windows 的提示从「来自未知
-  发布者」变成「已验证的发布者: nano-installer signing test」。
+### 修复
 
-- 新增 `CODE_SIGNING.md`：SignPath Foundation 要求的签名政策，写明签名由谁提供、签哪些文件、维护者各是
-  什么角色，以及软件与网络的关系；两个 README 都加了 **Code signing policy** 小节指向它。
+1. 修正项目首页关于开源代码签名状态的表述，使其与当前发布现状保持一致
 
-- 状态页记下了光标形状的实测结果：不再依赖截屏，而是问机器当前设的是哪个光标——整屏网格采样得到 6 个
-  手型光标点（两簇，各三个相邻点，正是两个按钮的位置），其余都是箭头。
+</details>
 
-- 卸载结束时卸载程序被删掉、安装目录空了才跟着删，这两件事现在有用例守着：目录里还留着用户自己放进去的文件
-  时，卸载程序先走，目录留在原处。
-- 文档站多了回到顶部的按钮：换页回顶是查看器本来就有的行为，但读者自己往下滚之后没有回去的路，现在滚动超过
-  一屏高度就会出现，文案跟着所在的语言树切换。
-- 状态页记下了签名申请的结果：SignPath Foundation 以项目公信力不足为由拒绝，所以真证书暂时不办；签名流程
-  本身没有停下，已通过手动触发的演练走通整条路（10 分钟证书、分离签名、验签通过、透明日志与时间戳齐全）。
+### Improvements
+
+1. Added `CODE_SIGNING.md` and code-signing verification guidance clarifying current unsigned releases and timestamped signing checks
+2. Added a localized "Back to top" button to the documentation site
+3. Documented and verified post-uninstall directory cleanup while preserving user-added files
+
+### Fixes
+
+1. Corrected the project homepage description of current code-signing status to match reality
+
 <!-- release-notes:end -->
 
 ### 技术细节
@@ -227,16 +296,20 @@
 
 ## [2026.10.9-r2]
 
+<details>
+<summary>中文版</summary>
+
 ### 修复
 
-- 脚本用 `create_dir` 建的目录，卸载时会一起收走。以前它只进回滚账，不记进清单，于是卸载删完文件、顺手
-  修剪掉那些空目录之后，它自己留在安装目录里；就地升级过的机器同样如此。现在清单多出一份 `directories`，
-  卸载时按深度从深到浅删这些目录，而且**只删空的**——目录里放着用户自己的东西就留在原处，里面的东西一点
-  不动。
+1. 修复脚本创建的目录在卸载时残留的问题：现在会记录并在卸载时清理空目录，同时完整保留用户自己放入的文件
+2. 修复被禁用的控件（如勾选协议前的「安装」按钮）在屏幕阅读器中不可见的问题，读屏用户现在能听见按钮名称与「不可用」状态
 
-- 被禁用的控件现在会出现在无障碍树里。「安装」按钮在协议未勾选时用不了，以前它连元素都不出现，读屏用户
-  听不出页面上有这个按钮、更听不出它在等什么。现在它带着名字和「不可用」状态，出现在版面给它的位置上，勾选
-  协议后照旧变成可用；键盘的 Tab 环仍然跳过它，点击与悬停也不落在它身上。
+</details>
+
+### Fixes
+
+1. Fixed script-created directories being left behind after uninstall: empty directories are now cleaned up while any user-created files remain untouched
+2. Fixed disabled controls (such as the Install button before accepting terms) being omitted from the accessibility tree so screen readers announce their name and disabled state
 
 <!-- release-notes:end -->
 
@@ -262,24 +335,29 @@
 
 ## [2026.10.9]
 
-### 修复
-
-- 发布正文不再把正文里引用的标记变成死链接。v2026.10.8 的正文有一句在说明「链接标记」长什么样，
-  其中的 `[《服务协议》](agreement)＆[《隐私政策》](policy)` 被当成了真的链接，指向一个不存在的
-  文件；现在只有真正的相对链接会被提升成绝对地址，引用的标记原样保留，那一版的正文也已按改正后的
-  方式重新发布。
-
+<details>
+<summary>中文版</summary>
 
 ### 改进
 
-- 安装包更小了：安装包不再带那两份已经注入到 exe 里的图标，内嵌的卸载程序也只带它自己那几个页面用到的
-  图片。同一个示例工程实测，安装包从 9,433 KB 降到 8,729 KB（少 704 KB），其中内嵌的卸载程序从
-  4,653 KB 降到 4,286 KB。省下来的都是没人读的重复：图片来自项目自己，只是以前整个目录塞了两遍。
-- 文档更好读了：以前每一页都是一句一条的短句堆叠，现在长短句交错、连接词把逻辑接上，每段讲一件事；
-  术语统一用中文计算机领域的通用说法。事实、数字、命令、路径、标题与链接一个没动。
-- 文档不再说这是早期实现。最低支持的版本上的验收已经跑完，发布前唯一还挡着的是代码签名，而签名属于发布方的
-  流水线，通过 `finalize.installer` 和 `finalize.uninstaller` 接进来；所以 README 现在直接说「可以拿来构建
-  和发布产品」，并写清未签名会让 Windows 提示「未知发布者」。没覆盖到的部分仍逐条列在当前生产状态里。
+1. 缩小安装包体积：去除已注入为可执行资源的重复图标，内嵌卸载程序仅打包卸载页实际用到的图片资源（示例安装包体积减少约 704 KB）
+2. 全面润色中英文文档与 README，明确标注已可投入产品打包与分发，并清晰列出未签名提示与代码签名接入方式
+
+### 修复
+
+1. 修复发布说明生成时误把代码行内示例的链接语法改写为无效地址的问题
+
+</details>
+
+### Improvements
+
+1. Reduced installer size by omitting icons already embedded as PE resources and trimming uninstaller assets to only those referenced by uninstall pages (~704 KB saved on the sample installer)
+2. Polished documentation and READMEs for readability and clearly stated production readiness alongside code-signing hooks
+
+### Fixes
+
+1. Fixed release-note generation mistakenly rewriting inline code-formatted Markdown links into broken URLs
+
 <!-- release-notes:end -->
 
 ### 技术细节
@@ -301,81 +379,44 @@
   `an_uninstaller_carries_only_the_pictures_its_own_pages_name`。
 ## [2026.10.8]
 
-### 新增
+<details>
+<summary>中文版</summary>
 
-- 布局可以用 `accessible-name` 给控件起无障碍名字。按钮的名字本来是它画出来的字，而字画在图片里的按钮
-  （示例工程的最小化、关闭、「自定义选项」几个就是）没有字可给读屏，客户端只能报出一个没有名字的按钮。
-  现在这类按钮用 `accessible-name="@key"` 说明自己叫什么；写 `@key` 时按当前语言查表，写普通文本时
-  原样使用，同时声明 `text` 与它时以它为准。示例工程的三个按钮已经改用它，三个语言表补上了 `minimize`
-  与 `close` 两个键。这一处是 Windows 7 实机测试读无障碍树时读出来的。
+### 新功能
 
-### 修复
-
-- 画出来的字里带的链接标记不再被念进无障碍名字。协议勾选框的名字以前是
-  `我已阅读并同意[《服务协议》](agreement)＆[《隐私政策》](policy)`，读屏会连方括号和圆括号一起念；
-  现在念的是去掉标记的那句话。
-
-- 用自己 `scripts/install.rhai` 的工程现在能装在自己的上一版之上了。以前会报「安装脚本没有部署
-  TapTap.exe」并整场回滚：运行时靠「安装前后目录里多出来的路径」判断脚本部署了什么，而重装时应用文件
-  的文件都已经在目录里，差集是空的，于是判定脚本什么都没部署。现在脚本的写入原语自己记下它们写进安装
-  目录的每个文件，manifest 由这份记录构成，所以覆盖安装既能替换共有的文件、删掉新版不再带的文件，也能
-  在卸载时把升级装下的东西全部带走。这是 Windows 7 实机测试跑出来的第三条缺陷；修好之后在同一台机器上重跑
-  了一遍升级：`data/pack.dat` 被删掉、`data/added.txt` 落地、共用文件被替换、「程序和功能」里的卸载条目版本号从
-  `2026.9.22-rel.1` 变成 `2026.9.23-rel.1`，卸载后升级装下的文件一个不剩。
-
-- 从管理员命令提示符里运行静默安装不再失败。以前在这种控制台上装到一半会报「安装器解压后端启动失败：
-  句柄无效」并整场回滚——安装包把本次运行的标准输入交给了它启动的解压进程，而管理员控制台里没有一份可用的
-  标准输入可以交出去。现在解压、依赖安装、启动产品与清理这几处都不再继承标准输入。这是 Windows 7 实机测试
-  跑出来的第二条缺陷，而静默部署脚本正是这样运行的。
-
-- 直接装在盘符根目录下的文件夹不再被拒绝。`--dir C:\MyApp` 以前会报「install path cannot be a drive
-  root」：那条判断写成了「父目录的父目录不存在」，于是把根目录下面一层也一起挡掉了，而不只是根目录本身。
-  这个缺陷是 Windows 7 实机测试跑出来的（`C:\TapTapProbe` 被拒、`C:\Temp\TapTapProbe` 正常），修好之后
-  `C:\MyApp` 与 `\\服务器\共享\产品` 都能装，`C:\` 仍然被拒绝。
-
-### 已知问题
-
-- 被禁用的控件整个不在无障碍树里。「安装」按钮在协议未勾选时不可用，于是它连元素都不出现——读屏用户
-  听不出页面上有这个按钮，更听不出它在等什么；勾选协议之后它才带着名字出现。树是按 Tab 顺序建的，而
-  不可用的控件进不了 Tab 顺序。这是 Windows 7 实机测试读无障碍树时读出来的，与平台无关（Windows 11 上
-  一样），要改就得决定不可用的控件在树里的位置与顺序。
+1. 支持为纯图标按钮设置多语言无障碍名称，让屏幕阅读器准确播报最小化、关闭与自定义选项等按钮
 
 ### 改进
 
-- 安装包更小了：三个运行时从 2.02-2.11 MB 降到 1.47-1.54 MB，构建器从 702 KB 降到 583 KB。运行时会被
-  嵌进每个安装包，所以这一项直接落在用户下载的那个文件上；可视化构建器体积不变。
+1. 优化运行时与构建器体积（运行时缩减约 25%），直接减小最终生成的安装包大小
+2. 补齐完整 NSIS 指令集与标准宏的迁移对照表，便于将现有 NSIS 工程平滑迁移过来
+3. 精简项目首页与文档入口结构，并将首批实机验收结果与已知不足公开记录在状态页中
 
-- Windows 7 SP1 x64 完成了一次实机测试：内部版本 7601 旗舰版，临时虚拟机，一个由当前构建器构建的安装包
-  走完安装、卸载与两次静默运行。装出来的东西与宣传的一致——无边框圆角窗口、布局画出的背景位图与中文
-  文字、`require_admin` 的管理员权限提示、应用文件连同嵌套目录落地、桌面与开始菜单快捷方式、字段齐全的卸载
-  登记项、完成页启动装好的程序、卸载删净文件与快捷方式与注册表并结束正在运行的产品、静默安装与卸载
-  各退出码 0 且日志完整。无障碍树也在那台机器上读了一遍：一个 MSAA 客户端（先用记事本验过它读得到标准
-  窗口）读到的内容与 Windows 11 逐字节一致——窗口名、语言下拉框的名字与取值、协议勾选框的那句话都在，
-  四个按钮在列。这次数值也暴露了两处不足，两处都不是平台问题：字画在图片里的按钮没有无障碍名字，读屏
-  用户只会听到「按钮」；勾选框的名字带着行内链接的标记而不是只有文字。没有覆盖到的部分（讲述人与 NVDA
-  没有被真的听到、窗口拖动、光标形状、服务、依赖下载、KB 更新）与这次运行的结果一起写在
-  [当前生产状态](docs/zh-CN/PRODUCTION_STATUS.md)里，不再写成「理论能力」。
+### 修复
 
-- 仓库首页与两个文档首页改成能快速读一遍的样子。`README.md` 原来 181 行：功能表一个格子塞进三条，
-  一份把同样内容再列一遍的 20 条清单，一段讲截图是怎么量出来的说明，外加两组长链接列表，读者翻完
-  还不一定知道这是个什么东西；现在 94 行（`README.zh-CN.md` 84 行，`docs/{en,zh-CN}/README.md` 同样
-  改法）：三行说清它是什么，一段状态提示，一段「装出第一个安装包」（第一步就是从 Releases 取构建器与
-  三个运行时，正文里只有一条命令），一张 12 行、每行一句话的功能表和一张项目目录树，最后是文档、
-  参与与安全、许可各一节。删掉的都是重复的部分：那 20 条清单、讲截图怎么量出来的那段和两组链接列表；
-  功能表里每一条都保留，只是各压到一行，状态提示里 Windows 7、未签名与虚拟机这三件事一句不少。
-- 发布的说明从此只写用户能感知到的变化。以前它把仓库内部的事和产品的事混在同一份清单里一起发出去，
-  读的人得自己在里面挑；现在发布正文只剩功能、改进与修复，内部的事留在仓库日志里。
-- 从 NSIS 迁移这一页现在收的是整套 NSIS 指令集，而不只是示例脚本用到的那几十种写法。以前真实脚本里
-  常见的 `ExecShellWait`、`SetDetailsPrint`、`InitPluginsDir`、`GetDlgItem`、`InstType`、`LicenseText`
-  之类都只会报 `unknown`，而这一页又要求迁移前 `unknown` 归零，于是那一步对真实脚本根本走不到；现在
-  对照表按 NSIS 文档逐条收录，包含 `${...}` 形式的 FileFunc、StrFunc、WordFunc、TextFunc 宏与 LogicLib
-  的全部流程宏，每条都标明是配置或页面元素直接对应、要写进脚本，还是没有对应物。标号不再被当成语句，
-  所以「unknown 归零」对一份真实脚本是可达的。顺带改正两处说错的判定：`IfSilent` 原先写成可以用
-  `get_mode()` 问出这次是不是静默运行（脚本没有这个能力，`show_message`、`ask_yes_no` 自己会按静默
-  运行作答），`ExpandEnvStrings` 原先写成「多数原语自己展开 `%NAME%`」（实际只有安装目录、依赖自己的
-  路径和 `reg_read_expand_string` 会展开）。
-- 「当前生产状态」里那组用例数字跟着套件改准：安装包级用例现在是 73 条，其中 25 条会开窗口，48 条
-  不开（原先写作 69 条、44 条）。
+1. 修复自定义安装脚本在覆盖升级旧版本时误报未部署主程序的问题
+2. 修复从管理员命令提示符执行静默安装时因标准输入句柄无效导致解压失败的问题
+3. 修复将安装目录直接设在盘符根目录下第一层文件夹（如 `C:\MyApp`）被误拒绝的问题
+4. 修复屏幕阅读器朗读协议勾选框时连带念出链接标记符号的问题
+
+</details>
+
+### New Features
+
+1. Added localized accessible names for icon-only buttons so screen readers properly announce controls like minimize, close, and custom options
+
+### Improvements
+
+1. Reduced runtime and builder binary sizes (~25% smaller stubs), directly shrinking generated installers
+2. Expanded the NSIS migration guide to cover the full NSIS instruction set and standard macro libraries
+3. Streamlined READMEs and documentation entry points and published real-machine test results in the status page
+
+### Fixes
+
+1. Fixed custom install scripts failing during in-place upgrades over an existing version
+2. Fixed silent installs run from an elevated Command Prompt failing with an invalid standard-input handle
+3. Fixed valid top-level drive folders (such as `C:\MyApp`) being mistakenly rejected as drive roots
+4. Fixed screen readers reading raw link markup syntax inside agreement checkbox labels
 
 <!-- release-notes:end -->
 
@@ -446,24 +487,30 @@
 
 ## [2026.9.30]
 
+<details>
+<summary>中文版</summary>
+
 ### 改进
 
-- 文档站换了语言就整页换。每一页只用一种语言，顶栏的下拉菜单负责切换，切换落到另一种语言的**同一页**；
-  站点根目录按浏览器语言选一个落地，从 `/en/`、`/zh-CN/` 进来时记住这个选择。
-- 文档改成按用户的路子讲。第一步是从 Releases 下载构建器与三个运行时，不必先装 Rust 或自己编译；
-  从源码构建挪到页面末尾的一节，标成贡献者的路径。
-- Windows 7 的说法改准了。功能表里原来写「Windows 7 SP1 x64 及以上」，读起来像已经支持，现在写成
-  「面向它构建、但 Windows 7 本身未验证」：每次构建都以这条基线为目标，导入审计守着它，但没有任何
-  安装包在真实 Windows 7 SP1 机器上跑过。要发给 Win7 用户，请照文档里的实机测试流程自己测一遍。
-- 文档里不再有只写一种语言的页：一棵树里有的页，另一棵树里就有同名的一份，用例说明与文档地图都补齐了。
-- 文档里的运行时体积按实测改准：三个运行时是 2.01-2.10 MB，原文写的「约 1.8-1.9 MB」差了一成。
+1. 文档站支持中英文整页无缝切换并记住语言偏好，补齐双语页面的完整对应
+2. 重构入门文档路径：默认引导用户直接下载预编译版本开始打包，将从源码编译归类为开发者进阶路径
+3. 校准文档中关于系统兼容性验证状态与运行时体积的说明
 
 ### 修复
 
-- 项目自己的两个 JSON 现在容忍 UTF-8 BOM。`installer_config.json` 与 `locales/*.json` 带 BOM
-  （Windows 上的编辑器、PowerShell 的 `Set-Content -Encoding UTF8` 都会写）时，原来会被直接拒绝，
-  报的是「expected value at line 1 column 1」，而文档恰恰是让人手写这两个文件。现在读的时候先摘掉
-  BOM，它也不会跟着进安装包；布局 XML 一直没事。
+1. 修复配置文件与语言包在带有 UTF-8 BOM 头时无法解析的问题，兼容 Windows 记事本与 PowerShell 写入的文件
+
+</details>
+
+### Improvements
+
+1. Added seamless bilingual page-to-page language switching with persisted preference and full EN/ZH parity across docs
+2. Restructured quick-start docs around prebuilt downloads first, moving source builds to a contributor section
+3. Clarified compatibility verification status and measured runtime sizes in the documentation
+
+### Fixes
+
+1. Fixed project configuration and locale JSON files failing to parse when saved with a UTF-8 BOM
 
 <!-- release-notes:end -->
 
@@ -539,41 +586,28 @@
 
 ## [2026.9.29]
 
-本次发布的头条是**插件**：第三方照 `include/nano_plugin.h` 编一个 DLL 随安装包发布，脚本用
-`plugin_call("dll::function", [...])` 调它；这份契约属于头文件而不属于某一种语言，仓里同时有 Rust
-与 C 两份示例互相钉住它。插件经宿主写下的文件与注册表值都记录，所以卸载照样把它们收回去；运行时
-永远加载不了的 DLL（32 位、ARM64、不是 DLL）在构建期就被点名拒绝。文档站的每一页同时是一个
-Markdown 文件，取下来读或者交给 agent 读都是同一份。
+<details>
+<summary>中文版</summary>
 
-### 新增
+### 新功能
 
-- 第三方可以给安装包写插件了，规范就是一份头文件。工程在 `resources.plugins_dir` 点名一个目录，里面每个
-  DLL 都随安装包走（读回来时对一遍构建记下的摘要，第一次用到才解到临时目录），脚本按 NSIS 那种形状调用：
-  `plugin_call("dll::function", ["参数", …])` 取回它交回的第一个值，`plugin_values` 取回全部。契约写在
-  `include/nano_plugin.h` 里，三条规则：文本进、文本出；要写就走宿主；不认识 ABI 版本就别读后面的字段。
-  宿主交给插件的服务有 `push`、`log`、`window`、`cancelled`、`install_dir`、`write_file`、
-  `write_registry` 与 `error_text`。文档在 `docs/{en,zh-CN}/PLUGIN_API.md`，可抄的实现在
-  `crates/nano-installer-plugin-sample`（Rust）与 `examples/plugin-c/sample.c`（C）。
-- 这个 ABI 属于头文件，不属于某一种语言。C 那份示例只用 MSVC 和 `include/nano_plugin.h` 编出来，不经过
-  Rust 工具链；端到端用例会各装一次带两份示例的安装包并驱动它们——两个独立实现互相把对方钉在同一份头文件
-  上。写它的时候发现一处必须写进规范的东西：C/C++ 里少一个 `__declspec(dllexport)`，DLL 照样编得出来、
-  也加载得起来，可就是没有那个名字的导出，而且什么都不说。头文件因此多了 `NANO_PLUGIN_EXPORT`，放在签名
-  旁边，而不是让每个作者自己踩一次。
-- 插件**只经宿主写**才进 manifest，这是「卸载只删 manifest 里记的东西」这条承诺的一部分：`write_file` 只
-  收安装目录里的路径，`write_registry` 按脚本原语的方式记录。插件想*读*什么、*查*什么，直接调 Win32 API
-  就行——它是这个进程里的原生代码，只有写要过宿主。
-- 构建期就拒绝这个运行时永远加载不了的 DLL，并点名是哪一个：32 位映像、ARM64 映像、不是 DLL 的可执行
-  文件、或者根本不是 Windows 映像的文件。让作者在构建时知道，而不是在别人的机器上收到一句「不是有效的
-  Win32 应用程序」。
-- 迁移指南里那几行「这里没有插件 ABI」改判了：插件调用变成 `plugin_call`，DLL 自己按我们的头文件重编；
-  现成的 NSIS 插件仍然加载不了（32 位，而且通过 `extra_parameters` 回调 NSIS 自己的运行时），这一点
-  在指南里写得比从前更清楚，而不是含糊过去。
+1. 新增原生 DLL 插件系统（C / Rust 通用头文件 ABI）：支持随安装包打包第三方插件并从脚本直接调用，插件经宿主写入的文件与注册表项在卸载时自动清理
+2. 构建期自动拦截架构不匹配（如 32 位 / ARM64）或无效的插件 DLL，避免打包后在用户机器上加载失败
 
 ### 修复
 
-- 两份 README 上的截图不糊了。之前提交的是 96 dpi 那一档，在会缩放的屏幕（或放大过的浏览器）上，
-  浏览器只能自己把缺的像素补出来，于是看着发虚；现在换成 192 dpi（200% 缩放）那一档，同样的
-  `width="720"` 在 HiDPI 上就是每个 CSS 像素两个设备像素。
+1. 替换 README 截图为 192 DPI 高清版本，解决高分屏与浏览器缩放下的模糊问题
+
+</details>
+
+### New Features
+
+1. Added a native DLL plugin system with a language-agnostic C/Rust header ABI; files and registry entries written through host callbacks are automatically tracked for uninstall
+2. Added build-time validation that rejects incompatible (32-bit / ARM64) or invalid plugin DLLs before packaging
+
+### Fixes
+
+1. Upgraded README screenshots to 192 DPI so they stay sharp on HiDPI displays
 
 <!-- release-notes:end -->
 
@@ -689,224 +723,62 @@ Markdown 文件，取下来读或者交给 agent 读都是同一份。
 
 ## [2026.9.28]
 
-本次发布把向导交互、项目脚本与读屏三条线一起补齐了：字段按工程写下的规矩判断取值，长列表可以滚动，
-正在跑的任务能中途停下；脚本的提示与提问画在产品自己的卡片上，脚本可以把要用的辅助程序与依赖随安装包
-带走，也可以只发一份字节变了的更新包。读屏这边，输入框里敲进去的每一个字符都会被念出来，走 `IDispatch`
-晚绑定的客户程序拿到的答案与走 `MSAA` 接口的逐项一致。这一版的 5 个产物连同 `SHA256SUMS.txt` 摘要清单
-一起发布，下载下来的文件可以逐条核对。
+<details>
+<summary>中文版</summary>
 
-### 新增
+### 新功能
 
-- 企业分发的 MSI 包也能在构建里签名了：配置里多一个 `finalize.package`，构建写出 `.msi` 之后把那个文件
-  交给工程自己的命令（和 `finalize.installer` 同一个写法，`%1` 是包的完整路径）。签名会改写文件，所以
-  构建日志与结果里的包大小是命令跑完之后从磁盘上量的；命令退出码非零就中止构建，那份包也不会留在磁盘上。
-
-- 脚本发出的提示、报错和提问画在向导窗口里的卡片上，和产品自己问的那张用同一份布局：卡片的标题
-  就是脚本写的那句话，提问带上「是」「否」两个答案，用户点中的那个就是脚本接着往下走的答案。
-  没有对话框布局、静默运行，或者窗口还没建立时，仍旧用系统对话框。
-- 输入框可以带上工程对取值的规矩：必填，按字符数算的最短与最长长度，以及一段掩码——`*` 代表
-  任意长的一段（可以为空），`?` 代表恰好一个字符，整段值都要对得上。没写规矩的字段一律合格，
-  可留空的字段空着也算合格。页面可以拿「合格」「不合格」当按钮的启用条件，也可以用一条提示说出
-  值最先破坏的那条规矩，文案按工程自己的语言查表。空的输入框照样能点进去。
-- 下拉框和单选按钮成为页面能提供的选择，不只是语言控件。下拉框按工程声明的选项列出来，收起时
-  显示当前那一行的文字；单选按钮按组归属，一组任何时刻只持有一个取值，布局可以标出起始选中的
-  那一行；按钮可以按「某一行被选中」来决定自己能不能点。
-- 长列表可以滚动。声明 `scrollable="true"` 的容器保住自己拿到的尺寸，子元素按各自声明的尺寸
-  排开，放不下的部分整体裁掉。滚轮每格移动 48 像素，尾部一条滚动条说明列表露出了哪一块，点滑块
-  两侧的轨道各翻一页；被滚过去的那一行既不画出来，也不再登记点击，列表下方的按钮因此能接到原本
-  会被它吃掉的点击。
-- 跑着的任务可以停掉。`cancel` 按钮，或者对关闭提问回答「是」，都会让任务在下一个检查点停下，
-  撤回已经写下的内容，而不是在机器上留下一份装了一半的产品；工程脚本能看到同一个取消请求。
-- 工程可以把脚本要用的辅助程序一起打进安装包：在配置里指明目录后，目录按原样进包，子目录也在内，
-  脚本拿到解好的路径就能把它跑起来。工具放在临时目录，不会变成已安装产品的一部分，也不会进卸载
-  清单。没指明目录的工程不会带上任何工具；脚本向一个没带工具的安装包要工具时，拿到空路径和一条
-  日志告警，安装照常继续。
-- 脚本可以写入当前用户的环境变量，也可以让某个扩展名默认用这个产品的程序打开。写过的值和建过的
-  键都会记下来，卸载只按记录收回这些：环境变量记的是值而不是键，`PATH` 不会跟着被删掉。
-- 页面之间可以前后走：按钮用 `next` 与 `back` 两个动作在工程声明的页面之间移动，走到头就停住，
-  不打转。页面还可以声明自己是报告进度的页还是结束页，许可页、选项页因此可以排在它们前面；
-  一个职责只能由一个页面承担。
-- 工程可以把安装内容切成组件，让用户挑着装。`resources.payload_file` 之外，`components.items` 里的每个
-  组件带自己的 ZIP 或 7z 归档，页面上同名的 `Checkbox` 决定这次装不装它；工程写在组件上的 `required`
-  一律装，页面上没有这个复选框（含静默运行）时按 `default` 决定。脚本用 `is_component_selected` 与
-  `selected_components` 读到同一个答案。所有归档由同一个运行时解压，格式不一致的组件在构建时就被
-  拒绝；两个归档带同一个相对路径的组件在安装时报错，而不是按声明顺序互相覆盖，用户装到的东西不再
-  取决于工程把组件排在前面还是后面。
-- 脚本读得到用户留在页面上的取值。文本框里的字、下拉框和单选组当前的那一行，各按布局里的控件 id
-  或组的名字取回，页面没有声明的 id 读成空串而不是报错；静默运行没有页面，读到的也是空串。
-- 工程可以声明机器上必须先有的东西，安装时先补齐、再装产品。每条依赖写清怎么认（查一个文件，或查注册
-  表的某个值是否存在、是否等于某个值、是否不低于某个版本）、怎么装（随安装包带一个 `.exe`，或按 URL
-  下载一个），以及缺了算不算致命：已经有的不动，缺的装上，必需的装不上就停下并说出依赖名与安装程序的
-  退出码，非必需的只记一条告警。下载回来的程序要先对得上工程记下的 SHA-256 才允许跑，对不上就地删掉。
-  装进机器的是依赖本身，它不在卸载清单里——产品卸掉之后，机器上原本缺的东西仍然留着。脚本要自己挑时机
-  时，`dependency_installed`、`install_dependency`、`download_file`、`download_file_with_hash` 和
-  `sha256_of_file` 问的是同一份声明、走的是同一条取文件的路径。
-- 脚本能读写注册表里的每一种类型：文本、可展开的文本、多行文本、DWORD、QWORD 与二进制，也能只问
-  一个值在不在、机器把它存成了什么类型；用错类型的读法返回空值而不是硬把值转一次。键名可以在根键
-  后面带上 `32` 或 `64`，指名 64 位 Windows 里的哪一份拷贝，视图跟着键名一起记进 manifest，卸载
-  收回的正是脚本写过的那一份。删除键不再接受以根键本身为目标，脚本没法写一个 `HKCU\Software`
-  就带走整棵软件树。
-- 脚本跑过的程序，写下的内容能收回来：`run_command_output` 把退出码、标准输出与标准错误一起交回，
-  字节先按 UTF-8 解、解不开就按这台机器的 ANSI 代码页解，中文 Windows 上的 `ipconfig` 因此读成中文
-  而不是替换字符；用户停掉任务时，连这个程序已经写下的内容一起结束。
-- 项目脚本可以装上自己的服务（`service_install`、`service_exists`、`service_running`、
-  `service_start`、`service_stop`、`service_set_start_type`、`service_delete`）。服务不是安装目录
-  里的文件，而是机器自己的一条记录，所以卸载按 manifest 先停后删，而且排在删文件之前——服务的程序
-  就在安装目录里。同名却跑着别的程序的服务会被拒绝，卸载不会把别人的服务带走。这些都要求管理员权限，
-  没有权限时调用返回 `false` 并把 Windows 的原话写进日志；`service_install` 只装不启，
-  什么时候让它跑由脚本自己决定。
-- 每次安装或卸载都在磁盘上留下一份运行日志：默认落在临时目录的 `nano-installer` 目录里，
-  文件名带着安装程序的名字、时刻和这次做的事；静默运行可以用 `--log` 指定写到哪个文件，
-  无人值守部署因此能把日志收到一处。日志开头是这台机器——是否管理员权限、Windows 版本与内部版本号、
-  位数、界面语言——接着是产品名与版本、装到哪个目录，然后是运行自己的每一步和脚本写下的每一行，
-  不再只有向导内存里那最后 32 行。运行失败时这份文件留在原地，向导把它的完整路径写在错误下面，
-  静默运行写进标准错误，用户或者运维把它交出去就够；它不在安装目录里，所以失败的全新安装
-  撤掉自己创建的目录之后，日志还在。
-- 翻页可以由项目脚本决定。项目里放了 `scripts/pages.rhai` 并定义 `next_page(from)` 之后，用户每点
-  一次「下一步」，运行时就把当前页的 id 交给它，由它回答去哪一页：点名一页就照它走，工程声明在中间
-  的那一页直接跳过；回答空串、工程没给这一页写 `id`、或者根本没有这个函数，都按工程声明的页序继续
-  走。钩子只能看不能动——只注册 `system`、`ui`、`registry`、`file` 的查询与 `get_mode()`、`log_*`，
-  装文件、写注册表、弹卡片都不在其中，另有一条自己的操作数上限：100 万次运算，安装脚本是 1 亿，因为
-  这一次点击是在画窗口的那个线程上处理的。钩子报错或点名了不存在的页不会把人困住：原因画在安装程序
-  自己的卡片上，向导接着走声明顺序里的下一页。`back` 走的是用户来时的路，被跳过的那一页不会因为按
-  Back 而出现；页面 id 在同一个页面列表里必须唯一，两页共用一个 id 在构建时就被拒绝。
-- 一次发布可以只把变了的文件发出去。构建时用 `--delta-from` 点名它替代的那一版的应用文件归档，
-  构建器展开两份归档逐个比对，没变的文件不进安装包，只在包里留下一句话：这些文件应该已经在机器上，
-  各自多大、摘要是什么。安装时先核对这句话，对不上就停下来让人改用完整安装包，核对通过才动手；
-  留在原地的文件仍然算这次安装的，卸载时一并收走。产品没变的那些字节因此不用再下一次，
-  一份只改了几 MB 的新版本也就不必再发一份完整的几百 MB。
-- 卸载项补齐成 Windows 安装列表要的那一组字段：除产品名、版本、发布者、安装目录、卸载命令和图标，
-  还写静默卸载命令（部署出来的卸载程序加 `--silent`，脚本和无人值守部署用的就是它）、容量（按安装
-  目录占用的字节数折算成千字节，连卸载程序本身一起算，按 Windows 读的那种数字存下去），以及
-  `NoModify`、`NoRepair` 两个标记——这个安装器没有单独的修改或修复步骤，两个标记让「程序和功能」
-  不去摆出通往空处的按钮。容量一栏以前一直是空的。
-
-- 安装包自带的内容逐条核对摘要。捆绑数据里的每个条目都记着构建时算出的 SHA-256，读的时候对一遍：
-  应用文件是边读边算的，中途出错或摘要对不上时那份副本会被删掉，会拿它去解压的那一步因此无从跑起；
-  被截断的下载、坏掉的一块盘、任何人动过的手脚，都会在解开之前停下来，按条目名报出记录值与实际摘要，
-  让人去拿一份新的安装包，而不是把对不上号的字节装进机器。捆绑格式因此升到版本 2，运行时不接受
-  版本 1 的包。
-
-- 安装包和内嵌卸载程序写完后，构建器可以先交给工程自己的命令再收工，也就是 NSIS 的
-  `!finalize` 与 `!uninstfinalize`。配置里写下 `finalize.uninstaller` 与 `finalize.installer`
-  两条命令，卸载程序在还是独立文件、尚未嵌进安装包时被处理一遍，安装包在图标、版本资源、捆绑数据
-  和页脚全部写完、文件关掉之后被处理一遍；命令里的 `%1` 换成那个文件的路径，写下的每一行都进构建
-  日志，返回非零就中止构建，那份被拒的安装包也不会留在磁盘上——流水线的下一步不该捡到一份没人
-  签过的成品。签名是它通常的用途，构建器自己不签名：证书、时间戳服务与密钥环仍留在流水线里。
-
-- 用屏幕阅读器的用户能听见向导里的这一页。运行时把控件都画成像素，客户程序顺着子窗口找下去什么也
-  找不到，所以窗口自己回答 Windows 唯一会问的那句「你在显示什么」：页面上的控件按布局顺序报出去，
-  每个都带上它是什么（按钮、链接、复选框、单选按钮、下拉框、输入框）、叫什么（布局写下的文字；
-  输入框取它上方的标签，下拉框取它收起时显示的那一行）、此刻是什么状态（有没有被选中、有没有拿到
-  键盘、下拉框能展开）、在屏幕上的哪里（客户程序据此画出高亮框），以及按下它会做什么——客户程序
-  请求执行默认动作时走的就是用户点一下的那条路，请求把键盘交给某个控件就是 Tab 走到它。清单变动、
-  取值变动和翻页时窗口主动发出通知，用户每按一次 Tab 都会被念出来，不必等阅读器再问一遍。对话框
-  打开时整棵树换成卡片上的两个答案，窗口的名字就是那句提问。
-
-- 输入框破坏规矩时那句提示也会被念出来。页面上每一个 `value-source="field-error:<字段 id>" 的标签都是「哪条规矩没过」的说明，它只在破坏规矩时画出来；现在它同时被记成字段自己的描述（客户程序问这个字段「还有什么要说的」，拿到的就是这句），并在出现或换成另一条规矩时按活动区域播报——用户看不到按钮为什么是灰的，这一句是唯一的解释。提示消失不播报：值合格了，没有话要念。
-- 正在装的那一步也会被念出来。安装跑起来之后页面上已经没有可以点的东西了，剩下的就是任务自己报的
-  那句话和一根进度条，而这两样原先根本不在读屏能看到的清单里：现在它们作为「一行状态文字」和
-  「一根进度条」被报出去（进度条的值是它画着的百分比），并且每变一次都由窗口主动播报——状态文字
-  按活动区域播报（客户程序听见就念，不必先来问），进度条报成取值变化（每百分之一都念会吵得没法用）。
-  播报按「变了才报」发：页面重画的次数远多于任务报进度的次数。工程脚本的 `set_status`、
-  `set_status_key`、`set_progress` 与运行时内置的每一步走的是同一条路。
-
-- 向导可以用键盘走完一整页。`Tab` 与 `Shift+Tab` 按布局声明控件的顺序走遍带动作的控件与能输入的
-  输入框，走到两头就绕回来；键盘落在哪个控件上，就在那个控件自己的矩形上画一圈一像素的点状环，颜色
-  取这个控件的 `focus-color`、再取页面的、最后是默认强调色。`Enter` 与空格做环底下那个控件会做的事，
-  环圈住输入框时同时把光标交给它，可以直接打字；鼠标点中的控件也拿到环，键盘接着从刚点过的地方走。
-  被禁用的按钮、只读字段、隐藏的元素、没有动作的标签和没有 `id` 的输入框都进不去这段路，菜单或
-  对话框打开期间键盘归它们。
-
-- 用户打开高对比时，布局声明的颜色让位给系统配色。运行时画出来的页面是一张图，Windows 不会往里面
-  画自己的控件，所以颜色按它画的是什么交给系统：页面与弹层用 `COLOR_WINDOW`，卡片、控件自己的面、
-  进度条轨道与滚动条滑块用 `COLOR_BTNFACE`，描边用 `COLOR_WINDOWFRAME`，页面上的字用
-  `COLOR_WINDOWTEXT`、按钮上的字用 `COLOR_BTNTEXT`，焦点环与键盘所在的那一行菜单用
-  `COLOR_HIGHLIGHT`、其上的字用 `COLOR_HIGHLIGHTTEXT`，滚动条轨道用 `COLOR_SCROLLBAR`。角色分开
-  是必要的：Windows 自带的高对比主题里页面颜色与控件面色常常相同，而按钮上的字与页面上的字往往不同。
-  工程画的图片保留自己的像素；展开的菜单补一条描边，不然它和页面同色、看不出从哪儿开始；用户开关
-  开关或者换一套配色时，窗口重新排一遍布局再重画。
-
-- 从 NSIS 搬过来这件事有了自己的文档与示例。`docs/{en,zh-CN}/MIGRATION_FROM_NSIS.md` 把 NSIS 的
-  命令、指令与 `${...}` 变量逐条归成四类——原样对应一条配置或一个原语、要写一段脚本、只能人工处理、
-  NSIS 自带而这里没有对应——并写明每条变成什么，两份语言是同一张表。
-  `examples/nsis-migration/legacy.nsi` 是一份用遍这些构造的老脚本，
-  `examples/nsis-migration/migrated/` 是照指南写出来的同一个产品：配置、七页布局、两种语言、安装与
-  卸载脚本，一张图片素材都不用。
-
-- 安装包可以再封一层 MSI：构建时多给一个 `--msi <文件>`，就把刚做完的安装包封成 Windows Installer
-  的 `.msi`，域策略、Intune、SCCM 这些按 MSI 分发的环境可以直接推。MSI 里带的是这个安装包本身，
-  装的时候用静默参数把它跑起来，卸的时候跑它部署的卸载程序；装在哪个目录由 MSI 决定（要管理员权限
-  的工程装到 `%ProgramFiles%` 下，否则装到 `%LOCALAPPDATA%\Programs` 下），管理员也可以在命令行上
-  另指一个目录，卸载时 MSI 会按它自己记下的位置去卸。新版本的 MSI 先收掉旧版本再装，所以升版本是
-  升级而不是并存。工程没声明支持静默安装时，构建会拒绝出包并指出缺哪个设置。
+1. **完整向导交互与多页流程**：支持上下页跳转、脚本动态路由、可滚动长列表、下拉框与单选组、输入框格式校验及任务中途安全取消与回滚
+2. **组件可选安装与前置依赖**：支持按组件勾选安装，并支持在安装主程序前自动检测、内置安装或带 SHA-256 校验下载运行环境依赖
+3. **增量更新包**：构建时可对比旧版本生成仅包含变更文件的增量更新包，大幅降低大体积软件的更新分发成本
+4. **企业 MSI 封装与签名钩子**：支持一键封装企业分发 `.msi`（可视化构建器同步支持），并在安装包、卸载程序与 MSI 构建完成后自动调用外部代码签名命令
+5. **系统集成与运行日志**：脚本支持读写全类型注册表（含 32/64 位视图）、环境变量、文件关联、Windows 服务、带编码自适应的外部命令输出、内置工具目录以及全过程落盘日志
+6. **安装包完整性与无障碍支持**：捆绑资源全面升级为逐文件 SHA-256 校验，补齐完整键盘焦点导航、高对比度主题适配与屏幕阅读器播报，补全「程序和功能」安装大小与静默卸载项
 
 ### 改进
 
-- 构建器不再接受自己不读的配置键。以前能解析却什么都不做的设置会让构建失败，并指出该改用哪个
-  设置；`links` 表和构建器不认识的段落照旧留给工程自己用。
-- 可视化构建器的参数页也能要 MSI 包了：勾上之后这次构建同时写出企业分发的 `.msi`，路径默认跟着
-  输出 exe 走（同名 `.msi`），自己改过就不再跟着变；下面那行等价命令行会带上 `--msi`，构建结果里
-  也报出包的大小。没勾的构建和以前一样，请求里既没有包、预览里也没有这个开关。
-- 输入框里敲进去的每一个字符都会被念出来。以前只有「别的东西改了字段」（选目录对话框、脚本写入）才发一次
-  取值变化通知，用户自己打字这条路上什么都没发——读屏于是在打字时是哑的，只在进到字段时读一次当时的值。
-  现在每一次字符输入、删除、粘贴、剪切、撤销、重做都会发一次取值变化通知（客户程序据此重读字段），而
-  只在文字里移动光标的按键一次都不发：取值的比较就写在发通知之前，因为方向键是打字时最常按的键，每按
-  一次就重念一遍整个字段，比不念更难用。
-- 走 `IDispatch` 晚绑定的客户程序也被服务了。以前它们只拿到 `E_NOTIMPL`：名字换不成编号、成员也调不动。
-  现在 `GetIDsOfNames` 认得 MSAA 的那 18 个成员名（`accName`、`accRole`、`accState`、`accLocation` 这些），
-  `Invoke` 把它们逐个接到 `IAccessible` 同一个实现上——晚绑定是「怎么调这个接口」，不是第二个接口，
-  所以两条路给出的答案必须一致（用例就是这么比的）。老实的部分也照旧老实：MSAA 没有的名字返回
-  `DISP_E_UNKNOWNNAME`，这个对象本身不服务的成员（`accSelection`、`accHelpTopic`）返回它们各自的
-  拒绝，不编一个空答案糊弄过去；`accParent`/`accChild` 交回的对象在 VARIANT 里是 unknown 而不是
-  dispatch 指针——这一处与接口签名不同是有意的，从这一侧没有安全办法造出 dispatch 类型的 VARIANT，
-  而客户程序要调用它本来就要 QI 一次 `IDispatch`。
-- 生产状态那份文档（`docs/{en,zh-CN}/PRODUCTION_STATUS.md`）的头一句不再是笼统的「当前实现尚不能用于
-  生产发布」，而是写清真正缺的是什么：Windows 7 SP1 一次都没有被观察过，其余每一条都在 Windows 11 与
-  CI 上验证过，并指向「阻塞发布的问题」那一节——读这份文档的人要能一眼看出「可以依赖什么、还差什么」。
-- 发布带上摘要清单：5 个可执行文件各一行 `SHA256SUMS.txt`（`sha256sum -c` 认的那种格式），随其他
-  文件一起上传。下载是安装里唯一事后没人能检查的一步，而安装包自己拉依赖时本来就要求摘要对得上——
-  它自己发布的文件现在也给了同一条规矩。
+1. 发布资产附带 `SHA256SUMS.txt` 校验清单，便于下载核验
+2. 构建阶段严格拒绝无效或拼写错误的配置项，减少配置踩坑
+3. 新增完整的 NSIS 迁移指南与对照示例工程
 
 ### 修复
 
-- 空输入框不再把向导画崩。有读屏客户程序连着时，把输入框填好再清空、然后再问一次页面，向导进程会以
-  `0xc000041d`（回调里逃出来的异常）结束。Windows 的事件日志把故障点写在 `user32.dll` 里 `DrawTextW`
-  的范围中（偏移 `0x24a82`，异常 `0xc0000005`）；按「每次画一段文字就记一行」追下去，最后一行正是
-  **一个字符都没有** 的那一段——空输入框画出来的那段。空 `Vec<u16>` 拿到的指针是悬垂指针，
-  `DrawTextW` 在排版路上会去读它。现在没有字符的片段直接跳过。这条路径本来就在每个输入框一开始、
-  以及用户清空之后的每一帧上跑，只是要有客户程序连着才稳定复现。
-- 同一天再发一版的 MSI 装得上了。以前同一天的第二版与第一版共用产品码，Windows Installer 会以 1638
-  「已安装这个产品的另一个版本」直接拒绝它，`/i` 连装都装不进去；现在产品码按 `project.version`
-  **写下的样子**推导（`2026.9.17` 与 `2026.9.17-r2` 是两个），升级表的上限改成含等号（`513`：含等号
-  是 512，而 2 是只检测——找到旧产品却什么都不收），于是第二版先把第一版收掉再装上，机器上始终只有
-  一份产品，卸载也还是普通的一次卸载。
-- 签过名的安装包能装了。签名把证书表追加在捆绑数据之后，而运行时原先直接读文件的最后十几个字节，
-  于是对签过名的安装包报「找不到捆绑数据」；现在它从文件尾部向前搜索那个标记。
-- 用 `inset-right` 或 `inset-bottom` 贴边的元素现在贴到了那一边，之前会退回普通的流式位置。
-- 绝对定位的复选框不再失灵：它之前既不画勾选状态的图，也不接收点击，示例工程卸载页上的
-  「保留用户数据」因此是死的。
-- 空的输入框可以点进去。没有文字的字段之前不留光标，也不登记点击区域，页面要用户先填一个目录
-  再开始安装时，用户点不进去。
+1. 修复带数字签名的安装包无法读取捆绑数据的问题
+2. 修复同日多次发布的 MSI 安装包因产品码冲突无法覆盖升级的问题
+3. 修复有屏幕阅读器连接时清空输入框导致向导闪退，以及空输入框无法点击聚焦的问题
+4. 修复贴边定位元素与绝对定位复选框的显示和点击异常
 
 ### 已知限制
 
-- 安装包尚未签名，Windows SmartScreen 仍会提示「未知发布者」。
-- MSI 的版本号只有 `主.次.构建` 三段（Windows Installer 自己只比较这三段），`project.version` 里的
-  修饰后缀与第四段在这里被丢掉，三段都必须能读成数字。同一天再发一版（`-r2`）因此与上一版的 MSI
-  版本号相同：这两版是两个产品（产品码按写下的版本号推导），升级表把「等于当前版本」也算作要收走的
-  旧产品，所以第二版会把第一版替换掉——但要让机器认得出版本号变了，仍然得让三段数字真的变。
-- 装到 `%ProgramFiles%` 需要管理员权限：静默安装（`/qn`）在没有管理员权限的会话里会被 Windows 拒绝，
-  这是 Windows Installer 的规则，不是安装包的问题。
-- `msiexec /a`（管理安装）只把 MSI 里的安装包解出来，不装产品；这个 MSI 是分发安装包的载体。
-- MSI 和安装包一样没有签名，Windows SmartScreen 仍会提示「未知发布者」。
-- 尚未在真实 Windows 7 SP1 虚拟机上完成端到端实机测试。
-- 脚本发出的提示与提问在没有对话框布局、静默运行或窗口还没建立时，仍旧是系统对话框。
-- 更新包只覆盖应用文件里的文件，layouts、assets、locales、scripts 始终随安装包一起走；改了页面的
-  那一版仍然要发完整安装包。内容切成组件的工程也没有一个归档可以拿来比对，构建更新包时会被拒绝。
-- 安装包不带自动更新器，和 NSIS 一样：什么时候去问新版本、要不要静默装上，由产品自己决定。框架给的
-  是做出更新包和跑起新安装包的原语——`download_file_with_hash` 取回新安装包并核对摘要，
-  `run_command` 把它静默跑起来——所以配置里没有「检查更新」这个开关。
+1. 安装包与 MSI 暂未内置官方代码签名，Windows SmartScreen 会提示「未知发布者」
+
+</details>
+
+### New Features
+
+1. **Rich wizard interactions & multi-page flows**: Added next/back navigation, script-driven page routing, scrollable lists, dropdowns, radio groups, input validation, and safe mid-task cancellation with rollback
+2. **Selectable components & prerequisites**: Added optional component selection and automatic prerequisite detection, bundled execution, or SHA-256 verified downloads
+3. **Delta update packages**: Added `--delta-from` differential builds that ship only changed files for smaller product updates
+4. **Enterprise MSI wrapper & signing hooks**: Added `.msi` wrapping (CLI & Visual Builder) plus post-build finalize hooks for signing installers, uninstallers, and MSI packages
+5. **Deep Windows integration & logging**: Added full registry type and 32/64-bit view support, environment variables, file associations, Windows services, command output capture, bundled helper tools, and persistent run logs
+6. **Integrity & accessibility**: Added per-entry SHA-256 bundle verification, full keyboard navigation, Windows High Contrast adaptation, screen reader announcements, and complete Add/Remove Programs metadata
+
+### Improvements
+
+1. Published `SHA256SUMS.txt` checksum manifests alongside release assets
+2. Rejected unrecognized or misspelled configuration keys during build validation
+3. Added a comprehensive NSIS migration guide and migrated example project
+
+### Fixes
+
+1. Fixed Authenticode-signed installers failing to locate their appended resource bundle
+2. Fixed same-day `-rN` MSI packages failing to upgrade over an earlier release from the same day
+3. Fixed wizard crashes on empty inputs with screen readers attached, and fixed clicking into empty input fields
+4. Fixed edge-anchored elements and absolutely positioned checkboxes not rendering or responding to clicks
+
+### Known Limitations
+
+1. Prebuilt binaries and generated packages are unsigned, so Windows SmartScreen will display an unknown publisher warning
 
 <!-- release-notes:end -->
 
@@ -1564,19 +1436,26 @@ Markdown 文件，取下来读或者交给 agent 读都是同一份。
 
 ## [2026.9.17-r2]
 
-今天第二个版本：安装包可以不开窗口地装完。
+<details>
+<summary>中文版</summary>
 
-### 新增
+### 新功能
 
-- 支持无人值守安装与卸载。项目在配置里声明后，安装包与卸载程序都可以带 `--silent` 运行，
-  全程不弹任何窗口；安装目录可以用 `--dir` 指定，写法与配置里的路径一样支持环境变量。
-  写错的参数会让运行直接失败，而不是装到默认目录；没有声明的项目会被拒绝，不会被无人值守地
-  装上或卸掉。无人值守卸载一律保留用户数据，因为没有复选框可以取消勾选。
+1. 支持静默安装与静默卸载（`--silent`），可通过 `--dir` 指定安装路径并支持环境变量，全程无弹窗，适合自动化与批量部署
 
 ### 已知限制
 
-- 安装包尚未签名，Windows SmartScreen 仍会提示「未知发布者」。
-- 尚未在真实 Windows 7 SP1 虚拟机上完成端到端实机测试。
+1. 安装包尚未签名，Windows SmartScreen 会提示「未知发布者」
+
+</details>
+
+### New Features
+
+1. Added silent installation and uninstallation (`--silent`) with `--dir` target path override and environment variable expansion for unattended deployments
+
+### Known Limitations
+
+1. Generated installers are unsigned, so Windows SmartScreen will display an unknown publisher warning
 
 <!-- release-notes:end -->
 
@@ -1618,49 +1497,52 @@ Markdown 文件，取下来读或者交给 agent 读都是同一份。
 
 ## [2026.9.17]
 
-本次发布把安装界面收成一个像样的 Windows 安装程序：退出确认不再是系统灰框，窗口不再乱跑，
-高分屏和换屏幕也不会糊。以下内容在同一天内陆续完成，统一作为今天的版本发布。
+<details>
+<summary>中文版</summary>
 
-### 新增
+### 新功能
 
-- 安装路径输入框支持完整的文本编辑：鼠标拖选、双击选词或 `Ctrl+A` 全选，选中部分会高亮显示；`Ctrl+C`/`Ctrl+X`/`Ctrl+V` 复制、剪切与粘贴，`Ctrl+Z` 撤销、`Ctrl+Y` 重做，`Ctrl+Backspace`/`Ctrl+Delete` 按词删除。
-- 安装路径旁边的文件夹图标可以直接点击选择目录，选中的路径会写回输入框，旁边的可用空间数值同步更新。
-- 卸载完成后，安装目录和卸载程序会被立即清理；用户自己放进目录里的文件仍会保留，目录也会随之保留。
-- 界面布局支持 `flex-wrap`：一行放不下时元素自动折到下一行，窗口变窄也不会把内容压扁。
-- 要装到 `Program Files` 的产品可以在配置里申请管理员权限：安装包启动时由 Windows 弹出管理员权限提示，
-  用户不必再右键「以管理员身份运行」。默认不申请，普通双击即可运行；内嵌的卸载程序申请同一级别，
-  卸载项仍然能撤销一次管理员权限安装。
-- 高分屏下窗口由程序自己缩放，文字和图片保持清晰，而不是被系统整体拉伸。
-- 安装路径输入框接入输入法组合窗：组合中的文字停在光标处，候选列表紧贴光标下方，中日韩输入与
-  常见 Windows 输入框一致。
-- 构建时检查译文：哪个语言少了页面文案（会列出具体键名）、哪个语言在配置里声明了却没有语言文件，
-  都会出现在可视化构建工具的「构建警告」里。
+1. 安装路径输入框支持完整文本编辑（拖选、双击选词、复制粘贴、撤销重做、按词删除）及中日韩输入法跟随光标候选窗
+2. 点击目录图标即可弹出系统文件夹选择器，选中后自动刷新路径与磁盘可用空间
+3. 支持按需申请管理员权限（UAC），卸载完成后自动清理空安装目录并保留用户自有文件
+4. 构建阶段自动校验多语言翻译缺失项并给出明确提示
 
 ### 改进
 
-- 安装界面支持逐显示器 DPI：窗口在哪块屏幕上，就按哪块屏幕的缩放比例重新排版。高分辨率屏幕上
-  文字与图标保持锐利，混用 100%、150%、200% 的多屏环境不再出现糊成一片的界面。
-- 窗口被移到另一块屏幕后仍完整可见：新位置超出该屏幕可用范围时会被拉回屏幕内，比屏幕还大的
-  布局则收缩到可用范围，不会露在屏幕外。
-- 圆角在尺寸变化后依然是圆角：页面变高变宽时窗口形状会跟着重算，不再留下旧尺寸的直角缺口。
+1. 全面支持逐显示器 HiDPI 缩放与多屏切换自适应，高分屏与跨屏移动均保持清晰、完整居中显示
+2. 优化无边框圆角窗口在尺寸变化后的圆角重绘效果
 
 ### 修复
 
-- 确认退出安装时，弹出的是与安装界面同一套皮肤、同一套文案的确认框，不再出现系统默认的灰色
-  弹窗；确认框画在窗口内部，因此不会被其它程序盖住或甩到后面。
-- 提示信息（例如某个步骤出错）同样走这套皮肤，不再打断成系统弹窗。
-- 安装窗口始终居中显示：按当前显示器的可用区域（已避开任务栏）计算位置，多显示器与高倍缩放下
-  都停在正中间，布局比屏幕大时也会完整落在屏幕内，不会跑到左上角。
-- 拖动无标题栏的窗口不再跳动：从空白处按下标题栏时按屏幕坐标发消息，窗口随鼠标平稳移动。
-- 对话框里的问句文字不再丢失：一行文字按百分比宽度排版时，跨轴高度会被正确测量，文字不会再
-  被压成零高度。
-- 确认框不再把按钮挤到底边：卡片高度改为「至少」这个值，按钮下方留出固定间距，文案换行或
-  译文更长时卡片会自己变高，按钮不会被压到边框上。
+1. 退出确认与错误提示统一使用安装器自身品牌弹窗，不再弹出突兀的系统灰框
+2. 修复拖动无标题栏窗口跳动、弹窗文案折行丢失以及确认框按钮贴边的问题
 
 ### 已知限制
 
-- 安装包尚未签名，Windows SmartScreen 仍会提示「未知发布者」。
-- 尚未在真实 Windows 7 SP1 虚拟机上完成端到端实机测试。
+1. 安装包尚未签名，Windows SmartScreen 会提示「未知发布者」
+
+</details>
+
+### New Features
+
+1. Added full text editing (selection, copy/paste, undo/redo, word delete) and IME candidate window positioning for path inputs
+2. Added native folder picker integration with automatic free-space updates
+3. Added optional UAC elevation requests and automatic empty-folder cleanup after uninstall while preserving user files
+4. Added build-time locale validation warnings for missing translation keys and files
+
+### Improvements
+
+1. Added per-monitor HiDPI scaling and multi-monitor centering/clamping so installers remain sharp and visible across mixed-DPI screens
+2. Improved rounded-corner recalculation when wizard pages resize
+
+### Fixes
+
+1. Unified exit confirmation and notice dialogs into themed in-window dialogs instead of plain system message boxes
+2. Fixed frameless window drag jitter, clipped dialog text wrapping, and cramped dialog button spacing
+
+### Known Limitations
+
+1. Generated installers are unsigned, so Windows SmartScreen will display an unknown publisher warning
 
 <!-- release-notes:end -->
 
@@ -1841,22 +1723,30 @@ Markdown 文件，取下来读或者交给 agent 读都是同一份。
 
 ## [2026.9.16]
 
-安装与卸载流程已完整可用。
+<details>
+<summary>中文版</summary>
 
-### 新增
+### 新功能
 
-- 安装与卸载全过程显示实时进度、当前步骤和完成页；完成后可以直接启动刚装好的应用。
-- 重复运行安装包会按升级处理：只替换有变化的文件并清理旧版本遗留的文件，中途出错会回到安装前的状态。
-- 安装时可以勾选创建桌面快捷方式、开始菜单项和开机自启动，卸载时一并清理。
-- 卸载前会先关闭正在运行的产品；用户数据默认保留，取消勾选「保留用户数据」才会删除。
-- 界面文案支持 11 种语言，安装与卸载的每一步提示都会跟随所选语言。
-- 项目方可以用脚本自定义安装与卸载步骤；脚本出错会回滚本次改动，清理不完整时安装器会自动兜底，不留下残留。
-- 界面布局支持容器嵌套、内外边距、百分比尺寸与对齐方式，进度条可按百分比显示。
+1. 完整跑通安装、覆盖升级、回滚保护与卸载流程，提供实时进度展示及完成后直接启动应用
+2. 支持创建与清理桌面快捷方式、开始菜单项和开机自启动，卸载前自动关闭运行中的应用并默认保留用户数据
+3. 支持 11 种界面语言与自定义安装/卸载脚本，出错自动回滚且不留残留
 
 ### 已知限制
 
-- 安装包尚未签名，Windows 可能提示「未知发布者」。
-- 尚未在真实 Windows 7 SP1 虚拟机上完成端到端实机测试。
+1. 安装包尚未签名，Windows SmartScreen 会提示「未知发布者」
+
+</details>
+
+### New Features
+
+1. Completed end-to-end install, in-place upgrade, rollback, and uninstall flows with real-time progress and post-install app launch
+2. Added desktop/Start Menu shortcut and autostart management, running-process termination on uninstall, and opt-out user data preservation
+3. Added 11-language localization and custom install/uninstall scripting with automatic rollback on failure
+
+### Known Limitations
+
+1. Generated installers are unsigned, so Windows SmartScreen will display an unknown publisher warning
 
 <!-- release-notes:end -->
 
@@ -1903,21 +1793,34 @@ Markdown 文件，取下来读或者交给 agent 读都是同一份。
 
 ## [2026.9.15]
 
-本次发布的是构建工具链本身，不包含示例安装包。
+<details>
+<summary>中文版</summary>
 
-### 新增
+### 新功能
 
-- 新增图形化构建工具（Windows 10 及以上运行），可以可视化地配置并生成安装包，不必再走命令行。
-- 安装包自带解压能力，用户机器上不再需要额外安装解压工具。
+1. 首次发布可视化安装包构建工具与自包含解压运行时，无需用户机器预装解压工具即可完成单文件安装包打包与分发
 
-### 变更
+### 其他更改
 
-- 运行时产物收敛为一套：64 位 Windows 7 SP1 及以上，不再单独维护 Windows 10 版本。
-- 安装包与卸载程序的图标、版本信息在构建时写入。
+1. 安装包与卸载程序的图标和版本信息在构建时自动写入
 
 ### 已知限制
 
-- 安装包尚未签名；未在真实 Windows 7 SP1 虚拟机上实机测试。
+1. 构建产物尚未签名，Windows SmartScreen 会提示「未知发布者」
+
+</details>
+
+### New Features
+
+1. Initial release of the visual installer builder and self-contained extraction runtimes for single-file Windows installers
+
+### Other Changes
+
+1. Automatically embeds application icons and Windows version metadata into generated installers and uninstallers at build time
+
+### Known Limitations
+
+1. Prebuilt binaries are unsigned, so Windows SmartScreen will display an unknown publisher warning
 
 <!-- release-notes:end -->
 
