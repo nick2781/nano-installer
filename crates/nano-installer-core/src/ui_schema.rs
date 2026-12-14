@@ -47,13 +47,27 @@ pub(crate) enum UiThemeMode {
     Dark,
 }
 
+/// Optional custom dialog styling parsed from `ui.dialog` in `installer_config.json`.
+#[allow(dead_code)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub(crate) struct UiDialogStyle {
+    pub(crate) width: Option<u32>,
+    pub(crate) background: Option<u32>,
+    pub(crate) border_color: Option<u32>,
+    pub(crate) corner_radius: Option<u32>,
+    pub(crate) accept_image: Option<String>,
+    pub(crate) dismiss_image: Option<String>,
+    pub(crate) button_radius: Option<u32>,
+}
+
 /// Parsed `ui` configuration controlling renderer and `gpui-kit` theming.
 #[allow(dead_code)]
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct UiSettings {
     pub(crate) renderer: UiRenderer,
     pub(crate) theme: UiThemeMode,
     pub(crate) accent: Option<u32>,
+    pub(crate) dialog: UiDialogStyle,
 }
 
 #[allow(dead_code)]
@@ -82,10 +96,33 @@ impl UiSettings {
                 Some(parse_hex_color(raw).with_context(|| format!("invalid ui.accent \"{raw}\""))?)
             }
         };
+        let dialog_cfg = &ui["dialog"];
+        let dialog = UiDialogStyle {
+            width: dialog_cfg["width"].as_u64().map(|v| v as u32),
+            background: match dialog_cfg["background"].as_str() {
+                None => None,
+                Some(raw) => Some(
+                    parse_rgba_hex_color(raw)
+                        .with_context(|| format!("invalid ui.dialog.background \"{raw}\""))?,
+                ),
+            },
+            border_color: match dialog_cfg["border_color"].as_str() {
+                None => None,
+                Some(raw) => Some(
+                    parse_rgba_hex_color(raw)
+                        .with_context(|| format!("invalid ui.dialog.border_color \"{raw}\""))?,
+                ),
+            },
+            corner_radius: dialog_cfg["corner_radius"].as_u64().map(|v| v as u32),
+            accept_image: dialog_cfg["accept_image"].as_str().map(str::to_string),
+            dismiss_image: dialog_cfg["dismiss_image"].as_str().map(str::to_string),
+            button_radius: dialog_cfg["button_radius"].as_u64().map(|v| v as u32),
+        };
         Ok(Self {
             renderer,
             theme,
             accent,
+            dialog,
         })
     }
 }
@@ -204,6 +241,8 @@ pub(crate) struct PageSpec {
     #[serde(default)]
     pub(crate) corner_radius: Option<u32>,
     #[serde(default)]
+    pub(crate) border_color: Option<String>,
+    #[serde(default)]
     pub(crate) background_color: Option<String>,
     #[serde(default)]
     pub(crate) background_image: Option<String>,
@@ -315,6 +354,10 @@ pub(crate) enum UiNode {
         #[serde(default)]
         background: Option<String>,
         #[serde(default)]
+        border_color: Option<String>,
+        #[serde(default)]
+        corner_radius: Option<u32>,
+        #[serde(default)]
         align: Align,
         #[serde(default)]
         justify: Justify,
@@ -344,6 +387,10 @@ pub(crate) enum UiNode {
         fit: bool,
         #[serde(default)]
         background: Option<String>,
+        #[serde(default)]
+        border_color: Option<String>,
+        #[serde(default)]
+        corner_radius: Option<u32>,
         #[serde(default)]
         align: Align,
         #[serde(default)]
@@ -430,10 +477,21 @@ pub(crate) enum UiNode {
     Button {
         #[serde(default)]
         id: Option<String>,
+        #[serde(default)]
         label: String,
         #[serde(default)]
         variant: ButtonVariant,
         action: String,
+        #[serde(default)]
+        icon: Option<String>,
+        #[serde(default)]
+        icon_right: Option<String>,
+        #[serde(default)]
+        icon_right_badge_bg: Option<String>,
+        #[serde(default)]
+        icon_size: Option<u32>,
+        #[serde(default)]
+        background_image: Option<String>,
         #[serde(default)]
         width: Option<u32>,
         #[serde(default)]
@@ -463,6 +521,12 @@ pub(crate) enum UiNode {
         pattern: Option<String>,
         #[serde(default)]
         validation_message: Option<String>,
+        #[serde(default)]
+        size: Option<TextSize>,
+        #[serde(default)]
+        height: Option<u32>,
+        #[serde(default)]
+        borderless: bool,
     },
     Checkbox {
         id: String,
@@ -513,8 +577,13 @@ pub(crate) enum UiNode {
         action: String,
         #[serde(default)]
         size: Option<TextSize>,
+        #[serde(default)]
+        underline: Option<bool>,
     },
-    Divider,
+    Divider {
+        #[serde(default)]
+        color: Option<String>,
+    },
     Spacer {
         #[serde(default)]
         width: Option<u32>,
@@ -601,7 +670,7 @@ fn collect_locale_keys_from_node(node: &UiNode, keys: &mut HashSet<String>) {
         }
         UiNode::Image { .. }
         | UiNode::Progress { .. }
-        | UiNode::Divider
+        | UiNode::Divider { .. }
         | UiNode::Spacer { .. } => {}
     }
 }
@@ -788,6 +857,8 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
                     height: None,
                     fit: false,
                     background: None,
+                    border_color: None,
+                    corner_radius: None,
                     align: Align::Stretch,
                     justify: Justify::Start,
                     scroll: element.attribute("scroll") == Some("true"),
@@ -815,6 +886,8 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
                     height: None,
                     fit: false,
                     background: None,
+                    border_color: None,
+                    corner_radius: None,
                     align: Align::Center,
                     justify: Justify::Start,
                     visible_when: None,
@@ -900,6 +973,11 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
                 label,
                 variant,
                 action,
+                icon: None,
+                icon_right: None,
+                icon_right_badge_bg: None,
+                icon_size: None,
+                background_image: None,
                 width: None,
                 height: None,
                 size: None,
@@ -936,6 +1014,9 @@ fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
                 required: element.attribute("required") == Some("true"),
                 pattern: element.attribute("pattern").map(str::to_string),
                 validation_message: element.attribute("hint").map(str::to_string),
+                size: None,
+                height: None,
+                borderless: false,
             })
         }
         "ProgressBar" => Some(UiNode::Progress {
@@ -1228,6 +1309,66 @@ mod tests {
                 width: None,
                 height: None
             }
+        ));
+    }
+
+    #[test]
+    fn button_icons_input_sizing_and_dialog_style_parse_cleanly() {
+        let cfg = serde_json::json!({
+            "ui": {
+                "renderer": "gpui",
+                "theme": "dark",
+                "accent": "#00C4B2",
+                "dialog": {
+                    "width": 400,
+                    "background": "#2A3844",
+                    "border_color": "#474B59",
+                    "corner_radius": 16,
+                    "accept_image": "assets/btn_dialog_primary.png",
+                    "dismiss_image": "assets/btn_dialog.png",
+                    "button_radius": 12
+                }
+            }
+        });
+        let settings = UiSettings::from_config(&cfg).expect("parse ui.dialog settings");
+        assert_eq!(settings.dialog.width, Some(400));
+        assert_eq!(settings.dialog.background, Some(0x2A3844FF));
+        assert_eq!(settings.dialog.border_color, Some(0x474B59FF));
+        assert_eq!(settings.dialog.corner_radius, Some(16));
+        assert_eq!(
+            settings.dialog.accept_image.as_deref(),
+            Some("assets/btn_dialog_primary.png")
+        );
+        assert_eq!(
+            settings.dialog.dismiss_image.as_deref(),
+            Some("assets/btn_dialog.png")
+        );
+        assert_eq!(settings.dialog.button_radius, Some(12));
+
+        let raw = br##"{
+          "body": [
+            { "type": "button", "id": "btnMin", "variant": "ghost", "icon": "minimize", "icon_size": 12, "action": "minimize" },
+            { "type": "button", "id": "btnToggle", "label": "@custom", "variant": "ghost", "icon_right": "chevron_down", "action": "toggle:custom_options" },
+            { "type": "button", "id": "btnImg", "label": "@ok", "background_image": "assets/btn_primary.png", "width": 240, "height": 40, "action": "install" },
+            { "type": "input", "id": "editDir", "bind": "install_path", "size": "xs", "height": 34 },
+            { "type": "link", "label": "@tos", "action": "open_url:terms", "size": "xs", "underline": false }
+          ]
+        }"##;
+        let spec = parse_page_spec(raw).expect("parse extended button/input/link spec");
+        assert_eq!(spec.body.len(), 5);
+        assert!(matches!(
+            &spec.body[0],
+            UiNode::Button { label, icon, icon_size, .. }
+                if label.is_empty() && icon.as_deref() == Some("minimize") && *icon_size == Some(12)
+        ));
+        assert!(matches!(
+            &spec.body[3],
+            UiNode::Input { size, height, .. }
+                if *size == Some(TextSize::Xs) && *height == Some(34)
+        ));
+        assert!(matches!(
+            &spec.body[4],
+            UiNode::Link { underline, .. } if *underline == Some(false)
         ));
     }
 }

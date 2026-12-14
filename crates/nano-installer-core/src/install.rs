@@ -916,10 +916,7 @@ fn prepare_install(
     let uninstaller = bundle.read_file(&format!("runtime/{uninstaller_name}"))?;
     let key = uninstall_registry_key(config)?;
     let previous = previous_install(destination, config)?;
-    let upgrade = previous.is_some();
-    if !upgrade && key.exists()? {
-        bail!("uninstall registry key already exists; refusing to overwrite another installation");
-    }
+    let upgrade = previous.is_some() || key.exists()?;
     if let Some(required_mb) = config["install"]["required_space_mb"].as_u64() {
         require_free_space(destination, required_mb)?;
     }
@@ -1167,9 +1164,10 @@ fn extract_archive(setup: &Path, archive: &Path, target: &Path, task: &Cancellat
 
 /// Inspects `destination` and reports an existing installation of this project.
 ///
-/// Returns `Ok(None)` when the destination is free. A directory that exists
-/// without a manifest, or whose manifest belongs to another project, is
-/// reported as an error so that unrelated user data is never overwritten.
+/// Returns `Ok(None)` when the destination is free. An existing directory
+/// without a manifest is reused in place so same-name files are replaced while
+/// unrelated files are left untouched. A manifest belonging to another project
+/// is still rejected.
 pub(super) fn previous_install(
     destination: &Path,
     config: &Value,
@@ -1185,10 +1183,10 @@ pub(super) fn previous_install(
     }
     let manifest_file = destination.join(MANIFEST_NAME);
     if !manifest_file.is_file() {
-        bail!(
-            "installation directory already exists and was not created by this installer: {}",
-            destination.display()
-        );
+        return Ok(Some(PreviousInstall {
+            files: Vec::new(),
+            manifest: Value::Null,
+        }));
     }
     let manifest: Value = serde_json::from_slice(&fs::read(&manifest_file)?)
         .context("invalid installation manifest")?;
@@ -2568,6 +2566,12 @@ fn write_uninstall_registration(
         bail!("uninstall registry key already exists; refusing to overwrite")
     }
     let uninstaller = destination.join(uninstaller_name);
+    let display_icon = config["install"]["exe_name"]
+        .as_str()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(|name| destination.join(name))
+        .unwrap_or_else(|| uninstaller.clone());
     // What the entry says the product is, where it went, and how to remove it
     // without a window. It is the set a Windows installation list expects, and
     // the two flags are what keep it from offering actions this installer does
@@ -2621,7 +2625,7 @@ fn write_uninstall_registration(
         ),
         (
             "DisplayIcon",
-            UninstallField::Text(uninstaller.display().to_string()),
+            UninstallField::Text(display_icon.display().to_string()),
         ),
         (
             "EstimatedSize",
@@ -2932,6 +2936,7 @@ fn try_spawn_cleanup_helper(destination: &Path, uninstaller: &Path) -> Result<()
     let helper = helper.context("cannot allocate a cleanup helper path")?;
     fs::copy(&source, &helper).context("cannot copy the cleanup helper")?;
     let spawned = Command::new(&helper)
+        .current_dir(std::env::temp_dir())
         .arg(super::CLEANUP_FLAG)
         .arg(destination)
         .arg(uninstaller)
@@ -3382,30 +3387,32 @@ mod tests {
     }
 
     #[test]
-    fn refuses_to_install_over_a_directory_it_did_not_create() -> Result<()> {
+    fn overwrites_existing_directory_preserving_unrelated_files() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let destination = temp.path().join("existing");
         std::fs::create_dir_all(&destination)?;
         std::fs::write(destination.join("user-data.txt"), b"keep me")?;
-        assert!(previous_install(&destination, &test_config()).is_err());
+        std::fs::write(destination.join("TapTap.exe"), b"old")?;
+        let previous = previous_install(&destination, &test_config())?
+            .expect("existing directory without manifest should be reused");
+        assert!(previous.files.is_empty());
+
         let extracted = temp.path().join("extracted");
-        let files = write_payload(&extracted, &[("TapTap.exe", b"app")])?;
-        assert!(
-            deploy(
-                &extracted,
-                &destination,
-                &files,
-                None,
-                &temp.path().join("rollback"),
-                || Ok(()),
-            )
-            .is_err()
-        );
+        let files = write_payload(&extracted, &[("TapTap.exe", b"new")])?;
+        deploy(
+            &extracted,
+            &destination,
+            &files,
+            Some(&previous),
+            &temp.path().join("rollback"),
+            || Ok(()),
+        )?;
+        assert_eq!(std::fs::read(destination.join("TapTap.exe"))?, b"new");
         assert_eq!(
             std::fs::read(destination.join("user-data.txt"))?,
             b"keep me"
         );
-        assert!(!destination.join(MANIFEST_NAME).exists());
+        assert!(destination.join(MANIFEST_NAME).is_file());
         Ok(())
     }
 

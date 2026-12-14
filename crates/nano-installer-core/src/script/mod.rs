@@ -387,14 +387,19 @@ fn finish_install(context: &ScriptContext, exe_name: &str, prep: &InstallPrep) -
     };
     let context_config = context.config().clone();
     drop(state);
-    install::write_manifest(
-        &destination,
-        &mut context.state().journal,
-        install::registry_root_name(prep.root),
-        &prep.registry_path,
-        &files,
-        &artifacts,
-    )?;
+    if context_config["install"]["write_manifest"]
+        .as_bool()
+        .unwrap_or(true)
+    {
+        install::write_manifest(
+            &destination,
+            &mut context.state().journal,
+            install::registry_root_name(prep.root),
+            &prep.registry_path,
+            &files,
+            &artifacts,
+        )?;
+    }
     // The script may have written the uninstall key itself, and `prepare_install`
     // already refused a key that belongs to another installation, so replacing
     // it here is safe.

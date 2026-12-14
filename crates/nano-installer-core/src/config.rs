@@ -45,6 +45,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
             "kill_process_on_install",
             "kill_process_on_uninstall",
             "detect_running_process",
+            "write_manifest",
         ],
     ),
     ("registry", &["uninstall_key", "help_link"]),
@@ -92,6 +93,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
             "renderer",
             "theme",
             "accent",
+            "dialog",
         ],
     ),
     ("wizard", &["pages", "uninstall_pages"]),
@@ -275,6 +277,40 @@ pub(super) fn audit(config: &Value) -> Result<()> {
                         problems.push(format!(
                             "{path}: must be a 6-digit hex color such as \"#009789\""
                         ));
+                    }
+                }
+                ("ui", "dialog") => {
+                    const DIALOG_KEYS: &[&str] = &[
+                        "width",
+                        "background",
+                        "border_color",
+                        "corner_radius",
+                        "accept_image",
+                        "dismiss_image",
+                        "button_radius",
+                    ];
+                    if let Some(table) = entry.as_object() {
+                        for (dialog_key, dialog_val) in table {
+                            let dpath = format!("{path}.{dialog_key}");
+                            if !DIALOG_KEYS.contains(&dialog_key.as_str()) {
+                                problems.push(format!(
+                                    "{dpath}: is not a supported dialog setting"
+                                ));
+                                continue;
+                            }
+                            if matches!(dialog_key.as_str(), "background" | "border_color")
+                                && dialog_val
+                                    .as_str()
+                                    .and_then(|raw| crate::ui_schema::parse_rgba_hex_color(raw).ok())
+                                    .is_none()
+                            {
+                                problems.push(format!(
+                                    "{dpath}: must be a 6-digit or 8-digit hex color such as \"#2A3844\""
+                                ));
+                            }
+                        }
+                    } else {
+                        problems.push(format!("{path}: must be a JSON object"));
                     }
                 }
                 ("shortcuts", "scope") => {
@@ -656,7 +692,23 @@ mod tests {
             "resources": { "payload_file": "payload/app.7z", "uninstaller_icon": "assets/uninst.ico" },
             "localization": { "default_locale": "zh-CN", "supported_locales": ["zh-CN"] },
             "links": { "terms_of_service": "https://example.test/terms", "anything": "https://example.test" },
-            "ui": { "dpi_aware": true, "dpi_threshold": 144, "dialog_layout": "layouts/msgBox.xml" },
+            "ui": {
+                "dpi_aware": true,
+                "dpi_threshold": 144,
+                "dialog_layout": "layouts/msgBox.xml",
+                "renderer": "gpui",
+                "theme": "dark",
+                "accent": "#00C4B2",
+                "dialog": {
+                    "width": 400,
+                    "background": "#2A3844",
+                    "border_color": "#474B59",
+                    "corner_radius": 16,
+                    "accept_image": "assets/btn_dialog_primary.png",
+                    "dismiss_image": "assets/btn_dialog.png",
+                    "button_radius": 12
+                }
+            },
             "wizard": {
                 "pages": [ { "id": "config", "title": "Options", "layout": "layouts/configpage.xml" } ],
                 "uninstall_pages": [ { "layout": "layouts/uninstallpage.xml" } ]
