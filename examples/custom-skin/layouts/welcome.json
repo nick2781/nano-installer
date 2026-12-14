@@ -1,0 +1,390 @@
+{
+  "width": 720,
+  "height": 450,
+  "chrome": "frameless",
+  "corner_radius": 12,
+  "border_color": "#FFFFFF26",
+  "background_color": "#181B22",
+  "background_image": "assets/bg_main.png",
+  "padding": 0,
+  "gap": 0,
+  "body": [
+    {
+      "type": "stack",
+      "width": 720,
+      "height": 450,
+      "children": [
+        {
+          "type": "column",
+          "width": 720,
+          "height": 450,
+          "gap": 0,
+          "align": "center",
+          "children": [
+            {
+              "type": "row",
+              "height": 48,
+              "padding_x": 14,
+              "justify": "end",
+              "align": "center",
+              "gap": 8,
+              "children": [
+                {
+                  "type": "select",
+                  "id": "langSelect",
+                  "bind": "language",
+                  "default": "zh-CN",
+                  "options": [
+                    { "value": "zh-CN", "label": "简体中文" },
+                    { "value": "en-US", "label": "English" },
+                    { "value": "ru", "label": "Русский" }
+                  ]
+                },
+                {
+                  "type": "button",
+                  "id": "btnMinimize",
+                  "variant": "ghost",
+                  "icon": "minimize",
+                  "icon_size": 12,
+                  "width": 32,
+                  "height": 28,
+                  "rounded": 6,
+                  "action": "minimize"
+                },
+                {
+                  "type": "button",
+                  "id": "btnClose",
+                  "variant": "ghost",
+                  "icon": "close",
+                  "icon_size": 12,
+                  "width": 32,
+                  "height": 28,
+                  "rounded": 6,
+                  "action": "close_confirm"
+                }
+              ]
+            },
+            {
+              "type": "spacer",
+              "height": 52
+            },
+            {
+              "type": "image",
+              "src": "assets/logo.png",
+              "width": 200,
+              "height": 58,
+              "fit": "contain"
+            },
+            {
+              "type": "spacer",
+              "height": 23
+            },
+            {
+              "type": "image",
+              "src": "assets/v2_logo_tagline.png",
+              "width": 174,
+              "height": 26,
+              "fit": "contain"
+            },
+            {
+              "type": "spacer",
+              "height": 61
+            },
+            {
+              "type": "button",
+              "id": "btnInstall",
+              "label": "@install_button",
+              "variant": "primary",
+              "width": 240,
+              "height": 40,
+              "size": "md",
+              "rounded": 8,
+              "action": "install",
+              "requires": ["agreement", "install_path_valid", "disk_space_ok"],
+              "visible_when": "!custom_options"
+            },
+            {
+              "type": "spacer",
+              "height": 24
+            },
+            {
+              "type": "row",
+              "fit": true,
+              "align": "center",
+              "gap": 4,
+              "visible_when": "!custom_options",
+              "children": [
+                {
+                  "type": "text",
+                  "text": "@version_info",
+                  "size": "xs"
+                },
+                {
+                  "type": "text",
+                  "bind": "product_version",
+                  "size": "xs"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "positioned",
+          "top": 166,
+          "left": 0,
+          "right": 0,
+          "bottom": 0,
+          "visible_when": "custom_options",
+          "child": {
+            "type": "column",
+            "id": "customOptionsPanel",
+            "height": 284,
+            "background": "#303F4B",
+            "border_color": "#FFFFFF33",
+            "corner_radius": 16,
+            "padding_x": 40,
+            "gap": 0,
+            "children": [
+              {
+                "type": "spacer",
+                "height": 40
+              },
+              {
+                "type": "row",
+                "height": 40,
+                "gap": 12,
+                "align": "center",
+                "children": [
+                  {
+                    "type": "row",
+                    "width": 468,
+                    "height": 40,
+                    "padding_x": 12,
+                    "gap": 6,
+                    "align": "center",
+                    "background": "#00000033",
+                    "corner_radius": 8,
+                    "children": [
+                      {
+                        "type": "input",
+                        "id": "editDir",
+                        "bind": "install_path",
+                        "required": true,
+                        "validation_message": "@dir_required",
+                        "size": "xs",
+                        "height": 38,
+                        "borderless": true
+                      },
+                      {
+                        "type": "button",
+                        "id": "btnBrowse",
+                        "variant": "ghost",
+                        "icon": "folder",
+                        "icon_size": 15,
+                        "width": 28,
+                        "height": 28,
+                        "rounded": 6,
+                        "action": "browse_install_path"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "button",
+                    "id": "btnStartInstall",
+                    "label": "@start_install_button",
+                    "variant": "primary",
+                    "width": 160,
+                    "height": 40,
+                    "size": "sm",
+                    "rounded": 8,
+                    "action": "install",
+                    "requires": ["agreement", "install_path_valid", "disk_space_ok"]
+                  }
+                ]
+              },
+              {
+                "type": "spacer",
+                "height": 16
+              },
+              {
+                "type": "row",
+                "justify": "start",
+                "align": "center",
+                "gap": 26,
+                "children": [
+                  {
+                    "type": "row",
+                    "fit": true,
+                    "gap": 4,
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "@required_space",
+                        "size": "xs",
+                        "tone": "muted"
+                      },
+                      {
+                        "type": "text",
+                        "bind": "required_space",
+                        "size": "xs",
+                        "tone": "muted"
+                      }
+                    ]
+                  },
+                  {
+                    "type": "row",
+                    "fit": true,
+                    "gap": 4,
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "@available_space",
+                        "size": "xs",
+                        "tone": "muted"
+                      },
+                      {
+                        "type": "text",
+                        "bind": "disk_free",
+                        "size": "xs",
+                        "tone": "muted"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "spacer",
+                "height": 30
+              },
+              {
+                "type": "row",
+                "gap": 40,
+                "align": "center",
+                "children": [
+                  {
+                    "type": "checkbox",
+                    "id": "chkDesktop",
+                    "bind": "desktop_shortcut",
+                    "label": "@shortcut_checkbox",
+                    "checked": true,
+                    "size": "xs"
+                  },
+                  {
+                    "type": "checkbox",
+                    "id": "chkTaskbar",
+                    "label": "@taskbar_checkbox",
+                    "checked": true,
+                    "size": "xs"
+                  },
+                  {
+                    "type": "checkbox",
+                    "id": "chkAutoStart",
+                    "bind": "autostart",
+                    "label": "@autorun_checkbox",
+                    "checked": false,
+                    "size": "xs"
+                  }
+                ]
+              },
+              {
+                "type": "spacer",
+                "height": 28
+              },
+              {
+                "type": "divider",
+                "color": "#FFFFFF33"
+              }
+            ]
+          }
+        },
+        {
+          "type": "positioned",
+          "bottom": 16,
+          "left": 40,
+          "right": 40,
+          "child": {
+            "type": "row",
+            "height": 56,
+            "justify": "between",
+            "align": "center",
+            "gap": 8,
+            "children": [
+              {
+                "type": "row",
+                "fit": true,
+                "align": "center",
+                "gap": 4,
+                "children": [
+                  {
+                    "type": "checkbox",
+                    "id": "chkAgreement",
+                    "bind": "agreement",
+                    "label": "@agree_prefix",
+                    "checked": false,
+                    "size": "xs"
+                  },
+                  {
+                    "type": "link",
+                    "id": "lnkTerms",
+                    "label": "@agreement_link",
+                    "action": "open_url:terms_of_service",
+                    "size": "xs",
+                    "underline": false
+                  },
+                  {
+                    "type": "text",
+                    "text": "@lbl_and",
+                    "size": "xs",
+                    "tone": "muted"
+                  },
+                  {
+                    "type": "link",
+                    "id": "lnkPrivacy",
+                    "label": "@policy_link",
+                    "action": "open_url:privacy_policy",
+                    "size": "xs",
+                    "underline": false
+                  }
+                ]
+              },
+              {
+                "type": "row",
+                "fit": true,
+                "align": "center",
+                "gap": 0,
+                "children": [
+                  {
+                    "type": "button",
+                    "id": "btnShowMore",
+                    "label": "@show_more",
+                    "icon_right": "chevron_down",
+                    "icon_right_badge_bg": "#FFFFFF1A",
+                    "icon_size": 12,
+                    "variant": "ghost",
+                    "height": 32,
+                    "size": "xs",
+                    "action": "toggle:custom_options",
+                    "visible_when": "!custom_options"
+                  },
+                  {
+                    "type": "button",
+                    "id": "btnHideMore",
+                    "label": "@hide_more",
+                    "icon_right": "chevron_up",
+                    "icon_right_badge_bg": "#FFFFFF1A",
+                    "icon_size": 12,
+                    "variant": "ghost",
+                    "height": 32,
+                    "size": "xs",
+                    "action": "toggle:custom_options",
+                    "visible_when": "custom_options"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

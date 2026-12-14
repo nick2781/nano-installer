@@ -1051,7 +1051,7 @@ struct QuickExample {
 fn detect_local_examples() -> Vec<QuickExample> {
     const CANDIDATES: [(&str, &str); 3] = [
         ("gpui-modern", "GPUI · JSON"),
-        ("custom-skin", "Win32 · XML"),
+        ("custom-skin", "GPUI · Branded"),
         ("updater-bootstrapper", "Updater · Silent"),
     ];
 
@@ -2539,7 +2539,7 @@ impl BuilderView {
                                         p.accent,
                                         self.app.text("native_builder").to_string(),
                                     ))
-                                    .child(Self::tint_pill(p.purple, "JSON / XML")),
+                                    .child(Self::tint_pill(p.purple, "GPUI · JSON")),
                             )
                             .child(
                                 div()
@@ -2788,15 +2788,8 @@ impl BuilderView {
                 .as_deref()
                 .map(|path| compact_path(Path::new(path), 1))
                 .unwrap_or_else(|| self.app.text("not_configured").to_string());
-            let renderer_label = match summary.ui_renderer.as_str() {
-                "gpui" => self.app.text("renderer_gpui"),
-                _ => self.app.text("renderer_win32"),
-            };
-            let layout_label = match summary.layout_format.as_str() {
-                "json" => self.app.text("layout_json"),
-                "mixed" => self.app.text("layout_mixed"),
-                _ => self.app.text("layout_xml"),
-            };
+            let renderer_label = self.app.text("renderer_gpui");
+            let layout_label = self.app.text("layout_json");
             let theme_base = match summary.ui_theme.as_str() {
                 "light" => self.app.text("theme_light"),
                 "dark" => self.app.text("theme_dark"),

@@ -20,7 +20,7 @@ sidebar:
 
 | NSIS | Nano Installer |
 | --- | --- |
-| `setup.nsi` 与旁边那一堆 `!include` | `installer_config.json`、`layouts/` 下每页一个 XML、`locales/` 下每种语言一个 JSON，内置步骤不够用时再加 `scripts/install.rhai` 与 `scripts/uninstall.rhai` |
+| `setup.nsi` 与旁边那一堆 `!include` | `installer_config.json`、`layouts/` 下每页一个声明式 JSON、`locales/` 下每种语言一个 JSON，内置步骤不够用时再加 `scripts/install.rhai` 与 `scripts/uninstall.rhai` |
 | 要装的文件，写成一条条 `File` | 一个 ZIP 或 7z 归档（`resources.payload_file`），外加每个可选组件一个归档 |
 | `Section` 块与 `SectionIn` | `components.items`，页面上同名的 `Checkbox` 代表它 |
 | `MUI_PAGE_*` 宏 | 自己写的页面，列在 `wizard.pages` 与 `wizard.uninstall_pages` 里 |
@@ -141,9 +141,9 @@ NSIS migration report for D:\src\legacy.nsi
 | `!finalize` | direct | `finalize.installer` |
 | `!uninstfinalize` | direct | `finalize.uninstaller` |
 | `!packhdr` | manual | 构建完到签名之间没有东西会改写安装包 |
-| `Page` | direct | `wizard.pages` 里的一项，布局写成 XML |
+| `Page` | direct | `wizard.pages` 里的一项，写成声明式 JSON 布局 |
 | `UninstPage` | direct | `wizard.uninstall_pages` 里的一项 |
-| `PageCustom` | direct | 自己写的 XML 页面；页序有条件时再配 `scripts/pages.rhai` |
+| `PageCustom` | direct | 自己写的声明式 JSON 页面；页序有条件时再配 `scripts/pages.rhai` |
 | `PageComponents` | direct | 一个页面，每个组件一个 `Checkbox` |
 | `PageDirectory` | direct | 一个带 `TextInput` 与 `action="pick_directory"` 的页面 |
 | `PageLicense` | direct | 一个放过许可协议文字或链接的页面 |
@@ -212,7 +212,7 @@ NSIS migration report for D:\src\legacy.nsi
 | `LogSet` | none | 每次运行自己就在磁盘上留一份日志，开不开日志不是脚本说了算的 |
 | `InitPluginsDir` | script | 要一个自己的目录用 `get_temp_path`，要摊开随包带的东西用 `extract_payload` |
 | `GetInstDirError` | manual | 没有错误码可读：目录页自己的规矩在安装开始前就把不合规的值挡住了 |
-| `MessageBox` | script | `show_message`、`show_error` 或 `ask_yes_no`，按 `ui.dialog_layout` 画在窗口里 |
+| `MessageBox` | script | `show_message`、`show_error`、`ask_yes_no` 或 `show_dialog`，在 GPUI 窗口内以模态卡片呈现（可用 `ui.dialog` 定制样式） |
 | `Sleep` | script | `sleep_ms` |
 | `GetTempFileName` | script | `get_temp_path`，再用 `path_join` 拼出文件名 |
 | `GetSize` | script | `get_file_size` |
@@ -311,8 +311,8 @@ NSIS migration report for D:\src\legacy.nsi
   非重启不能用，就得自己在完成页上说清楚。
 - **NSIS 的栈。** `Push`、`Pop`、`Exch` 之所以存在，是因为 NSIS 只有一个栈，没有函数自己的变量；
   Rhai 两个问题都没有。
-- **窗口外的 `MessageBox`。** 这里的提示是按 `ui.dialog_layout` 画在向导里的卡片，脚本在工作线程上等
-  这一下点击；工程没带这份布局就退回系统对话框，而静默运行一次也不弹。
+- **窗口外的 `MessageBox`。** 这里的提示在 GPUI 向导内以模态卡片呈现（可用 `ui.dialog` 定制样式），脚本在工作
+  线程上等这一下点击；无窗口运行时退回系统对话框，静默运行一次也不弹。
 - **`WriteINIStr`、枚举注册表、文件时间、注册 DLL。** 几个具体的小缺口，上面每一行都写清了顶替它的
   原语或命令。
 

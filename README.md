@@ -35,7 +35,7 @@
   <tr>
     <td width="50%" valign="top">
       <h3>Native GPUI Wizard</h3>
-      Frameless Windows 10/11 pages in declarative JSON (<code>gpui-kit</code>) with light/dark/system themes, brand accents, dynamic banners, and XML layout compatibility.
+      Frameless or standard Windows 10/11 pages in declarative JSON (<code>gpui-kit</code>) with light/dark/system themes, brand accents, custom dialogs, and dynamic hero banners.
     </td>
     <td width="50%" valign="top">
       <h3>Single-File &amp; Deduplicated</h3>

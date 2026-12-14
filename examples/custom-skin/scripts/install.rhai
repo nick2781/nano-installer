@@ -60,7 +60,7 @@ set_status_key("status.creating_shortcuts");
 set_progress(60.0);
 
 // Desktop shortcut (conditional on checkbox)
-if get_checkbox_value("chkShotcut") {
+if get_checkbox_value("chkDesktop") {
     create_desktop_shortcut(app_name, exe_path);
 }
 
@@ -75,7 +75,7 @@ if is_cancelled() { return; }
 // ═══════════════════════════════════════════
 // Step 5: AutoStart registry (NSIS: CreateAppAutoStart, conditional)
 // ═══════════════════════════════════════════
-if get_checkbox_value("chkAutoRun") {
+if get_checkbox_value("chkAutoStart") {
     reg_write_string(
         "HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run",
         app_name,

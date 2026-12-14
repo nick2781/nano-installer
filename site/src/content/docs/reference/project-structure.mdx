@@ -10,7 +10,7 @@ sidebar:
 <FileTree>
 
 - crates/
-  - nano-installer-core/        # bundling, XML layout, WIC/GDI rendering, shared runtime
+  - nano-installer-core/        # bundling, JSON UI schema, GPUI runtime, Windows deployment runtime
   - nano-installer-cli/         # command-line builder
   - nano-installer-gui/         # Windows 10+ visual builder
   - nano-installer-plugin-sample/ # reference plugin for the plugin ABI
@@ -39,7 +39,7 @@ Build `examples/nsis-migration/migrated/` to try a migrated project.
 
 - product-installer/
   - installer_config.json
-  - layouts/                    # XML pages
+  - layouts/                    # declarative JSON pages
   - assets/                     # backgrounds, buttons, icons
   - locales/                    # one JSON file per language
   - scripts/                    # optional install/uninstall logic

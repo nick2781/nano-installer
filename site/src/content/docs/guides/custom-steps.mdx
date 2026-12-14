@@ -279,15 +279,15 @@ still there for the program it installs. The key belongs to Windows and to every
 machine, so the manifest file records the value and the uninstall takes that value back rather than the
 key, exactly as it does for `...\CurrentVersion\Run`.
 
-`show_message`, `show_error` and `ask_yes_no` draw the product's own card inside the installer window
-rather than opening a system message box, from the layout that `ui.dialog_layout` names. The card shows
-the title the script wrote above its message. A question carries two answers, whose labels come from
-the `yes` and `no` keys of the locale file, and `ask_yes_no` returns the one that was clicked. The
-script waits for that click on the worker thread, so the window keeps painting and keeps taking clicks
-while the card is up.
+`show_message`, `show_error`, `ask_yes_no`, and `show_dialog` draw a modal card inside the GPUI
+installer window rather than opening a system message box, styled by `ui.dialog` (or the active
+theme defaults when omitted). The card shows the title the script wrote above its message. A
+question carries two answers, whose labels come from the `yes` and `no` keys of the locale file,
+and `ask_yes_no` returns the one that was clicked. The script waits for that click on the worker
+thread, so the window keeps painting and keeps taking clicks while the card is up.
 
-A run with nothing to draw in keeps the system box it used before: a silent install, a script that
-starts before the window opens, and a project that ships no dialog layout.
+A run with no interactive window keeps the system fallback: a silent install or a script that runs
+before the window opens.
 
 ## Page hooks
 

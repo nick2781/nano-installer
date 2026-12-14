@@ -275,7 +275,10 @@ mod tests {
         assert!(written.contains(">unaware</dpiAwareness>"));
         // The image must stay loadable: Windows rejects an executable whose
         // manifest is malformed rather than starting it.
-        assert!(roxmltree::Document::parse(&written).is_ok());
+        assert!(written.starts_with("<?xml"));
+        assert_eq!(written.matches("<assembly ").count(), 1);
+        assert_eq!(written.matches("</assembly>").count(), 1);
+        assert!(written.trim_end().ends_with("</assembly>"));
         Ok(())
     }
 

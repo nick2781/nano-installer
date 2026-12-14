@@ -1,12 +1,10 @@
 //! Declarative JSON page and theme specification for the `gpui-kit` runtime UI.
 //!
-//! Projects can author installer and uninstaller pages as structured `.json`
+//! Projects author installer and uninstaller pages as structured `.json`
 //! documents targeting `gpui-kit` components directly (headings, cards, rows,
 //! columns, buttons, inputs, checkboxes, radio groups, selects, progress bars,
-//! and links), alongside `ui.renderer`, `ui.theme`, and `ui.accent` settings
-//! in `installer_config.json`. Existing `.xml` layouts remain supported and can
-//! either keep the legacy Win32 renderer or opt into `gpui-kit` via
-//! `"ui": { "renderer": "gpui" }`.
+//! and links), alongside `ui.theme`, `ui.accent`, and `ui.dialog` settings
+//! in `installer_config.json`.
 
 #[cfg(any(feature = "builder", test))]
 use std::collections::HashSet;
@@ -24,17 +22,16 @@ pub(crate) const DEFAULT_PAGE_PADDING: u32 = 24;
 pub(crate) const DEFAULT_PAGE_GAP: u32 = 14;
 
 /// Which presentation engine renders the interactive wizard window.
+///
+/// `nano-installer` targets Windows 10 (build 1803+) x64 and renders all
+/// interactive wizards with `gpui-kit`. `"auto"` and `"gpui"` remain accepted
+/// in `installer_config.json` for backwards compatibility, while `"win32"` is
+/// rejected with a migration message.
 #[allow(dead_code)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(crate) enum UiRenderer {
-    /// Automatically uses `gpui-kit` for `.json` layouts and the legacy Win32
-    /// renderer for `.xml` layouts.
     #[default]
-    Auto,
-    /// Forces the `gpui-kit` renderer (converting `.xml` pages if needed).
     Gpui,
-    /// Forces the legacy Win32 GDI/WIC renderer (for `.xml` layouts).
-    Win32,
 }
 
 /// Appearance mode for the `gpui-kit` runtime UI.
@@ -75,12 +72,11 @@ impl UiSettings {
     pub(crate) fn from_config(config: &Value) -> Result<Self> {
         let ui = &config["ui"];
         let renderer = match ui["renderer"].as_str() {
-            None | Some("auto") => UiRenderer::Auto,
-            Some("gpui") => UiRenderer::Gpui,
-            Some("win32") => UiRenderer::Win32,
-            Some(other) => bail!(
-                "ui.renderer must be one of \"auto\", \"gpui\", or \"win32\" (got \"{other}\")"
+            None | Some("auto") | Some("gpui") => UiRenderer::Gpui,
+            Some("win32") => bail!(
+                "ui.renderer \"win32\" has been removed; nano-installer now uses GPUI with declarative JSON layouts (set \"gpui\" or omit ui.renderer)"
             ),
+            Some(other) => bail!("ui.renderer must be \"gpui\" or \"auto\" (got \"{other}\")"),
         };
         let theme = match ui["theme"].as_str() {
             None | Some("system") => UiThemeMode::System,
@@ -140,17 +136,6 @@ pub(crate) fn parse_hex_color(raw: &str) -> Result<u32> {
 /// Returns `true` when `path` points to a declarative `.json` page layout.
 pub(crate) fn is_json_layout(path: &str) -> bool {
     path.trim().to_ascii_lowercase().ends_with(".json")
-}
-
-/// Decides whether the interactive wizard should launch the `gpui-kit` window.
-#[allow(dead_code)]
-pub(crate) fn should_use_gpui_renderer(config: &Value, first_layout_path: &str) -> bool {
-    let settings = UiSettings::from_config(config).unwrap_or_default();
-    match settings.renderer {
-        UiRenderer::Gpui => true,
-        UiRenderer::Win32 => false,
-        UiRenderer::Auto => is_json_layout(first_layout_path),
-    }
 }
 
 /// Parses a `#RRGGBB`, `RRGGBB`, `#RRGGBBAA`, or `RRGGBBAA` color into `0xRRGGBBAA`.
@@ -808,266 +793,6 @@ fn seed_node(node: &UiNode, config: &Value, interaction: &mut InteractionState) 
     }
 }
 
-/// Converts a legacy `.xml` layout into a best-effort `PageSpec` when a project
-/// sets `"ui": { "renderer": "gpui" }` without rewriting its XML pages yet.
-#[allow(dead_code)]
-pub(crate) fn xml_to_page_spec(xml: &str) -> Result<PageSpec> {
-    let document = roxmltree::Document::parse(xml).context("invalid XML page layout")?;
-    let root = document.root_element();
-    let width = root
-        .attribute("width")
-        .and_then(|value| value.parse::<u32>().ok());
-    let height = root
-        .attribute("height")
-        .and_then(|value| value.parse::<u32>().ok());
-    let mut body = Vec::new();
-    for child in root.children().filter(|node| node.is_element()) {
-        if let Some(node) = convert_xml_node(child) {
-            body.push(node);
-        }
-    }
-    Ok(PageSpec {
-        width,
-        height,
-        padding: Some(DEFAULT_PAGE_PADDING),
-        gap: Some(DEFAULT_PAGE_GAP),
-        body,
-        ..PageSpec::default()
-    })
-}
-
-fn convert_xml_node(element: roxmltree::Node<'_, '_>) -> Option<UiNode> {
-    match element.tag_name().name() {
-        "VBox" | "Content" | "Panel" | "Container" => {
-            let children: Vec<UiNode> = element
-                .children()
-                .filter(|child| child.is_element())
-                .filter_map(convert_xml_node)
-                .collect();
-            if children.is_empty() {
-                None
-            } else {
-                Some(UiNode::Column {
-                    id: element.attribute("id").map(str::to_string),
-                    gap: Some(10),
-                    padding: None,
-                    padding_x: None,
-                    padding_y: None,
-                    width: None,
-                    height: None,
-                    fit: false,
-                    background: None,
-                    border_color: None,
-                    corner_radius: None,
-                    align: Align::Stretch,
-                    justify: Justify::Start,
-                    scroll: element.attribute("scroll") == Some("true"),
-                    visible_when: None,
-                    children,
-                })
-            }
-        }
-        "HBox" => {
-            let children: Vec<UiNode> = element
-                .children()
-                .filter(|child| child.is_element())
-                .filter_map(convert_xml_node)
-                .collect();
-            if children.is_empty() {
-                None
-            } else {
-                Some(UiNode::Row {
-                    id: element.attribute("id").map(str::to_string),
-                    gap: Some(10),
-                    padding: None,
-                    padding_x: None,
-                    padding_y: None,
-                    width: None,
-                    height: None,
-                    fit: false,
-                    background: None,
-                    border_color: None,
-                    corner_radius: None,
-                    align: Align::Center,
-                    justify: Justify::Start,
-                    visible_when: None,
-                    children,
-                })
-            }
-        }
-        "Label" => {
-            let text = element.attribute("text").map(str::to_string).or_else(|| {
-                element
-                    .text()
-                    .map(|t| t.trim().to_string())
-                    .filter(|t| !t.is_empty())
-            });
-            let bind = element
-                .attribute("value-source")
-                .map(str::to_string)
-                .or_else(|| {
-                    let id = element.attribute("id").unwrap_or_default();
-                    match id {
-                        "lblStatus" | "status" => Some("status".to_string()),
-                        "lblPercent" | "percent" => Some("progress_text".to_string()),
-                        _ => None,
-                    }
-                });
-            let font_size = element
-                .attribute("font-size")
-                .and_then(|value| value.parse::<u32>().ok())
-                .unwrap_or(14);
-            if font_size >= 18
-                && let Some(text) = text
-            {
-                Some(UiNode::Heading {
-                    text,
-                    size: if font_size >= 22 {
-                        TextSize::Xl
-                    } else {
-                        TextSize::Lg
-                    },
-                    visible_when: None,
-                })
-            } else {
-                Some(UiNode::Text {
-                    text,
-                    bind,
-                    muted: font_size <= 12,
-                    tone: TextTone::Default,
-                    size: if font_size <= 12 {
-                        TextSize::Sm
-                    } else {
-                        TextSize::Md
-                    },
-                    visible_when: None,
-                })
-            }
-        }
-        "Button" => {
-            let action = element.attribute("action").unwrap_or("next").to_string();
-            if matches!(action.as_str(), "minimize" | "close")
-                && element.attribute("text").unwrap_or_default().is_empty()
-            {
-                // Window chrome buttons are handled natively by gpui-kit TitleBar.
-                return None;
-            }
-            let label = element.attribute("text").unwrap_or(&action).to_string();
-            let variant = match action.as_str() {
-                "install" | "next" | "launch_app" => ButtonVariant::Primary,
-                "uninstall" => ButtonVariant::Danger,
-                "cancel" | "close" | "close_confirm" | "back" => ButtonVariant::Outline,
-                _ => ButtonVariant::Secondary,
-            };
-            let requires = element
-                .attribute("requires")
-                .map(|raw| {
-                    raw.split(',')
-                        .map(|part| part.trim().to_string())
-                        .filter(|part| !part.is_empty())
-                        .collect()
-                })
-                .unwrap_or_default();
-            Some(UiNode::Button {
-                id: element.attribute("id").map(str::to_string),
-                label,
-                variant,
-                action,
-                icon: None,
-                icon_right: None,
-                icon_right_badge_bg: None,
-                icon_size: None,
-                background_image: None,
-                width: None,
-                height: None,
-                size: None,
-                rounded: None,
-                requires,
-                visible_when: None,
-            })
-        }
-        "Checkbox" => {
-            let id = element.attribute("id").unwrap_or("checkbox").to_string();
-            let label = element.attribute("text").unwrap_or(&id).to_string();
-            let checked = element.attribute("checked").map(|value| value == "true");
-            Some(UiNode::Checkbox {
-                id,
-                bind: None,
-                label,
-                checked,
-                size: None,
-            })
-        }
-        "TextInput" => {
-            let id = element.attribute("id").unwrap_or("editDir").to_string();
-            let bind = if id == "editDir" {
-                Some("install_path".to_string())
-            } else {
-                None
-            };
-            Some(UiNode::Input {
-                id,
-                bind,
-                label: None,
-                placeholder: element.attribute("placeholder").map(str::to_string),
-                default: element.attribute("value").map(str::to_string),
-                required: element.attribute("required") == Some("true"),
-                pattern: element.attribute("pattern").map(str::to_string),
-                validation_message: element.attribute("hint").map(str::to_string),
-                size: None,
-                height: None,
-                borderless: false,
-            })
-        }
-        "ProgressBar" => Some(UiNode::Progress {
-            id: element.attribute("id").map(str::to_string),
-            bind: Some("progress".to_string()),
-            show_percent: true,
-            height: None,
-        }),
-        "Select" => {
-            let id = element.attribute("id").unwrap_or("select").to_string();
-            let bind = if element.attribute("kind") == Some("language") {
-                Some("language".to_string())
-            } else {
-                None
-            };
-            let options = element
-                .children()
-                .filter(|child| child.has_tag_name("Option"))
-                .map(|option| ChoiceOption {
-                    value: option.attribute("value").unwrap_or_default().to_string(),
-                    label: option
-                        .attribute("text")
-                        .or_else(|| option.attribute("value"))
-                        .unwrap_or_default()
-                        .to_string(),
-                })
-                .collect();
-            Some(UiNode::Select {
-                id,
-                bind,
-                label: None,
-                default: element.attribute("value").map(str::to_string),
-                options,
-            })
-        }
-        "Radio" => {
-            let id = element.attribute("group").unwrap_or("radio").to_string();
-            let value = element.attribute("value").unwrap_or_default().to_string();
-            let label = element.attribute("text").unwrap_or(&value).to_string();
-            Some(UiNode::RadioGroup {
-                id,
-                bind: None,
-                label: None,
-                default: (element.attribute("checked") == Some("true")).then(|| value.clone()),
-                options: vec![ChoiceOption { value, label }],
-            })
-        }
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1110,19 +835,33 @@ mod tests {
     }
 
     #[test]
-    fn ui_settings_selects_gpui_renderer_for_json_layouts_and_validates_theme() {
-        let auto_cfg = serde_json::json!({});
-        assert!(should_use_gpui_renderer(&auto_cfg, "layouts/welcome.json"));
-        assert!(!should_use_gpui_renderer(&auto_cfg, "layouts/welcome.xml"));
+    fn ui_settings_validates_renderer_theme_and_accent() {
+        let default_cfg = serde_json::json!({});
+        let parsed_default = UiSettings::from_config(&default_cfg).expect("default ui settings");
+        assert_eq!(parsed_default.renderer, UiRenderer::Gpui);
+        assert_eq!(parsed_default.theme, UiThemeMode::System);
 
         let gpui_cfg = serde_json::json!({
             "ui": { "renderer": "gpui", "theme": "dark", "accent": "#009789" }
         });
-        assert!(should_use_gpui_renderer(&gpui_cfg, "layouts/welcome.xml"));
         let parsed = UiSettings::from_config(&gpui_cfg).expect("valid ui settings");
         assert_eq!(parsed.renderer, UiRenderer::Gpui);
         assert_eq!(parsed.theme, UiThemeMode::Dark);
         assert_eq!(parsed.accent, Some(0x009789));
+
+        let auto_cfg = serde_json::json!({ "ui": { "renderer": "auto" } });
+        assert_eq!(
+            UiSettings::from_config(&auto_cfg)
+                .expect("auto renderer still accepted")
+                .renderer,
+            UiRenderer::Gpui
+        );
+
+        let removed_win32 = serde_json::json!({ "ui": { "renderer": "win32" } });
+        let win32_err = UiSettings::from_config(&removed_win32)
+            .expect_err("legacy win32 renderer must be rejected")
+            .to_string();
+        assert!(win32_err.contains("removed"), "{win32_err}");
 
         let bad_renderer = serde_json::json!({ "ui": { "renderer": "metal" } });
         assert!(UiSettings::from_config(&bad_renderer).is_err());
@@ -1167,30 +906,6 @@ mod tests {
             interaction.choices.get("mode").map(String::as_str),
             Some("quick")
         );
-    }
-
-    #[test]
-    fn xml_layout_converts_into_gpui_page_spec() {
-        let xml = r#"
-        <Page width="700" height="420">
-          <VBox>
-            <Label text="@title" font-size="22" />
-            <TextInput id="editDir" value="C:\Demo" />
-            <Checkbox id="chkAgreement" text="@agree" checked="true" />
-            <ProgressBar id="bar" />
-            <Button id="btnInstall" text="@install" action="install" requires="chkAgreement" />
-          </VBox>
-        </Page>
-        "#;
-        let spec = xml_to_page_spec(xml).expect("convert xml to gpui page spec");
-        assert_eq!(spec.resolved_width(), 700);
-        assert_eq!(spec.resolved_height(), 420);
-        assert_eq!(spec.body.len(), 1);
-        let mut keys = HashSet::new();
-        collect_locale_keys_from_spec(&spec, &mut keys);
-        assert!(keys.contains("title"));
-        assert!(keys.contains("agree"));
-        assert!(keys.contains("install"));
     }
 
     #[test]

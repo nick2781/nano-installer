@@ -21,7 +21,7 @@ The GUI opens with an empty workspace. If you build from source, find the execut
 <Steps>
 
 1. Select **Open project** and choose the folder containing `installer_config.json`.
-2. Select **Refresh** to reload the JSON, XML, assets and payload. The output path you set for the
+2. Select **Refresh** to reload the JSON configuration, page layouts, assets and payload. The output path you set for the
    project stays in place.
 3. In **Parameters**, set the project folder, output exe and optional runtime directory. For
    enterprise distribution, set the path of the `.msi` that wraps the setup. Its path follows the
@@ -46,8 +46,7 @@ The menu is at the top. The center shows the build log or parameters, and the bo
 action and status bar visible. The project sidebar shows the following settings.
 
 - Configuration checks, version and setup language summarize the project.
-- Runtime UI shows the engine (`GPUI Kit` or `Win32`), layout (`Declarative JSON`, `XML` or
-  `JSON + XML`), theme mode and custom accent color.
+- Runtime UI shows the engine (`GPUI Kit`), layout (`Declarative JSON`), theme mode and custom accent color.
 - Packaging inputs show the payload, matching runtime, setup and uninstaller icons, and uninstaller name.
 - Installation settings show the administrator requirement and default install directory.
 
@@ -87,12 +86,12 @@ default editor. Build buttons stay disabled while a packaging task runs.
 ## Interface language
 
 In **View > Interface language**, choose English or Simplified Chinese for the builder controls.
-The project's `locales` files and XML determine the setup language.
+The project's `locales` files and JSON layouts determine the setup language.
 
 Build logs stay in English. Windows and file system errors retain their original text, including
 paths and error codes.
 
 ## What it does not do
 
-Parameters apply to the current build. The builder leaves the project's JSON and XML intact.
+Parameters apply to the current build. The builder leaves the project's JSON files intact.
 It selects compression from the payload's file signature.

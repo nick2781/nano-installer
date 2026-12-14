@@ -72,7 +72,7 @@ sidebar:
 | 字段 | 类型 | 作用 |
 | --- | --- | --- |
 | `install.default_path` | string | 第一页上显示的初始安装目录 |
-| `install.required_space_mb` | integer | 安装所需空间，单位 MiB；目标盘剩余空间不足时，安装在写任何文件之前就中止，而同一个数字也能用 XML 的 `value-source` 显示出来 |
+| `install.required_space_mb` | integer | 安装所需空间，单位 MiB；目标盘剩余空间不足时，安装在写任何文件之前就中止，JSON 文本节点设置 `"bind": "required_space"` 也能显示同一个数字 |
 | `install.exe_name` | string | 应用文件里必须有的应用 EXE；缺少它时安装直接中止，一个文件都不部署 |
 | `install.require_admin` | bool | 安装包启动前向 Windows 申请管理员权限，默认 `false` |
 | `install.kill_process_on_install` | bool | 安装前关掉正在运行的产品；关不掉就安装失败 |
@@ -100,7 +100,7 @@ sidebar:
 
 | 字段 | 类型 | 作用 |
 | --- | --- | --- |
-| `resources.layouts_dir` | string | 要打包的 XML 目录，默认 `layouts` |
+| `resources.layouts_dir` | string | 要打包的声明式 JSON 页面目录，默认 `layouts` |
 | `resources.assets_dir` | string | 要打包的图片目录，默认 `assets` |
 | `resources.locales_dir` | string | 语言 JSON 目录，默认 `locales` |
 | `resources.payload_file` | string | 必需；ZIP 或 7z 应用文件的路径 |
@@ -120,20 +120,17 @@ sidebar:
 
 | 字段 | 类型 | 作用 |
 | --- | --- | --- |
-| `ui.dpi_aware` | bool | 是否启用 DPI 感知和布局缩放，默认 `true` |
-| `ui.dpi_threshold` | integer | 达到这个 DPI 时优先用 `@2x` 图片，默认 `144` |
-| `ui.dialog_layout` | string | 确认框用的布局文件，默认 `layouts/msgBox.xml` |
-| `ui.renderer` | string | 交互界面渲染器：`auto`（默认——`.json` 页面走 `gpui-kit`，`.xml` 页面走 Win32）、`gpui` 或 `win32` |
+| `ui.dpi_aware` | bool | 是否在应用程序清单中启用每显示器 DPI 感知，默认 `true` |
+| `ui.renderer` | string | 可选；默认 `gpui`（保留 `auto` 兼容；已移除的 `win32` 会报错拒绝） |
 | `ui.theme` | string | `gpui-kit` 主题模式：`system`（默认）、`light` 或 `dark` |
 | `ui.accent` | string | 可选的 `gpui-kit` 品牌强调色（六位十六进制，如 `#009789`） |
+| `ui.dialog` | object | 可选的模态弹窗样式（`width`、`background`、`border_color`、`corner_radius`、`accept_image`、`dismiss_image`、`button_radius`） |
 
-安装包清单根据 `ui.dpi_aware` 声明 DPI 感知。开启时按显示器感知 DPI，跨屏后重新排版。
-关闭时清单声明 `unaware`，由 Windows 缩放窗口。
+安装包清单根据 `ui.dpi_aware` 声明 DPI 感知。开启时 Windows 暴露真实每显示器 DPI，`gpui-kit` 自动缩放逻辑
+布局尺寸；关闭时清单声明 `unaware`，由 Windows 缩放窗口。
 
-`ui.dpi_threshold` 按当前 DPI 选择 `@2x` 图片。移到不同 DPI 的显示器时，运行时会重新判断。
-
-`ui.dialog_layout` 在安装窗口内绘制确认框和提示，包括 `show_message`、`show_error` 和
-`ask_yes_no` 的消息。缺省时关闭按钮直接退出，脚本退回系统消息框。见[页面布局](/zh-CN/guides/page-layout/#对话框)。
+`ui.dialog` 用于定制 GPUI 窗口内的模态卡片样式，涵盖退出确认、运行提示与脚本弹窗（`show_message`、
+`show_error`、`ask_yes_no` 与 `show_dialog`）。见[页面布局](/zh-CN/guides/page-layout/#对话框)。
 
 ## 管理员权限
 
@@ -322,10 +319,10 @@ uninst.exe --silent
   },
   "localization": { "default_locale": "zh-CN" },
   "install": { "default_path": "C:\\Program Files\\MyApp", "require_admin": true },
-  "ui": { "dpi_aware": true, "dpi_threshold": 144 },
+  "ui": { "renderer": "gpui", "theme": "dark", "accent": "#00C4B2", "dpi_aware": true },
   "wizard": {
     "pages": [
-      { "id": "config", "layout": "layouts/configpage.xml" }
+      { "id": "welcome", "layout": "layouts/welcome.json" }
     ]
   }
 }
@@ -348,8 +345,10 @@ uninst.exe --silent
 | `advanced.update_mode_support` | 是否升级由目标目录里已有的安装决定 |
 | `advanced.launch_app_after_install` | 在完成页上放 `action="launch_app"` |
 | `localization.show_language_selector` | 语言列表来自布局里的 `Select` 控件 |
-| `ui.window_width`、`ui.window_height`、`ui.expanded_height` | 窗口尺寸来自布局里的 `<Page width height>` |
-| `ui.window_corner_radius` | 圆角半径来自布局里的 `<Page border-radius>` |
+| `ui.dialog_layout` | 已移除 XML 对话框布局，改用 `ui.dialog` 定制 GPUI 弹窗样式 |
+| `ui.dpi_threshold` | GPUI 会自动跟随系统显示 DPI 缩放，不再使用 `ui.dpi_threshold` |
+| `ui.window_width`、`ui.window_height`、`ui.expanded_height` | 窗口尺寸来自 JSON 页面布局的 `width`、`height` 与 `expanded_height` |
+| `ui.window_corner_radius` | 圆角半径来自 JSON 页面布局的 `corner_radius` |
 
 运行时真正读的是 `advanced.silent_mode_support` 和 `advanced.uninstall_mode_support`，见
 [无人值守运行](#无人值守运行)。

@@ -97,14 +97,13 @@ $config = @'
   "autostart": { "enabled": false, "default": false },
   "localization": { "default_locale": "en-US", "supported_locales": ["en-US"] },
   "resources": { "layouts_dir": "layouts", "assets_dir": "assets", "locales_dir": "locales", "payload_file": "payload/app.zip" },
-  "ui": { "dialog_layout": "layouts/msgBox.xml" },
-  "wizard": { "pages": [ { "id": "config", "layout": "layouts/configpage.xml", "title": "Options" } ] },
+  "ui": { "renderer": "gpui" },
+  "wizard": { "pages": [ { "id": "config", "layout": "layouts/welcome.json", "title": "Options" } ] },
   "advanced": { "silent_mode_support": true, "uninstall_mode_support": true }
 }
 '@
 [IO.File]::WriteAllText((Join-Path $project "installer_config.json"), $config, [Text.UTF8Encoding]::new($false))
-Set-Content -LiteralPath (Join-Path $project "layouts/configpage.xml") -Value '<Page width="720" height="450"><Label text="Build cost" /></Page>'
-Set-Content -LiteralPath (Join-Path $project "layouts/msgBox.xml") -Value '<Page width="480" height="180" />'
+[IO.File]::WriteAllText((Join-Path $project "layouts/welcome.json"), '{"width":720,"height":450,"body":[{"type":"heading","text":"Build cost"}]}', [Text.UTF8Encoding]::new($false))
 [IO.File]::WriteAllText((Join-Path $project "locales/en-US.json"), '{}', [Text.UTF8Encoding]::new($false))
 
 $sizes = @()

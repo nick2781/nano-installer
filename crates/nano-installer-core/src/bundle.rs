@@ -171,6 +171,7 @@ impl BundleIndex {
     }
     /// Reads only the configuration, layout, asset, and locale entries that the
     /// runtime UI needs, leaving the payload on disk.
+    #[cfg_attr(not(feature = "gpui-ui"), allow(dead_code))]
     pub(crate) fn read_ui_files(&self) -> Result<HashMap<String, Vec<u8>>> {
         let config: serde_json::Value =
             serde_json::from_slice(&self.read_file("installer_config.json")?)

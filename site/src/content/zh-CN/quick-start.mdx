@@ -42,8 +42,8 @@ sidebar:
        MyApp.exe
      assets/
      layouts/
-       install.xml
-       uninstall.xml
+       install.json
+       uninstall.json
      locales/
        zh-CN.json
      payload/
@@ -77,8 +77,8 @@ sidebar:
      },
      "registry": { "uninstall_key": "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\MyApp" },
      "wizard": {
-       "pages": [{ "id": "install", "layout": "layouts/install.xml" }],
-       "uninstall_pages": [{ "id": "uninstall", "layout": "layouts/uninstall.xml" }]
+       "pages": [{ "id": "install", "layout": "layouts/install.json" }],
+       "uninstall_pages": [{ "id": "uninstall", "layout": "layouts/uninstall.json" }]
      },
      "advanced": { "silent_mode_support": true, "uninstall_mode_support": true }
    }
@@ -86,20 +86,46 @@ sidebar:
 
    ### 页面
 
-   ```xml title="layouts/install.xml"
-   <Page width="480" height="240" background="#FFFFFFFF">
-     <Label text="MyApp" left="32" top="28" width="416" height="32" font-size="22" color="#FF202020" />
-     <Button text="@install" action="install" left="32" top="120" width="200" height="40" color="#FF202020" />
-     <Button text="@close" action="close" left="248" top="120" width="200" height="40" color="#FF202020" />
-   </Page>
+   ```json title="layouts/install.json"
+   {
+     "width": 480,
+     "height": 240,
+     "title": "MyApp",
+     "body": [
+       { "type": "heading", "text": "MyApp", "size": "xl" },
+       { "type": "spacer" },
+       {
+         "type": "row",
+         "justify": "end",
+         "gap": 12,
+         "children": [
+           { "type": "button", "label": "@close", "variant": "outline", "action": "close" },
+           { "type": "button", "label": "@install", "variant": "primary", "action": "install" }
+         ]
+       }
+     ]
+   }
    ```
 
-   ```xml title="layouts/uninstall.xml"
-   <Page width="480" height="240" background="#FFFFFFFF">
-     <Label text="MyApp" left="32" top="28" width="416" height="32" font-size="22" color="#FF202020" />
-     <Button text="@uninstall" action="uninstall" left="32" top="120" width="200" height="40" color="#FF202020" />
-     <Button text="@close" action="close" left="248" top="120" width="200" height="40" color="#FF202020" />
-   </Page>
+   ```json title="layouts/uninstall.json"
+   {
+     "width": 480,
+     "height": 240,
+     "title": "MyApp",
+     "body": [
+       { "type": "heading", "text": "MyApp", "size": "xl" },
+       { "type": "spacer" },
+       {
+         "type": "row",
+         "justify": "end",
+         "gap": 12,
+         "children": [
+           { "type": "button", "label": "@close", "variant": "outline", "action": "close" },
+           { "type": "button", "label": "@uninstall", "variant": "danger", "action": "uninstall" }
+         ]
+       }
+     ]
+   }
    ```
 
    ### 界面文案

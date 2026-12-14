@@ -1,0 +1,140 @@
+{
+  "width": 720,
+  "height": 450,
+  "title": "@options_title",
+  "padding": 28,
+  "gap": 14,
+  "body": [
+    {
+      "type": "heading",
+      "text": "@options_title",
+      "size": "lg"
+    },
+    {
+      "type": "card",
+      "gap": 8,
+      "children": [
+        {
+          "type": "text",
+          "text": "@components_heading",
+          "tone": "muted",
+          "size": "sm"
+        },
+        {
+          "type": "column",
+          "id": "components",
+          "scroll": true,
+          "gap": 6,
+          "children": [
+            {
+              "type": "checkbox",
+              "id": "docs",
+              "label": "@component_docs"
+            },
+            {
+              "type": "checkbox",
+              "id": "samples",
+              "label": "@component_samples"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "card",
+      "gap": 10,
+      "children": [
+        {
+          "type": "row",
+          "align": "end",
+          "gap": 8,
+          "children": [
+            {
+              "type": "input",
+              "id": "editDir",
+              "bind": "install_path",
+              "label": "@install_dir",
+              "required": true,
+              "validation_message": "@dir_required"
+            },
+            {
+              "type": "button",
+              "id": "btnBrowse",
+              "label": "@browse",
+              "variant": "secondary",
+              "action": "browse_install_path"
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "gap": 24,
+          "children": [
+            {
+              "type": "row",
+              "fit": true,
+              "gap": 4,
+              "children": [
+                { "type": "text", "text": "@required_space", "size": "xs", "tone": "muted" },
+                { "type": "text", "bind": "required_space", "size": "xs", "tone": "muted" }
+              ]
+            },
+            {
+              "type": "row",
+              "fit": true,
+              "gap": 4,
+              "children": [
+                { "type": "text", "text": "@available_space", "size": "xs", "tone": "muted" },
+                { "type": "text", "bind": "disk_free", "size": "xs", "tone": "muted" }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "gap": 24,
+          "children": [
+            {
+              "type": "checkbox",
+              "id": "chkDesktop",
+              "bind": "desktop_shortcut",
+              "label": "@shortcut_checkbox",
+              "checked": true
+            },
+            {
+              "type": "checkbox",
+              "id": "chkAutoStart",
+              "bind": "autostart",
+              "label": "@autorun_checkbox",
+              "checked": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "spacer"
+    },
+    {
+      "type": "row",
+      "justify": "between",
+      "children": [
+        {
+          "type": "button",
+          "id": "btnBack",
+          "label": "@back_button",
+          "variant": "outline",
+          "action": "back"
+        },
+        {
+          "type": "button",
+          "id": "btnInstall",
+          "label": "@install_button",
+          "variant": "primary",
+          "action": "install",
+          "requires": ["install_path_valid"]
+        }
+      ]
+    }
+  ]
+}

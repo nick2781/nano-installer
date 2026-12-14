@@ -1,0 +1,117 @@
+{
+  "width": 574,
+  "height": 358,
+  "chrome": "frameless",
+  "corner_radius": 12,
+  "border_color": "#FFFFFF26",
+  "background_color": "#181B22",
+  "background_image": "assets/bg_main.png",
+  "padding": 0,
+  "gap": 0,
+  "body": [
+    {
+      "type": "row",
+      "height": 40,
+      "padding_x": 10,
+      "justify": "end",
+      "align": "center",
+      "gap": 4,
+      "children": [
+        {
+          "type": "button",
+          "id": "btnMinimize",
+          "variant": "ghost",
+          "icon": "minimize",
+          "icon_size": 12,
+          "width": 32,
+          "height": 28,
+          "rounded": 6,
+          "action": "minimize"
+        },
+        {
+          "type": "button",
+          "id": "btnClose",
+          "variant": "ghost",
+          "icon": "close",
+          "icon_size": 12,
+          "width": 32,
+          "height": 28,
+          "rounded": 6,
+          "action": "close"
+        }
+      ]
+    },
+    {
+      "type": "spacer",
+      "height": 24
+    },
+    {
+      "type": "column",
+      "align": "center",
+      "gap": 0,
+      "children": [
+        {
+          "type": "image",
+          "src": "assets/logo.png",
+          "width": 168,
+          "height": 49,
+          "fit": "contain"
+        },
+        {
+          "type": "spacer",
+          "height": 28
+        },
+        {
+          "type": "text",
+          "text": "@uninstall_confirm",
+          "size": "md"
+        },
+        {
+          "type": "spacer",
+          "height": 48
+        },
+        {
+          "type": "row",
+          "justify": "center",
+          "align": "center",
+          "gap": 24,
+          "children": [
+            {
+              "type": "button",
+              "id": "btnNotNow",
+              "label": "@not_now",
+              "background_image": "assets/btn_dialog.png",
+              "width": 172,
+              "height": 40,
+              "size": "sm",
+              "rounded": 10,
+              "action": "close"
+            },
+            {
+              "type": "button",
+              "id": "btnUnInstall",
+              "label": "@uninstall_button",
+              "background_image": "assets/btn_dialog_primary.png",
+              "width": 172,
+              "height": 40,
+              "size": "sm",
+              "rounded": 10,
+              "action": "uninstall"
+            }
+          ]
+        },
+        {
+          "type": "spacer",
+          "height": 24
+        },
+        {
+          "type": "checkbox",
+          "id": "chkReserveData",
+          "label": "@reserve_data",
+          "checked": true,
+          "size": "sm"
+        }
+      ]
+    }
+  ]
+}

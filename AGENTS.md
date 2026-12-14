@@ -2,7 +2,7 @@
 
 ## Project Layout
 
-- `crates/nano-installer-core`: shared bundle, declarative JSON (`ui_schema`) & XML layout, `gpui-kit` runtime (`gpui-ui` feature), and Win32 runtime code; builder-only modules (`builder`, `config`, `icon`, `manifest`, `msi`, `version`, and `zip`) are gated behind the default `builder` feature.
+- `crates/nano-installer-core`: shared bundle, declarative JSON (`ui_schema`) layout schema, `gpui-kit` runtime (`gpui-ui` feature), and Windows deployment runtime code; builder-only modules (`builder`, `config`, `icon`, `manifest`, `msi`, `version`, and `zip`) are gated behind the default `builder` feature.
 - `crates/nano-installer-cli`: `nano-installer-native-x64.exe` project builder.
 - `crates/nano-installer-gui`: Windows 10 (build 1803+) visual project builder powered by `gpui-kit`.
 - `crates/nano-installer-plugin-sample`: reference Rust DLL plugin validating `include/nano_plugin.h`.
@@ -10,7 +10,7 @@
 - `crates/nano-installer-stub-zlib`: ZIP/Deflate installer runtime only (`nano-installer-core` with `default-features = false, features = ["gpui-ui"]`).
 - `crates/nano-installer-uninstaller`: uninstaller runtime without archive backends (`nano-installer-core` with `default-features = false, features = ["gpui-ui"]`).
 - `examples/gpui-modern`: modern declarative JSON (`gpui-kit`) installer/uninstaller example.
-- `examples/custom-skin`: custom-skinned XML validation project (`Prism Studio`); all example assets are original and MIT-licensed.
+- `examples/custom-skin`: custom-skinned frameless GPUI JSON validation project (`Prism Studio`); all example assets are original and MIT-licensed.
 - `docs`: the documentation map, one file per language (`AGENTS.md`, `zh-CN/AGENTS.md`).
 - `scripts`: the release build, the audits a change passes, and the PE compatibility checks.
 - `site`: the published documentation site.

@@ -1,0 +1,38 @@
+{
+  "width": 574,
+  "height": 358,
+  "chrome": "frameless",
+  "corner_radius": 12,
+  "border_color": "#FFFFFF26",
+  "background_color": "#181B22",
+  "background_image": "assets/bg_installing.png",
+  "padding": 0,
+  "gap": 0,
+  "body": [
+    {
+      "type": "spacer",
+      "height": 250
+    },
+    {
+      "type": "column",
+      "padding_x": 56,
+      "gap": 16,
+      "align": "center",
+      "children": [
+        {
+          "type": "progress",
+          "id": "slrUnInstProgress",
+          "bind": "progress",
+          "show_percent": false,
+          "height": 6
+        },
+        {
+          "type": "text",
+          "bind": "status",
+          "text": "@uninstalling_text",
+          "size": "sm"
+        }
+      ]
+    }
+  ]
+}

@@ -75,7 +75,7 @@ Empty or whitespace-only commands fail validation.
 | Setting | Type | Effect |
 | --- | --- | --- |
 | `install.default_path` | string | Initial install directory shown on the first page |
-| `install.required_space_mb` | integer | Space the install needs, in MiB. The install stops before writing anything when the destination drive has less free space, and an XML `value-source` can show the same number |
+| `install.required_space_mb` | integer | Space the install needs, in MiB. The install stops before writing anything when the destination drive has less free space, and a JSON text node with `"bind": "required_space"` displays the same number |
 | `install.exe_name` | string | The application EXE your application files must contain; if it is missing, the install stops and deploys nothing |
 | `install.require_admin` | bool | Ask Windows for administrator rights before the setup starts, defaults to `false` |
 | `install.kill_process_on_install` | bool | Close running copies of the product before installing; failure aborts the install |
@@ -104,7 +104,7 @@ Setup records both entries for removal on uninstall.
 
 | Setting | Type | Effect |
 | --- | --- | --- |
-| `resources.layouts_dir` | string | XML directory to package, defaults to `layouts` |
+| `resources.layouts_dir` | string | Declarative JSON layouts directory to package, defaults to `layouts` |
 | `resources.assets_dir` | string | Image directory to package, defaults to `assets` |
 | `resources.locales_dir` | string | Language JSON directory, defaults to `locales` |
 | `resources.payload_file` | string | Required; path to the ZIP or 7z application files |
@@ -125,23 +125,19 @@ duplicates. Reports label each page with its `title`.
 
 | Setting | Type | Effect |
 | --- | --- | --- |
-| `ui.dpi_aware` | bool | Enable DPI awareness and layout scaling, defaults to `true` |
-| `ui.dpi_threshold` | integer | DPI at which `@2x` images are preferred, defaults to `144` |
-| `ui.dialog_layout` | string | Layout used for the confirmation dialog, defaults to `layouts/msgBox.xml` |
-| `ui.renderer` | string | Interactive UI renderer: `auto` (default — `gpui-kit` for `.json` pages, Win32 for `.xml`), `gpui`, or `win32` |
+| `ui.dpi_aware` | bool | Enable per-monitor DPI awareness in the application manifest, defaults to `true` |
+| `ui.renderer` | string | Optional; defaults to `gpui` (`auto` is also accepted for backwards compatibility; legacy `win32` is rejected) |
 | `ui.theme` | string | `gpui-kit` theme mode: `system` (default), `light`, or `dark` |
 | `ui.accent` | string | Optional 6-digit hex primary accent color for `gpui-kit`, e.g. `#009789` |
+| `ui.dialog` | object | Optional modal dialog styling (`width`, `background`, `border_color`, `corner_radius`, `accept_image`, `dismiss_image`, `button_radius`) |
 
-`ui.dpi_aware` controls the setup manifest. When enabled, the runtime uses per-monitor DPI
-and rearranges content when the window crosses displays. When disabled, the manifest sets
+`ui.dpi_aware` controls the setup manifest. When enabled, Windows exposes native per-monitor DPI
+and `gpui-kit` scales logical layout coordinates automatically. When disabled, the manifest sets
 `unaware` and Windows scales the window.
 
-`ui.dpi_threshold` selects `@2x` artwork based on the current DPI. The runtime checks again
-when the window moves to a display with a different DPI.
-
-`ui.dialog_layout` draws confirmations and notices inside the installer window, including
-calls to `show_message`, `show_error`, and `ask_yes_no`. Without it, Close exits directly
-and scripts use system message boxes. See [page layout](/guides/page-layout/#dialogs).
+`ui.dialog` customizes the modal overlay card rendered inside the GPUI window for close
+confirmations, runtime notices, and script dialogs (`show_message`, `show_error`, `ask_yes_no`,
+and `show_dialog`). See [page layout](/guides/page-layout/#dialogs).
 
 ## Administrator rights
 
@@ -342,10 +338,10 @@ Silent runs report progress to the console. Failures return a nonzero code and w
   },
   "localization": { "default_locale": "zh-CN" },
   "install": { "default_path": "C:\\Program Files\\MyApp", "require_admin": true },
-  "ui": { "dpi_aware": true, "dpi_threshold": 144 },
+  "ui": { "renderer": "gpui", "theme": "dark", "accent": "#00C4B2", "dpi_aware": true },
   "wizard": {
     "pages": [
-      { "id": "config", "layout": "layouts/configpage.xml" }
+      { "id": "welcome", "layout": "layouts/welcome.json" }
     ]
   }
 }
@@ -368,8 +364,10 @@ The build rejects unsupported keys in known sections and identifies the replacem
 | `advanced.update_mode_support` | an upgrade is decided by what is already installed at the destination |
 | `advanced.launch_app_after_install` | put `action="launch_app"` on the finish page |
 | `localization.show_language_selector` | the language list comes from the `Select` control in the layout |
-| `ui.window_width`, `ui.window_height`, `ui.expanded_height` | the window size comes from `<Page width height>` in the layout |
-| `ui.window_corner_radius` | the corner radius comes from `<Page border-radius>` in the layout |
+| `ui.dialog_layout` | XML dialog layouts have been removed; style GPUI dialogs with `ui.dialog` instead |
+| `ui.dpi_threshold` | GPUI scales with the system display DPI automatically; `ui.dpi_threshold` is no longer used |
+| `ui.window_width`, `ui.window_height`, `ui.expanded_height` | the window size comes from `width`, `height`, and `expanded_height` in the JSON page layout |
+| `ui.window_corner_radius` | the corner radius comes from `corner_radius` in the JSON page layout |
 
 `advanced.silent_mode_support` and `advanced.uninstall_mode_support` are read, and are described
 under [unattended runs](#unattended-runs).

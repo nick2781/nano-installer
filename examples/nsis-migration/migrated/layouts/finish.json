@@ -1,0 +1,47 @@
+{
+  "width": 720,
+  "height": 450,
+  "title": "@install_complete",
+  "padding": 32,
+  "gap": 16,
+  "body": [
+    {
+      "type": "heading",
+      "text": "@install_complete",
+      "size": "xl"
+    },
+    {
+      "type": "row",
+      "fit": true,
+      "gap": 4,
+      "children": [
+        { "type": "text", "text": "@version_info", "tone": "muted" },
+        { "type": "text", "bind": "product_version", "tone": "muted" }
+      ]
+    },
+    {
+      "type": "spacer"
+    },
+    {
+      "type": "row",
+      "justify": "end",
+      "gap": 12,
+      "children": [
+        {
+          "type": "button",
+          "id": "btnFinish",
+          "label": "@finish_button",
+          "variant": "outline",
+          "action": "close"
+        },
+        {
+          "type": "button",
+          "id": "btnRun",
+          "label": "@launch_button",
+          "variant": "primary",
+          "action": "launch_app"
+        }
+      ]
+    }
+  ]
+}

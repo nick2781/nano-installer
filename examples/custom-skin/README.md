@@ -2,7 +2,7 @@
 
 A complete, original custom-skinned installer and uninstaller example demonstrating:
 
-- Frameless XML layouts (`720×450`) with a slide-up custom options drawer and custom `msgBox.xml` dialog
+- Frameless declarative JSON GPUI layouts (`720×450`) with a slide-up custom options drawer and branded `ui.dialog` modal styling
 - 11 localized language packs (`locales/*.json`) with an in-window language selector
 - Matched `1x` and `@2x` DPI artwork pairs and multi-resolution `.ico` icons (all original MIT-licensed assets)
 - Custom Rhai `scripts/install.rhai` and `scripts/uninstall.rhai` hooks

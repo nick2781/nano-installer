@@ -15,11 +15,11 @@ code: `en-US.json`, `ja.json`, `zh-CN.json`, and so on.
 }
 ```
 
-Your XML layouts reference keys with `@`:
+Your declarative JSON layouts reference keys with `@`:
 
-```xml
-<Button text="@install_button" ... />
-<Label text="@version_info" ... />
+```json
+{ "type": "button", "label": "@install_button", "variant": "primary", "action": "install" }
+{ "type": "text", "text": "@version_info" }
 ```
 
 At startup the runtime loads `<locales_dir>/<default_locale>.json`; `default_locale` comes from your
@@ -30,18 +30,24 @@ path, and no ANSI variant of the runtime either.
 
 Add a language selector to a page, and give each entry the matching locale code:
 
-```xml
-<Select action="switch_language" ...>
-  <Option value="zh-CN" text="简体中文" />
-  <Option value="en-US" text="English" />
-</Select>
+```json
+{
+  "type": "select",
+  "id": "langSelect",
+  "bind": "language",
+  "default": "zh-CN",
+  "options": [
+    { "value": "zh-CN", "label": "简体中文" },
+    { "value": "en-US", "label": "English" }
+  ]
+}
 ```
 
 Pick an entry, and the runtime reloads that locale file right away and redraws the page text with it.
 
 <Aside type="caution" title="The value is the file name">
 
-Each `Option` value must match the name of a JSON file in the `locales` directory.
+Each option's `value` must match the name of a JSON file in the `locales` directory.
 
 </Aside>
 
