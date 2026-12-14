@@ -2594,7 +2594,8 @@ fn a_double_click_selects_the_word_under_the_pointer() {
     // An underscore is part of the word it joins.
     assert_eq!(word_range("install_dir", 4), (0, 11));
     // Presses outside the text have nothing to select.
-    assert_eq!(word_range(words, words.chars().count()), (23, 23));
+    let end = words.chars().count();
+    assert_eq!(word_range(words, end), (end, end));
     assert_eq!(word_range("", 0), (0, 0));
 }
 
@@ -2603,7 +2604,7 @@ fn word_keys_stop_at_the_boundaries_they_delete() {
     let text = "C:\\Program Files\\PrismStudio";
     // Ctrl+Backspace from the end takes the last name and stops at the
     // separator, leaving the separator in place.
-    assert_eq!(word_start_before(text, 23), 17);
+    assert_eq!(word_start_before(text, text.chars().count()), 17);
     // A second one takes the separator on its own.
     assert_eq!(word_start_before(text, 17), 16);
     // Repeated presses walk the whole path down to its start and stop there.
@@ -3070,10 +3071,10 @@ fn progress_bar_clips_its_sprite_to_the_completed_share() -> anyhow::Result<()> 
         (10, 20, 600, 10)
     );
     let fill = &output.layers[1];
-    // A quarter of the control, drawn from the leading quarter of a 60px sprite.
+    // A quarter of the control, drawn from the leading quarter of a 576px sprite.
     assert_eq!((fill.left, fill.width), (10, 150));
     let source = fill.source.context("fill must clip the sprite")?;
-    assert_eq!((source.left, source.width), (0, 15));
+    assert_eq!((source.left, source.width), (0, 144));
     Ok(())
 }
 
