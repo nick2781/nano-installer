@@ -29,8 +29,8 @@ no product resources; the builder injects them into generated executables only.
 ## Run
 
 ```powershell
-.\scripts\build.ps1 -Project examples\TapTap
-.\examples\TapTap\dist\TapTap_Setup.exe
+.\scripts\build.ps1 -Project examples\custom-skin
+.\examples\custom-skin\dist\PrismStudio_Setup.exe
 ```
 
 The builder collects `installer_config.json`, configured layouts/assets/locales, `scripts/`, and

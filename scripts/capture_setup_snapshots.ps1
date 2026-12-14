@@ -1,7 +1,7 @@
 <#
     Captures the pages the example setup draws.
 
-    The subject is examples/TapTap itself: the script builds a real setup from
+    The subject is examples/custom-skin itself: the script builds a real setup from
     the project, then saves the window it opens as a PNG. It photographs every
     page the project declares -- the wizard's and the uninstaller's -- because a
     setup opens the first page of the wizard and nothing else: for each page the
@@ -42,7 +42,7 @@
     machine that runs one.
 #>
 param(
-    [string]$Project = "examples/TapTap",
+    [string]$Project = "examples/custom-skin",
     [string]$OutputDirectory,
     [string]$Builder,
     [string]$StubDirectory,
@@ -872,7 +872,7 @@ try {
         Write-Output "Cleared install.require_admin for these builds"
     }
 
-    $setup = Join-Path $OutputDirectory "TapTap_Setup.exe"
+    $setup = Join-Path $OutputDirectory "PrismStudio_Setup.exe"
     foreach ($page in $declaredPages) {
         # The wizard's first page is the one a reader meets: every locale, and
         # every scaling -Dpi names. Every other page is captured once, in the
@@ -980,7 +980,7 @@ try {
     }
 
     $manifest = [ordered]@{
-        setup     = "TapTap_Setup.exe"
+        setup     = "PrismStudio_Setup.exe"
         project   = $config.project.name
         pages     = @(foreach ($page in $declaredPages) {
                 [ordered]@{

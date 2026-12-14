@@ -1118,8 +1118,7 @@ impl WizardView {
                 let is_icon_only_ghost = *variant == ButtonVariant::Ghost
                     && text.is_empty()
                     && (icon.is_some() || icon_right.is_some());
-                btn = if is_icon_only_ghost
-                    && matches!(action.as_str(), "close" | "close_confirm")
+                btn = if is_icon_only_ghost && matches!(action.as_str(), "close" | "close_confirm")
                 {
                     let fg = cx.theme().foreground;
                     btn.custom(
@@ -1538,7 +1537,11 @@ impl WizardView {
                     .and_then(|raw| parse_rgba_hex_color(raw).ok())
                     .map(|c| Hsla::from(rgba(c)))
                     .unwrap_or(border);
-                div().w_full().h(px(1.0)).bg(divider_color).into_any_element()
+                div()
+                    .w_full()
+                    .h(px(1.0))
+                    .bg(divider_color)
+                    .into_any_element()
             }
             UiNode::Spacer { width, height } => match (width, height) {
                 (Some(w), Some(h)) => div()
@@ -1646,7 +1649,11 @@ impl WizardView {
 
     fn render_icon_spec(&mut self, spec: &str, size_px: f32) -> Option<AnyElement> {
         if let Some(icon_name) = resolve_icon_name(spec) {
-            return Some(Icon::new(icon_name).with_size(px(size_px)).into_any_element());
+            return Some(
+                Icon::new(icon_name)
+                    .with_size(px(size_px))
+                    .into_any_element(),
+            );
         }
         self.load_bundle_image(spec).map(|image| {
             img(image)
@@ -1830,8 +1837,7 @@ impl WizardView {
             button_row = button_row.child(accept_el);
         }
 
-        let is_long_message =
-            dialog.message.contains('\n') || dialog.message.chars().count() > 36;
+        let is_long_message = dialog.message.contains('\n') || dialog.message.chars().count() > 36;
         let effective_width = if is_long_message {
             dialog_width.max(px(440.0))
         } else {
@@ -2502,7 +2508,7 @@ mod tests {
 
     #[test]
     fn gpui_install_path_validation_and_image_magic_detection() {
-        assert!(is_install_path_valid(r"C:\Program Files\TapTap"));
+        assert!(is_install_path_valid(r"C:\Program Files\PrismStudio"));
         assert!(!is_install_path_valid(""));
         assert!(!is_install_path_valid("relative\\dir"));
         assert!(!is_install_path_valid(r"C:\"));

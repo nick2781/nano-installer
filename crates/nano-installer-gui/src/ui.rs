@@ -1051,7 +1051,7 @@ struct QuickExample {
 fn detect_local_examples() -> Vec<QuickExample> {
     const CANDIDATES: [(&str, &str); 3] = [
         ("gpui-modern", "GPUI · JSON"),
-        ("TapTap", "Win32 · XML"),
+        ("custom-skin", "Win32 · XML"),
         ("updater-bootstrapper", "Updater · Silent"),
     ];
 

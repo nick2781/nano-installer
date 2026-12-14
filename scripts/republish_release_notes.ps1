@@ -6,7 +6,7 @@ param(
     [switch]$DryRun
 )
 
-Set-Location 'D:\taptap-pc\nano-installer'
+Set-Location 'D:\projects\nano-installer'
 $env:GITHUB_REPOSITORY = $Repository
 
 $releases = gh release list --repo $Repository --limit 50 --json tagName,publishedAt | ConvertFrom-Json

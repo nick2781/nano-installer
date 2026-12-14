@@ -20,7 +20,7 @@ These three commands format the code, run the workspace tests, and build the exa
 ```powershell
 cargo fmt --all -- --check
 cargo test --locked --workspace
-.\scripts\build.ps1 -Project examples\TapTap
+.\scripts\build.ps1 -Project examples\custom-skin
 ```
 
 **The setup-level suite.** The setup-level cases build a setup and then run it, so they need the runtime
@@ -180,7 +180,7 @@ cargo build -p nano-installer-native-cli -p nano-installer-stub-lzma -p nano-ins
 ```
 
 The PNGs and a `manifest.json` land in `target/setup-snapshots`, and each snapshot is checked against the
-project it came from, so the checks below are read out of `examples/TapTap` rather than written into the
+project it came from, so the checks below are read out of `examples/custom-skin` rather than written into the
 script:
 
 - The client area matches the page, and scaling scales it by its own factor; each page follows its own
@@ -223,7 +223,7 @@ leaving the snapshots and their expectations for a person to read.
 
 The snapshots already cover the client area, the rounded corners, the images and labels a layout places,
 and whether the first page's button and version line follow the language. What remains needs someone at
-the machine. Start `examples/TapTap/dist/TapTap_Setup.exe` and confirm:
+the machine. Start `examples/custom-skin/dist/PrismStudio_Setup.exe` and confirm:
 
 - Background, logo, tagline, and button images are visible with correct transparency.
 - The install button and version text use the expected locale.
@@ -250,7 +250,7 @@ Run this gate on a clean Windows 10 (build 1803+) x64 virtual machine before cla
    finishes, and whether the cleaner copy in the temporary directory has exited.
 </Steps>
 
-Never test the TapTap install action on a daily workstation. The example sets `install.require_admin`, so
+Never test the custom-skin install action on a daily workstation. The example sets `install.require_admin`, so
 a correct build shows the UAC consent prompt before the setup window appears, and declining it must leave
 the machine untouched. To exercise a build that should never prompt, clear `install.require_admin` and
 confirm the same setup starts without a consent prompt. To exercise a user-writable directory, change the

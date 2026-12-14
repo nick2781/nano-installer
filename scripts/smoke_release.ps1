@@ -13,7 +13,7 @@
       3. the version resource of the two product-facing executables has to name the tag's version,
          because a release whose binaries report another version is one nobody can identify after
          it is installed
-      4. unless -SkipUi: the downloaded builder and the downloaded stubs build the TapTap example,
+      4. unless -SkipUi: the downloaded builder and the downloaded stubs build the custom-skin example,
          and every page it declares is run and checked against the project's own layout -- the
          published bytes drawing a real installer, rather than a build from the sources
 
@@ -146,7 +146,7 @@ foreach ($name in $productExecutables) {
 if (-not $SkipUi -and $failures.Count -eq 0) {
     $builder = Join-Path $Workspace $cliAssetName
     $snapshots = Join-Path $Workspace "snapshots"
-    Write-Output "Building the TapTap example with the downloaded builder and stubs"
+    Write-Output "Building the custom-skin example with the downloaded builder and stubs"
     & (Join-Path $PSScriptRoot "capture_setup_snapshots.ps1") `
         -Builder $builder -StubDirectory $Workspace -OutputDirectory $snapshots -Dpi 96, 192
     if ($LASTEXITCODE -ne 0) {

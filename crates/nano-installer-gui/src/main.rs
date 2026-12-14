@@ -1057,7 +1057,7 @@ pub(crate) fn compact_path(path: &Path, tail_components: usize) -> String {
 /// The package path that belongs to a setup path.
 ///
 /// The installer's own extension on the setup's own name, in the same directory:
-/// a project that writes `dist\TapTap_Setup.exe` writes `dist\TapTap_Setup.msi`
+/// a project that writes `dist\PrismStudio_Setup.exe` writes `dist\PrismStudio_Setup.msi`
 /// beside it until the user names another file.
 pub(crate) fn package_path_for(output: &str) -> String {
     let trimmed = output.trim();
@@ -1174,8 +1174,8 @@ mod tests {
     #[test]
     fn command_arguments_are_quoted() {
         assert_eq!(
-            quote_arg("C:\\Program Files\\TapTap"),
-            "\"C:\\Program Files\\TapTap\""
+            quote_arg("C:\\Program Files\\PrismStudio"),
+            "\"C:\\Program Files\\PrismStudio\""
         );
         assert_eq!(quote_arg("a\"b"), "\"a\\\"b\"");
     }
@@ -1213,14 +1213,14 @@ mod tests {
     fn sidebar_paths_keep_drive_and_relevant_tail() {
         assert_eq!(
             compact_path(
-                std::path::Path::new("D:\\taptap-pc\\nano-installer\\examples\\TapTap"),
+                std::path::Path::new("D:\\projects\\nano-installer\\examples\\custom-skin"),
                 2
             ),
-            "D:\\...\\examples\\TapTap"
+            "D:\\...\\examples\\custom-skin"
         );
         assert_eq!(
-            compact_path(std::path::Path::new("C:\\Program Files\\TapTapTest"), 1),
-            "C:\\...\\TapTapTest"
+            compact_path(std::path::Path::new("C:\\Program Files\\PrismStudio"), 1),
+            "C:\\...\\PrismStudio"
         );
         assert_eq!(
             compact_path(std::path::Path::new("C:\\projects\\App"), 2),

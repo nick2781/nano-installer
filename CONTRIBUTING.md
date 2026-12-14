@@ -132,6 +132,4 @@ small fix.
 
 ## Licence
 
-Contributions are under the MIT licence in [`LICENSE`](LICENSE). `examples/TapTap` is a validation
-project whose trademarks, images and copy belong to their rights holders and are not MIT-licensed, so
-do not copy that material into a new example.
+Contributions are under the MIT licence in [`LICENSE`](LICENSE), including the original sample projects and assets under `examples/`.

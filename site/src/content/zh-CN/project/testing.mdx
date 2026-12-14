@@ -19,7 +19,7 @@ sidebar:
 ```powershell
 cargo fmt --all -- --check
 cargo test --locked --workspace
-.\scripts\build.ps1 -Project examples\TapTap
+.\scripts\build.ps1 -Project examples\custom-skin
 ```
 
 **安装包级套件。** 安装包级用例会真的构建安装包，再把它运行一遍，所以要用构建器内嵌的那三个运行时。
@@ -150,7 +150,7 @@ cargo build -p nano-installer-native-cli -p nano-installer-stub-lzma -p nano-ins
 ```
 
 PNG 与 `manifest.json` 落在 `target/setup-snapshots` 下；每张快照都拿它自己的项目来核对，所以下面
-这些核对项是从 `examples/TapTap` 里读出来的，不是写在脚本里的：
+这些核对项是从 `examples/custom-skin` 里读出来的，不是写在脚本里的：
 
 - 客户区和页面上写的一致，缩放时按自己的倍数放大；每一页按自己的布局画，卸载页是 574x358。
 - 布局里写了圆角的页面，四个角都在窗口区域之外，也就是角是被切掉的。
@@ -182,7 +182,7 @@ PNG 与 `manifest.json` 落在 `target/setup-snapshots` 下；每张快照都拿
 ## 手动检查
 
 上面那些快照已经核对过客户区、圆角、布局摆下的图片和文字，还有第一页的按钮和版本行是否跟着语言
-变。剩下的得有人在机器前看：启动 `examples/TapTap/dist/TapTap_Setup.exe`，确认：
+变。剩下的得有人在机器前看：启动 `examples/custom-skin/dist/PrismStudio_Setup.exe`，确认：
 
 - 背景、Logo、标语与按钮图片可见，透明通道正确。
 - 安装按钮与版本文案使用预期语言。
@@ -205,7 +205,7 @@ PNG 与 `manifest.json` 落在 `target/setup-snapshots` 下；每张快照都拿
    是不是马上消失，临时目录里的清理副本有没有退出。
 </Steps>
 
-不要在日常工作站上测试 TapTap 的安装动作：示例打开了 `install.require_admin`，正确构建出的安装包会
+不要在日常工作站上测试 Prism Studio 的安装动作：示例打开了 `install.require_admin`，正确构建出的安装包会
 在窗口出现前弹出 UAC 确认框，拒绝之后，机器必须没有任何改动。要验证「不申请管理员权限」的构建，
 请清空 `install.require_admin`，确认同一个安装包启动时不再弹框；要验证用户可写目录，则修改示例中
 只读的 `install.default_path`，再重新打包。

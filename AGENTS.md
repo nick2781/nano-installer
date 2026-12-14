@@ -10,7 +10,7 @@
 - `crates/nano-installer-stub-zlib`: ZIP/Deflate installer runtime only (`nano-installer-core` with `default-features = false, features = ["gpui-ui"]`).
 - `crates/nano-installer-uninstaller`: uninstaller runtime without archive backends (`nano-installer-core` with `default-features = false, features = ["gpui-ui"]`).
 - `examples/gpui-modern`: modern declarative JSON (`gpui-kit`) installer/uninstaller example.
-- `examples/TapTap`: validation project; its branded resources belong to 易玩（上海）网络科技有限公司 and are not MIT-licensed.
+- `examples/custom-skin`: custom-skinned XML validation project (`Prism Studio`); all example assets are original and MIT-licensed.
 - `docs`: the documentation map, one file per language (`AGENTS.md`, `zh-CN/AGENTS.md`).
 - `scripts`: the release build, the audits a change passes, and the PE compatibility checks.
 - `site`: the published documentation site.
@@ -22,9 +22,9 @@
 - Setup end-to-end suite: `.\scripts\run_e2e_setup.ps1`
 - Lint: `cargo clippy --locked --workspace --all-targets -- -D warnings`
 - Release: `.\scripts\build.ps1`
-- Release plus TapTap setup: `.\scripts\build.ps1 -Project examples\TapTap`
+- Release plus Prism Studio setup: `.\scripts\build.ps1 -Project examples\custom-skin`
 - Backend smoke test: `.\scripts\smoke_backends.ps1`
-- Example-only rebuild: `.\target\release\nano-installer-native-x64.exe build --project examples\TapTap`
+- Example-only rebuild: `.\target\release\nano-installer-native-x64.exe build --project examples\custom-skin`
 - Setup screenshots: `.\scripts\capture_setup_snapshots.ps1`
 - Release smoke test: `.\scripts\smoke_release.ps1 -Tag v<tag>` (checks a published release; `-SkipUi` on a machine with no desktop)
 

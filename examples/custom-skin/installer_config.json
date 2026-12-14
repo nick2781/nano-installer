@@ -1,0 +1,111 @@
+{
+  "project": {
+    "name": "Prism Studio",
+    "version": "2026.12.14-rel.1",
+    "file_version": "2026.12.14",
+    "publisher": "Prism Studio Labs",
+    "copyright": "© 2026 Prism Studio",
+    "output_name": "PrismStudio"
+  },
+  "output": {
+    "installer_name": "PrismStudio_Setup.exe",
+    "installer_icon": "assets/logo.ico",
+    "uninstaller_name": "uninst.exe",
+    "uninstaller_icon": "assets/uninst.ico"
+  },
+  "install": {
+    "exe_name": "PrismStudio.exe",
+    "default_path": "C:\\Program Files\\PrismStudio",
+    "required_space_mb": 200,
+    "require_admin": true,
+    "detect_running_process": true,
+    "kill_process_on_install": true,
+    "kill_process_on_uninstall": true
+  },
+  "registry": {
+    "uninstall_key": "HKCU\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\PrismStudio"
+  },
+  "shortcuts": {
+    "desktop_shortcut": true,
+    "desktop_default": true,
+    "start_menu": true,
+    "start_menu_folder": "Prism Studio"
+  },
+  "autostart": {
+    "enabled": true,
+    "default": false,
+    "registry_key": "HKLM\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run",
+    "registry_value_name": "PrismStudio"
+  },
+  "localization": {
+    "default_locale": "zh-CN",
+    "supported_locales": [
+      "zh-CN",
+      "en-US",
+      "ru"
+    ]
+  },
+  "links": {
+    "terms_of_service": "https://example.com/prism-studio/terms",
+    "privacy_policy": "https://example.com/prism-studio/privacy",
+    "help": "https://example.com/prism-studio/help"
+  },
+  "resources": {
+    "layouts_dir": "layouts",
+    "assets_dir": "assets",
+    "locales_dir": "locales",
+    "payload_file": "payload/app.7z",
+    "uninstaller_icon": "assets/uninst.ico"
+  },
+  "ui": {
+    "dialog_layout": "layouts/msgBox.xml",
+    "dpi_aware": true,
+    "dpi_threshold": 144
+  },
+  "wizard": {
+    "pages": [
+      {
+        "id": "config",
+        "layout": "layouts/configpage.xml",
+        "title": "安装选项"
+      },
+      {
+        "id": "installing",
+        "layout": "layouts/installingpage.xml",
+        "title": "正在安装"
+      },
+      {
+        "id": "finish",
+        "layout": "layouts/finishpage.xml",
+        "title": "安装完成"
+      }
+    ],
+    "uninstall_pages": [
+      {
+        "id": "uninstall_confirm",
+        "layout": "layouts/uninstallpage.xml",
+        "title": "确认卸载"
+      },
+      {
+        "id": "uninstall_progress",
+        "layout": "layouts/uninstallingpage.xml",
+        "title": "正在卸载"
+      },
+      {
+        "id": "uninstall_finish",
+        "layout": "layouts/uninstallfinishpage.xml",
+        "title": "卸载完成"
+      }
+    ]
+  },
+  "uninstall": {
+    "data_paths": [
+      "%APPDATA%\\PrismStudio",
+      "%LOCALAPPDATA%\\PrismStudio"
+    ]
+  },
+  "advanced": {
+    "silent_mode_support": true,
+    "uninstall_mode_support": true
+  }
+}

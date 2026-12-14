@@ -32,7 +32,7 @@ into a failing check instead of a line a reader has to interpret.
 `migrated/` is a real project of the shape the guide builds up. Building it
 needs the payload it names (`payload/app.zip`, holding `LegacyApp.exe`) and the
 launcher icon it names (`assets/app.ico`). Neither is tracked, for the same
-reason `examples/TapTap/payload/app.7z` is not. CI checks the configuration
+reason `examples/custom-skin/payload/app.7z` is not. CI checks the configuration
 against the settings the build reads, so the example cannot drift into a key the
 build ignores.
 

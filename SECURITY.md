@@ -50,5 +50,3 @@ These are known and written down, so you do not need to report them:
 - **An installer writes what it was configured to write.** Files, registry values, shortcuts,
   services, environment variables and file associations are the job, and the manifest is what an
   uninstall takes back.
-- **The example's assets.** `examples/TapTap` carries third-party trademarks and images under their
-  own terms, which is a licensing matter rather than a security one.
