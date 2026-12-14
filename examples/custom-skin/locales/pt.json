@@ -32,7 +32,6 @@
   "yes": "Sim",
   "no": "Não",
   "close_confirm_message": "A instalação ainda não foi concluída. Tem certeza de que deseja sair?",
-
   "config.install": "Instalar",
   "config.agree": "Concordar",
   "config.show_more": "Instalação personalizada",
@@ -48,7 +47,6 @@
   "uninstall.keep_user_data": "Manter dados e configurações do usuário",
   "uninstall.button": "Desinstalar",
   "button.cancel": "Cancelar",
-
   "status.preparing": "Preparando a instalação...",
   "status.dependencies": "Preparando os componentes necessários...",
   "status.extracting": "Extraindo arquivos...",
@@ -67,7 +65,6 @@
   "uninstall.status.removing_files": "Removendo arquivos de instalação...",
   "uninstall.status.finishing": "Finalizando a limpeza...",
   "uninstall.status.complete": "Desinstalação concluída",
-
   "error.path_empty": "O caminho de instalação não pode estar vazio",
   "error.path_illegal_char": "O caminho contém caracteres ilegais",
   "error.no_write_permission": "Sem permissão de escrita",
@@ -87,5 +84,7 @@
   "warning.relative_path": "O caminho contém símbolos de caminho relativo, o que pode causar problemas de segurança",
   "warning.path_with_spaces": "O caminho contém espaços, alguns programas podem não funcionar corretamente",
   "warning.non_ascii_path": "O caminho contém caracteres não ASCII, recomenda-se usar um caminho em inglês",
-  "dir_required": "Escolha uma pasta de instalação"
+  "dir_required": "Escolha uma pasta de instalação",
+  "minimize": "Minimizar",
+  "close": "Fechar"
 }

@@ -32,7 +32,6 @@
   "yes": "Có",
   "no": "Không",
   "close_confirm_message": "Cài đặt chưa hoàn tất, bạn có chắc muốn thoát không?",
-
   "config.install": "Cài đặt",
   "config.agree": "Đồng ý",
   "config.show_more": "Cài đặt tùy chỉnh",
@@ -48,7 +47,6 @@
   "uninstall.keep_user_data": "Giữ lại dữ liệu và cài đặt người dùng",
   "uninstall.button": "Gỡ cài đặt",
   "button.cancel": "Hủy",
-
   "status.preparing": "Đang chuẩn bị cài đặt...",
   "status.dependencies": "Đang chuẩn bị các thành phần cần thiết...",
   "status.extracting": "Đang giải nén tệp...",
@@ -67,7 +65,6 @@
   "uninstall.status.removing_files": "Đang xóa tệp cài đặt...",
   "uninstall.status.finishing": "Đang hoàn tất dọn dẹp...",
   "uninstall.status.complete": "Gỡ cài đặt hoàn tất",
-
   "error.path_empty": "Đường dẫn cài đặt không được để trống",
   "error.path_illegal_char": "Đường dẫn chứa ký tự không hợp lệ",
   "error.no_write_permission": "Không có quyền ghi",
@@ -87,5 +84,7 @@
   "warning.relative_path": "Đường dẫn chứa ký hiệu đường dẫn tương đối, có thể gây ra vấn đề bảo mật",
   "warning.path_with_spaces": "Đường dẫn chứa khoảng trắng, một số chương trình có thể không hoạt động bình thường",
   "warning.non_ascii_path": "Đường dẫn chứa ký tự không phải ASCII, khuyến nghị sử dụng đường dẫn tiếng Anh",
-  "dir_required": "Chọn thư mục cài đặt"
+  "dir_required": "Chọn thư mục cài đặt",
+  "minimize": "Thu nhỏ",
+  "close": "Đóng"
 }

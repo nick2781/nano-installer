@@ -32,7 +32,6 @@
   "yes": "ใช่",
   "no": "ไม่",
   "close_confirm_message": "การติดตั้งยังไม่เสร็จสมบูรณ์ คุณแน่ใจหรือว่าต้องการออก?",
-
   "config.install": "ติดตั้ง",
   "config.agree": "ยอมรับ",
   "config.show_more": "ติดตั้งแบบกำหนดเอง",
@@ -48,7 +47,6 @@
   "uninstall.keep_user_data": "เก็บข้อมูลและการตั้งค่าผู้ใช้",
   "uninstall.button": "ถอนการติดตั้ง",
   "button.cancel": "ยกเลิก",
-
   "status.preparing": "กำลังเตรียมการติดตั้ง...",
   "status.dependencies": "กำลังเตรียมส่วนประกอบที่จำเป็น...",
   "status.extracting": "กำลังแตกไฟล์...",
@@ -67,7 +65,6 @@
   "uninstall.status.removing_files": "กำลังลบไฟล์ที่ติดตั้ง...",
   "uninstall.status.finishing": "กำลังทำความสะอาดขั้นสุดท้าย...",
   "uninstall.status.complete": "ถอนการติดตั้งเสร็จสมบูรณ์",
-
   "error.path_empty": "เส้นทางการติดตั้งไม่สามารถเว้นว่างได้",
   "error.path_illegal_char": "เส้นทางมีอักขระที่ไม่ถูกต้อง",
   "error.no_write_permission": "ไม่มีสิทธิ์ในการเขียน",
@@ -87,5 +84,7 @@
   "warning.relative_path": "เส้นทางมีสัญลักษณ์เส้นทางสัมพัทธ์ อาจทำให้เกิดปัญหาด้านความปลอดภัย",
   "warning.path_with_spaces": "เส้นทางมีช่องว่าง บางโปรแกรมอาจไม่ทำงานตามปกติ",
   "warning.non_ascii_path": "เส้นทางมีอักขระที่ไม่ใช่ ASCII แนะนำให้ใช้เส้นทางภาษาอังกฤษ",
-  "dir_required": "เลือกโฟลเดอร์ติดตั้ง"
+  "dir_required": "เลือกโฟลเดอร์ติดตั้ง",
+  "minimize": "ย่อขนาด",
+  "close": "ปิด"
 }

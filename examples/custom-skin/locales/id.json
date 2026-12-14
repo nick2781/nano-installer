@@ -32,7 +32,6 @@
   "yes": "Ya",
   "no": "Tidak",
   "close_confirm_message": "Instalasi belum selesai, Anda yakin ingin keluar?",
-
   "config.install": "Instal",
   "config.agree": "Setuju",
   "config.show_more": "Instalasi Kustom",
@@ -48,7 +47,6 @@
   "uninstall.keep_user_data": "Simpan data dan pengaturan pengguna",
   "uninstall.button": "Copot",
   "button.cancel": "Batal",
-
   "status.preparing": "Mempersiapkan instalasi...",
   "status.dependencies": "Menyiapkan komponen yang diperlukan...",
   "status.extracting": "Mengekstrak file...",
@@ -67,7 +65,6 @@
   "uninstall.status.removing_files": "Menghapus file instalasi...",
   "uninstall.status.finishing": "Menyelesaikan pembersihan...",
   "uninstall.status.complete": "Pencopotan selesai",
-
   "error.path_empty": "Jalur instalasi tidak boleh kosong",
   "error.path_illegal_char": "Jalur mengandung karakter ilegal",
   "error.no_write_permission": "Tidak ada izin tulis",
@@ -87,5 +84,7 @@
   "warning.relative_path": "Jalur mengandung simbol jalur relatif, mungkin menyebabkan masalah keamanan",
   "warning.path_with_spaces": "Jalur mengandung spasi, beberapa program mungkin tidak berfungsi normal",
   "warning.non_ascii_path": "Jalur mengandung karakter non-ASCII, disarankan menggunakan jalur bahasa Inggris",
-  "dir_required": "Pilih folder instalasi"
+  "dir_required": "Pilih folder instalasi",
+  "minimize": "Perkecil",
+  "close": "Tutup"
 }

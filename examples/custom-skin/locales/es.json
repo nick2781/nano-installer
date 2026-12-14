@@ -32,7 +32,6 @@
   "yes": "Sí",
   "no": "No",
   "close_confirm_message": "La instalación aún no ha finalizado. ¿Está seguro de que desea salir?",
-
   "config.install": "Instalar",
   "config.agree": "Aceptar",
   "config.show_more": "Instalación personalizada",
@@ -48,7 +47,6 @@
   "uninstall.keep_user_data": "Conservar datos y configuración del usuario",
   "uninstall.button": "Desinstalar",
   "button.cancel": "Cancelar",
-
   "status.preparing": "Preparando la instalación...",
   "status.dependencies": "Preparando los componentes necesarios...",
   "status.extracting": "Extrayendo archivos...",
@@ -67,7 +65,6 @@
   "uninstall.status.removing_files": "Eliminando archivos de instalación...",
   "uninstall.status.finishing": "Finalizando la limpieza...",
   "uninstall.status.complete": "Desinstalación completada",
-
   "error.path_empty": "La ruta de instalación no puede estar vacía",
   "error.path_illegal_char": "La ruta contiene caracteres ilegales",
   "error.no_write_permission": "Sin permiso de escritura",
@@ -87,5 +84,7 @@
   "warning.relative_path": "La ruta contiene símbolos de ruta relativa, lo que puede causar problemas de seguridad",
   "warning.path_with_spaces": "La ruta contiene espacios, algunos programas pueden no funcionar correctamente",
   "warning.non_ascii_path": "La ruta contiene caracteres no ASCII, se recomienda usar una ruta en inglés",
-  "dir_required": "Elige una carpeta de instalación"
+  "dir_required": "Elige una carpeta de instalación",
+  "minimize": "Minimizar",
+  "close": "Cerrar"
 }

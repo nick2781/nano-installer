@@ -32,7 +32,6 @@
   "yes": "是",
   "no": "否",
   "close_confirm_message": "安裝尚未完成，您確定要退出安裝嗎？",
-
   "config.install": "安裝",
   "config.agree": "同意",
   "config.show_more": "自訂安裝",
@@ -48,7 +47,6 @@
   "uninstall.keep_user_data": "保留使用者資料和設定",
   "uninstall.button": "解除安裝",
   "button.cancel": "取消",
-
   "status.preparing": "準備安裝...",
   "status.dependencies": "正在準備執行環境...",
   "status.extracting": "正在解壓縮檔案...",
@@ -67,7 +65,6 @@
   "uninstall.status.removing_files": "正在刪除安裝檔案...",
   "uninstall.status.finishing": "正在完成清理...",
   "uninstall.status.complete": "解除安裝完成",
-
   "error.path_empty": "安裝路徑不能為空",
   "error.path_illegal_char": "路徑包含非法字元",
   "error.no_write_permission": "沒有寫入權限",
@@ -87,5 +84,7 @@
   "warning.relative_path": "路徑包含相對路徑符號，可能導致安全問題",
   "warning.path_with_spaces": "路徑包含空格，某些程式可能無法正常運作",
   "warning.non_ascii_path": "路徑包含非ASCII字元，建議使用英文路徑",
-  "dir_required": "請填寫安裝目錄"
+  "dir_required": "請填寫安裝目錄",
+  "minimize": "最小化",
+  "close": "關閉"
 }
