@@ -187,15 +187,12 @@ fn tr(language: UiLanguage, key: &str) -> &str {
             "layout_format" => "Layout format",
             "ui_theme" => "Theme",
             "renderer_gpui" => "GPUI Kit",
-            "renderer_win32" => "Win32",
             "layout_json" => "Declarative JSON",
-            "layout_xml" => "XML",
-            "layout_mixed" => "JSON + XML",
             "theme_system" => "System",
             "theme_light" => "Light",
             "theme_dark" => "Dark",
             "hero_subtitle" => {
-                "Inspect declarative JSON or XML projects and package standalone Windows installers."
+                "Inspect declarative JSON projects and package standalone GPUI Windows installers."
             }
             "open_parameters" => "Parameters",
             "quick_examples" => "Quick start examples",
@@ -393,14 +390,11 @@ fn tr(language: UiLanguage, key: &str) -> &str {
             "layout_format" => "布局格式",
             "ui_theme" => "主题",
             "renderer_gpui" => "GPUI Kit",
-            "renderer_win32" => "Win32",
             "layout_json" => "声明式 JSON",
-            "layout_xml" => "XML",
-            "layout_mixed" => "JSON + XML",
             "theme_system" => "跟随系统",
             "theme_light" => "浅色",
             "theme_dark" => "深色",
-            "hero_subtitle" => "检查声明式 JSON 或 XML 安装工程，一键构建单文件 Windows 安装包。",
+            "hero_subtitle" => "检查声明式 JSON 安装工程，一键构建单文件 GPUI Windows 安装包。",
             "open_parameters" => "构建参数",
             "quick_examples" => "快速体验示例工程",
             "workflow_step_1_title" => "1. 打开工程",
@@ -1284,8 +1278,8 @@ mod tests {
             }
             std::fs::write(path.join("locales/en-US.json"), "{}").expect("default locale file");
             std::fs::write(
-                path.join("layouts/configpage.xml"),
-                r#"<Page width="720" height="450"><Label text="Probe" /></Page>"#,
+                path.join("layouts/welcome.json"),
+                r#"{"width":720,"height":450,"body":[{"type":"text","text":"Probe"}]}"#,
             )
             .expect("first page layout");
             // Six bytes is the shortest payload the inspection accepts: it
@@ -1310,7 +1304,7 @@ mod tests {
   "output": {{ "installer_name": "{installer_name}", "uninstaller_name": "uninst.exe" }},
   "localization": {{ "default_locale": "en-US", "supported_locales": [{locales}] }},
   "resources": {{ "layouts_dir": "layouts", "assets_dir": "assets", "locales_dir": "locales", "payload_file": "payload/app.zip" }},
-  "wizard": {{ "pages": [{{ "id": "config", "layout": "layouts/configpage.xml" }}] }}
+  "wizard": {{ "pages": [{{ "id": "config", "layout": "layouts/welcome.json" }}] }}
 }}
 "#
             );
@@ -2012,8 +2006,8 @@ mod tests {
         let project = TestProject::create("warnings");
         project.write_config("Probe", "Probe_Setup.exe", &["en-US", "ja-JP", "ru-RU"]);
         std::fs::write(
-            project.path.join("layouts/configpage.xml"),
-            r#"<Page width="720" height="450"><Label text="@title" /></Page>"#,
+            project.path.join("layouts/welcome.json"),
+            r#"{"width":720,"height":450,"body":[{"type":"text","text":"@title"}]}"#,
         )
         .expect("first page layout");
         std::fs::write(
@@ -2080,8 +2074,8 @@ mod tests {
 
         project.write_config("Probe", "Probe_Setup.exe", &["en-US"]);
         std::fs::write(
-            project.path.join("layouts/configpage.xml"),
-            r#"<Page><Label text="@title">"#,
+            project.path.join("layouts/welcome.json"),
+            r#"{ "width": 720, "body": [ "#,
         )
         .expect("break the first page layout");
 
@@ -2090,7 +2084,7 @@ mod tests {
         assert!(app.summary.is_none());
         let error = app.validation_error.as_ref().expect("validation error");
         assert!(error.contains("invalid layout"), "{error}");
-        assert!(error.contains("configpage.xml"), "{error}");
+        assert!(error.contains("welcome.json"), "{error}");
     }
 
     #[test]

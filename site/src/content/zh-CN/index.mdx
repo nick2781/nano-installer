@@ -1,11 +1,11 @@
 ---
 title: Nano Installer
-description: 用配置、XML 页面和应用文件，构建自包含的 Windows 安装包。
+description: 用配置、声明式 JSON 页面和应用文件，构建自包含的 Windows 安装包。
 sidebar:
   order: 100
 ---
 
-Nano Installer 将应用与原生 Win32 运行时打包成一个安装包 `.exe`。
+Nano Installer 将应用与原生 GPUI 运行时打包成一个安装包 `.exe`。
 安装界面、安装步骤、升级和卸载行为均可在项目中配置。
 
 ## 上手
@@ -33,7 +33,7 @@ Nano Installer 将应用与原生 Win32 运行时打包成一个安装包 `.exe`
 | 能力 | 文档 |
 | --- | --- |
 | 打包 ZIP 或 7z 应用归档 | [配置参考](/zh-CN/reference/configuration/) |
-| 用 XML 定义原生页面和 DPI 缩放 | [页面布局](/zh-CN/guides/page-layout/) |
+| 用声明式 JSON 定义原生 GPUI 页面与主题 | [页面布局](/zh-CN/guides/page-layout/) |
 | 用 UTF-8 JSON 提供界面译文 | [多语言](/zh-CN/guides/languages/) |
 | 升级失败时回滚 | [当前生产状态](/zh-CN/project/status/) |
 | 校验已安装版本后应用增量包 | [命令行参考](/zh-CN/reference/cli/) |

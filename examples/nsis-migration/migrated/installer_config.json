@@ -51,31 +51,32 @@
     "payload_file": "payload/app.zip"
   },
   "ui": {
-    "dpi_aware": true,
-    "dpi_threshold": 144,
-    "dialog_layout": "layouts/msgBox.xml"
+    "renderer": "gpui",
+    "theme": "dark",
+    "accent": "#1F6FEB",
+    "dpi_aware": true
   },
   "wizard": {
     "pages": [
       {
         "id": "welcome",
-        "layout": "layouts/welcomepage.xml",
+        "layout": "layouts/welcome.json",
         "title": "Welcome"
       },
       {
         "id": "options",
-        "layout": "layouts/optionspage.xml",
+        "layout": "layouts/options.json",
         "title": "Options"
       },
       {
         "id": "installing",
-        "layout": "layouts/installingpage.xml",
+        "layout": "layouts/installing.json",
         "title": "Installing",
         "role": "progress"
       },
       {
         "id": "finish",
-        "layout": "layouts/finishpage.xml",
+        "layout": "layouts/finish.json",
         "title": "Finished",
         "role": "finish"
       }
@@ -83,18 +84,18 @@
     "uninstall_pages": [
       {
         "id": "uninstall_confirm",
-        "layout": "layouts/uninstallpage.xml",
+        "layout": "layouts/uninstall.json",
         "title": "Uninstall"
       },
       {
         "id": "uninstall_progress",
-        "layout": "layouts/installingpage.xml",
+        "layout": "layouts/installing.json",
         "title": "Uninstalling",
         "role": "progress"
       },
       {
         "id": "uninstall_finish",
-        "layout": "layouts/uninstallfinishpage.xml",
+        "layout": "layouts/uninstall_finish.json",
         "title": "Uninstalled",
         "role": "finish"
       }

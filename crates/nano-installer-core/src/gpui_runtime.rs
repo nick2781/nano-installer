@@ -1,7 +1,6 @@
 //! Modern `gpui-kit` runtime presentation for `Setup.exe` and `uninst.exe`.
 //!
-//! Renders declarative `.json` wizard pages (or `.xml` pages when `"ui": {
-//! "renderer": "gpui" }` is configured) using native `gpui-kit` components,
+//! Renders declarative `.json` wizard pages using native `gpui-kit` components,
 //! hardware-accelerated Direct3D 11 rendering, AccessKit accessibility, and
 //! light/dark/accent theming on Windows 10 (build 1803+) x64.
 
@@ -25,19 +24,16 @@ use serde_json::Value;
 
 use crate::gpui_theme::apply_accent_theme;
 
-use crate::layout::{disk_free_bytes, format_size_bytes, mask_matches, runtime_layout_path_at};
 use crate::ui_schema::{
     Align, ButtonVariant, ChoiceOption, ChromeStyle, ImageFit, Justify, PageSpec, TextSize,
     TextTone, UiDialogStyle, UiNode, UiSettings, UiThemeMode, checkbox_state_key, input_state_key,
-    is_json_layout, parse_page_spec, parse_rgba_hex_color, xml_to_page_spec,
-};
-use crate::window::{
-    answer_pending_custom_dialog, answer_pending_dialog, launch_installed_app, open_link,
-    pick_directory,
+    parse_page_spec, parse_rgba_hex_color,
 };
 use crate::{
-    DialogKind, DialogState, RuntimeMode, RuntimeState, UI, install, navigate_back,
-    navigate_forward, show_notice, show_runtime_error, walk_to_page,
+    DialogKind, DialogState, RuntimeMode, RuntimeState, UI, answer_pending_custom_dialog,
+    answer_pending_dialog, disk_free_bytes, format_size_bytes, install, launch_installed_app,
+    mask_matches, navigate_back, navigate_forward, open_link, pick_directory,
+    runtime_layout_path_at, show_notice, show_runtime_error, walk_to_page,
 };
 
 /// Launches the `gpui-kit` wizard window for the active runtime state.
@@ -212,6 +208,14 @@ impl WizardView {
     ) -> Self {
         let (page_index, locale, page, locale_strings) = load_current_page_bundle()
             .unwrap_or_else(|_| (0, "en-US".to_string(), PageSpec::default(), HashMap::new()));
+        #[cfg(windows)]
+        if let Ok(handle) = raw_window_handle::HasWindowHandle::window_handle(window)
+            && let raw_window_handle::RawWindowHandle::Win32(win32) = handle.as_raw()
+        {
+            write_runtime(|state| {
+                state.window = win32.hwnd.get();
+            });
+        }
         let initial_size = (page.resolved_width(), page.resolved_height());
         let images_version = read_runtime(|state| state.dynamic_images_version).unwrap_or(0);
         gpui_kit::component::set_locale(gpui_locale_tag(&locale));
@@ -2415,11 +2419,7 @@ fn load_current_page_bundle() -> Result<(usize, String, PageSpec, HashMap<String
         .files
         .get(layout_path)
         .with_context(|| format!("missing page layout: {layout_path}"))?;
-    let spec = if is_json_layout(layout_path) {
-        parse_page_spec(raw)?
-    } else {
-        xml_to_page_spec(std::str::from_utf8(raw)?)?
-    };
+    let spec = parse_page_spec(raw)?;
     let locales_dir = config["resources"]["locales_dir"]
         .as_str()
         .unwrap_or("locales");

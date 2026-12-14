@@ -25,7 +25,7 @@ agree line for line or the check fails.
 
 | NSIS | Nano Installer |
 | --- | --- |
-| `setup.nsi` and the `!include`s beside it | `installer_config.json`, one XML file per page under `layouts/`, one JSON file per language under `locales/`, and `scripts/install.rhai` / `scripts/uninstall.rhai` when the built-in steps are not enough |
+| `setup.nsi` and the `!include`s beside it | `installer_config.json`, one declarative JSON file per page under `layouts/`, one JSON file per language under `locales/`, and `scripts/install.rhai` / `scripts/uninstall.rhai` when the built-in steps are not enough |
 | The files you install, written out as a list of `File` statements | One ZIP or 7z archive the project names (`resources.payload_file`), plus one archive per optional component |
 | `Section` blocks and `SectionIn` | `components.items`, with a `Checkbox` on a page per component |
 | `MUI_PAGE_*` macros | Pages of your own, listed in `wizard.pages` and `wizard.uninstall_pages` |
@@ -159,9 +159,9 @@ replaces the jumps that reach it, so the checker reports one as `none`.
 | `!finalize` | direct | `finalize.installer` |
 | `!uninstfinalize` | direct | `finalize.uninstaller` |
 | `!packhdr` | manual | nothing rewrites the setup between building it and signing it |
-| `Page` | direct | an entry in `wizard.pages`, laid out in XML |
+| `Page` | direct | an entry in `wizard.pages`, authored as declarative JSON |
 | `UninstPage` | direct | an entry in `wizard.uninstall_pages` |
-| `PageCustom` | direct | a page of your own XML, plus `scripts/pages.rhai` when the order is conditional |
+| `PageCustom` | direct | a declarative JSON page of your own, plus `scripts/pages.rhai` when the order is conditional |
 | `PageComponents` | direct | a page with one `Checkbox` per component |
 | `PageDirectory` | direct | a page with a `TextInput` and `action="pick_directory"` |
 | `PageLicense` | direct | a page with the licence text, or a link to it |
@@ -230,7 +230,7 @@ replaces the jumps that reach it, so the checker reports one as `none`.
 | `LogSet` | none | every run keeps its own log on disk, and the log is not something a script turns on |
 | `InitPluginsDir` | script | `get_temp_path` for a folder of its own, `extract_payload` for what the setup carries |
 | `GetInstDirError` | manual | there is no error code to read: the directory page's own rules refuse a value before the install starts |
-| `MessageBox` | script | `show_message`, `show_error` or `ask_yes_no`, drawn inside the window from `ui.dialog_layout` |
+| `MessageBox` | script | `show_message`, `show_error`, `ask_yes_no`, or `show_dialog`, rendered inside the GPUI window and styled by `ui.dialog` |
 | `Sleep` | script | `sleep_ms` |
 | `GetTempFileName` | script | `get_temp_path`, with `path_join` to name the file |
 | `GetSize` | script | `get_file_size` |
@@ -341,10 +341,10 @@ These are the rows that cost real time, so read them before the rest of the tabl
   that cannot work before a restart has to say so on its finish page.
 - **The NSIS stack.** `Push`, `Pop` and `Exch` exist because NSIS has one stack and no
   variables scoped to a function; Rhai has neither problem.
-- **`MessageBox` outside the window.** Here a prompt is a card inside the wizard,
-  drawn from `ui.dialog_layout`, and a script waits for the click on a worker thread;
-  a project that ships no such layout falls back to the system dialog, and one that
-  runs windowless never prompts at all.
+- **`MessageBox` outside the window.** Here a prompt is a modal card inside the GPUI
+  wizard, styled by `ui.dialog` (or the active theme defaults), and a script waits for
+  the click on a worker thread; a run without a window falls back to the system dialog,
+  and a silent run never prompts at all.
 - **`WriteINIStr`, registry enumeration, file times, DLL registration.** Small,
   specific gaps, and each row above names the primitive or command that stands in.
 

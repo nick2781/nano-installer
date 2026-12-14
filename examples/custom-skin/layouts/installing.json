@@ -1,0 +1,73 @@
+{
+  "width": 720,
+  "height": 450,
+  "chrome": "frameless",
+  "corner_radius": 12,
+  "border_color": "#FFFFFF26",
+  "background_color": "#181B22",
+  "background_image": "assets/bg_installing.png",
+  "padding": 0,
+  "gap": 0,
+  "body": [
+    {
+      "type": "row",
+      "height": 44,
+      "padding_x": 10,
+      "justify": "end",
+      "align": "center",
+      "gap": 4,
+      "children": [
+        {
+          "type": "button",
+          "id": "btnMinimize",
+          "variant": "ghost",
+          "icon": "minimize",
+          "icon_size": 12,
+          "width": 32,
+          "height": 28,
+          "rounded": 6,
+          "action": "minimize"
+        }
+      ]
+    },
+    {
+      "type": "spacer",
+      "height": 280
+    },
+    {
+      "type": "column",
+      "padding_x": 72,
+      "gap": 16,
+      "align": "center",
+      "children": [
+        {
+          "type": "progress",
+          "id": "slrProgress",
+          "bind": "progress",
+          "show_percent": false,
+          "height": 8
+        },
+        {
+          "type": "row",
+          "justify": "center",
+          "align": "center",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "bind": "status",
+              "text": "@installing_text",
+              "size": "sm"
+            },
+            {
+              "type": "text",
+              "bind": "progress_text",
+              "size": "sm",
+              "tone": "muted"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

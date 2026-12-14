@@ -58,43 +58,57 @@
     "uninstaller_icon": "assets/uninst.ico"
   },
   "ui": {
-    "dialog_layout": "layouts/msgBox.xml",
+    "renderer": "gpui",
+    "theme": "dark",
+    "accent": "#00C4B2",
     "dpi_aware": true,
-    "dpi_threshold": 144
+    "dialog": {
+      "width": 400,
+      "background": "#2A3844",
+      "border_color": "#474B59",
+      "corner_radius": 16,
+      "accept_image": "assets/btn_dialog_primary.png",
+      "dismiss_image": "assets/btn_dialog.png",
+      "button_radius": 12
+    }
   },
   "wizard": {
     "pages": [
       {
         "id": "config",
-        "layout": "layouts/configpage.xml",
+        "layout": "layouts/welcome.json",
         "title": "安装选项"
       },
       {
         "id": "installing",
-        "layout": "layouts/installingpage.xml",
-        "title": "正在安装"
+        "layout": "layouts/installing.json",
+        "title": "正在安装",
+        "role": "progress"
       },
       {
         "id": "finish",
-        "layout": "layouts/finishpage.xml",
-        "title": "安装完成"
+        "layout": "layouts/finish.json",
+        "title": "安装完成",
+        "role": "finish"
       }
     ],
     "uninstall_pages": [
       {
         "id": "uninstall_confirm",
-        "layout": "layouts/uninstallpage.xml",
+        "layout": "layouts/uninstall.json",
         "title": "确认卸载"
       },
       {
         "id": "uninstall_progress",
-        "layout": "layouts/uninstallingpage.xml",
-        "title": "正在卸载"
+        "layout": "layouts/uninstalling.json",
+        "title": "正在卸载",
+        "role": "progress"
       },
       {
         "id": "uninstall_finish",
-        "layout": "layouts/uninstallfinishpage.xml",
-        "title": "卸载完成"
+        "layout": "layouts/uninstall_finish.json",
+        "title": "卸载完成",
+        "role": "finish"
       }
     ]
   },

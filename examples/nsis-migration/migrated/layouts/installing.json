@@ -1,0 +1,33 @@
+{
+  "width": 720,
+  "height": 450,
+  "title": "@installing_title",
+  "padding": 32,
+  "gap": 18,
+  "body": [
+    {
+      "type": "heading",
+      "text": "@installing_title",
+      "size": "xl"
+    },
+    {
+      "type": "spacer"
+    },
+    {
+      "type": "text",
+      "bind": "status",
+      "text": "@installing_text",
+      "tone": "muted",
+      "size": "md"
+    },
+    {
+      "type": "progress",
+      "id": "installProgress",
+      "bind": "progress",
+      "show_percent": true
+    },
+    {
+      "type": "spacer"
+    }
+  ]
+}

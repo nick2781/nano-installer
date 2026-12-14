@@ -86,15 +86,7 @@ const SECTIONS: &[(&str, &[&str])] = &[
     ("localization", &["default_locale", "supported_locales"]),
     (
         "ui",
-        &[
-            "dpi_aware",
-            "dpi_threshold",
-            "dialog_layout",
-            "renderer",
-            "theme",
-            "accent",
-            "dialog",
-        ],
+        &["dpi_aware", "renderer", "theme", "accent", "dialog"],
     ),
     ("wizard", &["pages", "uninstall_pages"]),
     ("uninstall", &["data_paths"]),
@@ -187,20 +179,28 @@ const INACTIVE_KEYS: &[(&str, &str)] = &[
         "the language list comes from the Select control in the layout",
     ),
     (
+        "ui.dialog_layout",
+        "XML dialog layouts have been removed; style GPUI dialogs with ui.dialog instead",
+    ),
+    (
+        "ui.dpi_threshold",
+        "GPUI scales with the system display DPI automatically; ui.dpi_threshold is no longer used",
+    ),
+    (
         "ui.window_width",
-        "the window size comes from <Page width height> in the layout",
+        "the window size comes from width and height in the JSON page layout",
     ),
     (
         "ui.window_height",
-        "the window size comes from <Page width height> in the layout",
+        "the window size comes from width and height in the JSON page layout",
     ),
     (
         "ui.expanded_height",
-        "the window size comes from <Page width height> in the layout",
+        "the expanded height comes from expanded_height in the JSON page layout",
     ),
     (
         "ui.window_corner_radius",
-        "the corner radius comes from <Page border-radius> in the layout",
+        "the corner radius comes from corner_radius in the JSON page layout",
     ),
 ];
 
@@ -695,8 +695,6 @@ mod tests {
             "links": { "terms_of_service": "https://example.test/terms", "anything": "https://example.test" },
             "ui": {
                 "dpi_aware": true,
-                "dpi_threshold": 144,
-                "dialog_layout": "layouts/msgBox.xml",
                 "renderer": "gpui",
                 "theme": "dark",
                 "accent": "#00C4B2",
@@ -711,8 +709,8 @@ mod tests {
                 }
             },
             "wizard": {
-                "pages": [ { "id": "config", "title": "Options", "layout": "layouts/configpage.xml" } ],
-                "uninstall_pages": [ { "layout": "layouts/uninstallpage.xml" } ]
+                "pages": [ { "id": "config", "title": "Options", "layout": "layouts/welcome.json" } ],
+                "uninstall_pages": [ { "layout": "layouts/uninstall.json" } ]
             },
             "components": {
                 "items": [
@@ -796,7 +794,7 @@ mod tests {
     #[test]
     fn refuses_a_page_role_the_runtime_does_not_run() {
         let text = audit_text(&json!({
-            "wizard": { "pages": [ { "layout": "layouts/a.xml", "role": "license" } ] }
+            "wizard": { "pages": [ { "layout": "layouts/a.json", "role": "license" } ] }
         }));
         assert!(
             text.contains("wizard.pages[0].role: license is not a page role"),
@@ -808,8 +806,8 @@ mod tests {
     fn refuses_two_pages_answering_to_one_id() {
         let text = audit_text(&json!({
             "wizard": { "pages": [
-                { "id": "options", "layout": "layouts/a.xml" },
-                { "id": "options", "layout": "layouts/b.xml" }
+                { "id": "options", "layout": "layouts/a.json" },
+                { "id": "options", "layout": "layouts/b.json" }
             ] }
         }));
         assert!(
@@ -822,8 +820,8 @@ mod tests {
     fn refuses_two_pages_claiming_one_role() {
         let text = audit_text(&json!({
             "wizard": { "pages": [
-                { "layout": "layouts/a.xml", "role": "progress" },
-                { "layout": "layouts/b.xml", "role": "progress" }
+                { "layout": "layouts/a.json", "role": "progress" },
+                { "layout": "layouts/b.json", "role": "progress" }
             ] }
         }));
         assert!(
@@ -835,7 +833,7 @@ mod tests {
     #[test]
     fn refuses_an_unknown_page_key() {
         let text = audit_text(&json!({
-            "wizard": { "pages": [ { "layout": "layouts/a.xml", "layouts": "layouts/b.xml" } ] }
+            "wizard": { "pages": [ { "layout": "layouts/a.json", "layouts": "layouts/b.json" } ] }
         }));
         assert!(
             text.contains("wizard.pages[0].layouts: not a page setting this build knows"),

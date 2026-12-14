@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(windows)]
 use crate::msi;
 use crate::{
-    BUNDLE_MAGIC, BUNDLE_VERSION, DEFAULT_DIALOG_LAYOUT, FOOTER_MAGIC, config,
+    BUNDLE_MAGIC, BUNDLE_VERSION, FOOTER_MAGIC, config,
     delta::{self, UpdateSummary},
     icon, manifest, net, plugin, shell, validate_output_filename, version,
 };
@@ -203,9 +203,9 @@ pub struct ProjectSummary {
     pub require_admin: bool,
     /// Whether the generated setup scales its interface with the display DPI.
     pub dpi_aware: bool,
-    /// Resolved interactive UI renderer (`"gpui"` or `"win32"`).
+    /// Resolved interactive UI renderer (`"gpui"`).
     pub ui_renderer: String,
-    /// Detected layout file format (`"json"`, `"xml"`, or `"mixed"`).
+    /// Detected layout file format (`"json"`).
     pub layout_format: String,
     /// Configured `gpui-kit` theme mode (`"system"`, `"light"`, or `"dark"`).
     pub ui_theme: String,
@@ -481,19 +481,8 @@ fn inspect_project_with_config(
     validate_project_scripts(project)?;
     let manifest = manifest::ManifestSettings::from_config(config);
     let ui_settings = crate::ui_schema::UiSettings::from_config(config)?;
-    let (layout_format, has_json_layout) = detect_project_layout_format(config);
-    let ui_renderer = match ui_settings.renderer {
-        crate::ui_schema::UiRenderer::Gpui => "gpui",
-        crate::ui_schema::UiRenderer::Win32 => "win32",
-        crate::ui_schema::UiRenderer::Auto => {
-            if has_json_layout {
-                "gpui"
-            } else {
-                "win32"
-            }
-        }
-    }
-    .to_string();
+    let ui_renderer = "gpui".to_string();
+    let layout_format = "json".to_string();
     let ui_theme = match ui_settings.theme {
         crate::ui_schema::UiThemeMode::System => "system",
         crate::ui_schema::UiThemeMode::Light => "light",
@@ -527,33 +516,6 @@ fn inspect_project_with_config(
         ui_accent,
         warnings,
     })
-}
-
-/// Detects whether a project's declared wizard layouts are JSON, XML, or mixed.
-fn detect_project_layout_format(config: &serde_json::Value) -> (String, bool) {
-    let mut has_json = false;
-    let mut has_xml = false;
-    for key in ["pages", "uninstall_pages"] {
-        for page in config["wizard"][key].as_array().into_iter().flatten() {
-            let Some(file) = page["layout"].as_str() else {
-                continue;
-            };
-            if Path::new(file)
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
-            {
-                has_json = true;
-            } else {
-                has_xml = true;
-            }
-        }
-    }
-    let format = match (has_json, has_xml) {
-        (true, false) => "json",
-        (true, true) => "mixed",
-        _ => "xml",
-    };
-    (format.to_string(), has_json)
 }
 
 /// A directory a build writes into and removes when it ends.
@@ -1464,6 +1426,23 @@ pub(crate) fn validate_project_paths(
     let layout = config["wizard"]["pages"][0]["layout"]
         .as_str()
         .context("wizard.pages[0].layout is required")?;
+    for key in ["pages", "uninstall_pages"] {
+        for (index, page) in config["wizard"][key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            let Some(file) = page["layout"].as_str() else {
+                continue;
+            };
+            if !crate::ui_schema::is_json_layout(file) {
+                bail!(
+                    "wizard.{key}[{index}].layout ({file}): XML page layouts have been removed; author declarative JSON layouts (*.json) for GPUI"
+                );
+            }
+        }
+    }
     let layout_path = project.join(layout);
     if !layout_path.is_file() {
         bail!("missing first-page layout: {}", layout_path.display());
@@ -1679,10 +1658,10 @@ pub(crate) fn locale_scale_warnings(
     Ok(warnings)
 }
 
-/// Every locale key the project's pages ask for.
+/// Every locale key the project's declarative JSON pages ask for.
 ///
-/// Only attributes are read, and only ones that start with `@`, so an asset
-/// reference such as `logo@2x.png` is never mistaken for a key.
+/// Only values that start with `@` are collected, so an asset reference such as
+/// `logo@2x.png` is never mistaken for a locale key.
 fn required_locale_keys(project: &Path, config: &serde_json::Value) -> Result<HashSet<String>> {
     let layouts_dir = project.join(
         config["resources"]["layouts_dir"]
@@ -1694,29 +1673,11 @@ fn required_locale_keys(project: &Path, config: &serde_json::Value) -> Result<Ha
     layouts.sort();
     let mut keys = HashSet::new();
     for path in layouts {
-        if path
-            .extension()
-            .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
-        {
-            let bytes = std::fs::read(&path)
-                .with_context(|| format!("cannot read layout: {}", path.display()))?;
-            let spec = crate::ui_schema::parse_page_spec(&bytes)
-                .with_context(|| format!("invalid layout: {}", path.display()))?;
-            crate::ui_schema::collect_locale_keys_from_spec(&spec, &mut keys);
-            continue;
-        }
-        let xml = std::fs::read_to_string(&path)
+        let bytes = std::fs::read(&path)
             .with_context(|| format!("cannot read layout: {}", path.display()))?;
-        let document = roxmltree::Document::parse(&xml)
+        let spec = crate::ui_schema::parse_page_spec(&bytes)
             .with_context(|| format!("invalid layout: {}", path.display()))?;
-        for node in document.descendants().filter(|node| node.is_element()) {
-            for attribute in node.attributes() {
-                if let Some(key) = attribute.value().trim().strip_prefix('@') {
-                    keys.insert(key.to_string());
-                }
-            }
-        }
+        crate::ui_schema::collect_locale_keys_from_spec(&spec, &mut keys);
     }
     Ok(keys)
 }
@@ -1729,9 +1690,7 @@ fn collect_layout_paths(directory: &Path, paths: &mut Vec<PathBuf>) -> Result<()
         } else if path
             .extension()
             .and_then(|extension| extension.to_str())
-            .is_some_and(|extension| {
-                extension.eq_ignore_ascii_case("xml") || extension.eq_ignore_ascii_case("json")
-            })
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
         {
             paths.push(path);
         }
@@ -1816,21 +1775,19 @@ pub(crate) fn uninstaller_bundle_contents(
         // setup is not worth an uninstall that cannot draw its own window.
         return Ok(BundleContents::default());
     };
-    let dialog = config["ui"]["dialog_layout"]
-        .as_str()
-        .unwrap_or(DEFAULT_DIALOG_LAYOUT);
     let mut layouts = HashSet::new();
     let mut page_text = String::new();
-    for layout in pages
-        .iter()
-        .filter_map(|page| page["layout"].as_str())
-        .chain(std::iter::once(dialog))
-    {
+    for layout in pages.iter().filter_map(|page| page["layout"].as_str()) {
         let name = layout.replace('\\', "/");
         if let Ok(text) = std::fs::read_to_string(project.join(&name)) {
             page_text.push_str(&text);
         }
         layouts.insert(name);
+    }
+    for dialog_key in ["accept_image", "dismiss_image"] {
+        if let Some(asset) = config["ui"]["dialog"][dialog_key].as_str() {
+            page_text.push_str(asset);
+        }
     }
     let assets_dir = config["resources"]["assets_dir"]
         .as_str()

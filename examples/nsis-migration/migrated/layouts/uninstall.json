@@ -1,0 +1,44 @@
+{
+  "width": 720,
+  "height": 450,
+  "title": "@uninstall_button",
+  "padding": 32,
+  "gap": 18,
+  "body": [
+    {
+      "type": "heading",
+      "text": "@uninstall_confirm",
+      "size": "lg"
+    },
+    {
+      "type": "checkbox",
+      "id": "chkReserveData",
+      "label": "@keep_data",
+      "checked": true
+    },
+    {
+      "type": "spacer"
+    },
+    {
+      "type": "row",
+      "justify": "end",
+      "gap": 12,
+      "children": [
+        {
+          "type": "button",
+          "id": "btnNotNow",
+          "label": "@not_now",
+          "variant": "outline",
+          "action": "close"
+        },
+        {
+          "type": "button",
+          "id": "btnUninstall",
+          "label": "@uninstall_button",
+          "variant": "danger",
+          "action": "uninstall"
+        }
+      ]
+    }
+  ]
+}

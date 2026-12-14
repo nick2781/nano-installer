@@ -28,12 +28,16 @@ impl Project {
         // locale answers at all: a page is allowed to ask for text the product
         // does not ship, and the build must not nag about it.
         std::fs::write(
-            root.join("layouts/configpage.xml"),
-            r#"<Page width="720" height="450">
-                 <Label text="@install_button" />
-                 <Label text="@version_info" />
-                 <Label text="@product_specific" />
-               </Page>"#,
+            root.join("layouts/welcome.json"),
+            r#"{
+              "width": 720,
+              "height": 450,
+              "body": [
+                { "type": "text", "text": "@install_button" },
+                { "type": "text", "text": "@version_info" },
+                { "type": "text", "text": "@product_specific" }
+              ]
+            }"#,
         )?;
         std::fs::write(
             root.join("locales/en-US.json"),
@@ -64,7 +68,7 @@ impl Project {
                     "payload_file": "payload/app.zip"
                 },
                 "wizard": {
-                    "pages": [{"id": "config", "layout": "layouts/configpage.xml", "title": "Options"}]
+                    "pages": [{"id": "config", "layout": "layouts/welcome.json", "title": "Options"}]
                 }
             }))?,
         )?;
@@ -208,11 +212,15 @@ fn the_summary_reports_what_the_project_declares() -> anyhow::Result<()> {
 fn a_validation_message_the_page_asks_for_is_reported() -> anyhow::Result<()> {
     let project = Project::new()?;
     std::fs::write(
-        project.root.join("layouts/configpage.xml"),
-        r##"<Page width="720" height="450">
-             <TextInput id="editDir" required="true" required-message="@dir_needed" />
-             <Label text="@install_button" />
-           </Page>"##,
+        project.root.join("layouts/welcome.json"),
+        r#"{
+          "width": 720,
+          "height": 450,
+          "body": [
+            { "type": "input", "id": "editDir", "bind": "install_path", "required": true, "validation_message": "@dir_needed" },
+            { "type": "text", "text": "@install_button" }
+          ]
+        }"#,
     )?;
     project.write_locale(
         "en-US",

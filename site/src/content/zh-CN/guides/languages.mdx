@@ -15,11 +15,11 @@ sidebar:
 }
 ```
 
-XML 布局里用 `@` 引用键：
+声明式 JSON 布局里用 `@` 引用键：
 
-```xml
-<Button text="@install_button" ... />
-<Label text="@version_info" ... />
+```json
+{ "type": "button", "label": "@install_button", "variant": "primary", "action": "install" }
+{ "type": "text", "text": "@version_info" }
 ```
 
 启动时运行时读 `<locales_dir>/<default_locale>.json`。`default_locale` 来自配置，默认是 `zh-CN`。
@@ -29,18 +29,24 @@ XML 布局里用 `@` 引用键：
 
 在页面上放一个语言选择控件，每一项对应一个语言代码：
 
-```xml
-<Select action="switch_language" ...>
-  <Option value="zh-CN" text="简体中文" />
-  <Option value="en-US" text="English" />
-</Select>
+```json
+{
+  "type": "select",
+  "id": "langSelect",
+  "bind": "language",
+  "default": "zh-CN",
+  "options": [
+    { "value": "zh-CN", "label": "简体中文" },
+    { "value": "en-US", "label": "English" }
+  ]
+}
 ```
 
 选中一项，运行时立刻重新加载对应的语言文件，并照着它把页面文字重画一遍。
 
 <Aside type="caution" title="value 就是文件名">
 
-每个 `Option` 的 `value` 都必须对应 `locales` 目录里一个 JSON 文件的文件名。
+每个选项的 `value` 都必须对应 `locales` 目录里一个 JSON 文件的文件名。
 
 </Aside>
 

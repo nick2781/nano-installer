@@ -7,7 +7,7 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Shared native bundle and Win32 runtime for nano-installer"
+description = "Shared native bundle, declarative JSON UI schema, and GPUI runtime for nano-installer"
 
 [lib]
 name = "nano_installer_core"
@@ -20,7 +20,6 @@ gpui-ui = ["dep:gpui-kit", "dep:raw-window-handle"]
 
 [dependencies]
 anyhow.workspace = true
-roxmltree.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 rhai.workspace = true
@@ -40,23 +39,14 @@ regex.workspace = true
 # Kept optional behind `builder` so runtime stubs and the uninstaller stay
 # free of archive writer dependencies.
 zip = { workspace = true, optional = true }
-# The `implement` macro the accessibility object is built with writes its own
-# paths against `windows_core`, so that crate has to be nameable here.
 windows-core.workspace = true
 
 [target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = [
-    # A screen reader asks the wizard what it is showing through `IAccessible`,
-    # which the runtime implements via `windows_core::implement`.
     "Win32_Foundation",
-    "Win32_Graphics_Gdi",
-    "Win32_Graphics_Imaging",
     "Win32_System_Com",
-    "Win32_System_DataExchange",
     "Win32_System_Memory",
-    "Win32_System_Ole",
-    "Win32_System_Variant",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
     # A service is a record the machine keeps, so a script that installs one
@@ -82,16 +72,8 @@ features = [
     "Win32_Security_WinTrust",
     "Win32_Security",
     "Win32_Storage_FileSystem",
-    # `PrintWindow` lives in the Xps module of the bindings, and the end-to-end
-    # cases read a window back through it.
-    "Win32_Storage_Xps",
     "Win32_System_WindowsProgramming",
     "Win32_UI_Input_KeyboardAndMouse",
-    "Win32_UI_Input_Ime",
-    # Whether the user has turned high contrast on is a flag of the
-    # accessibility settings, and the scheme it asks for lives in the system
-    # colours.
-    "Win32_UI_Accessibility",
     "Win32_UI_WindowsAndMessaging",
 ]
 

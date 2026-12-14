@@ -11,15 +11,11 @@ macro_rules! windows_only {
 }
 pub(crate) use windows_only;
 
-#[cfg(windows)]
-mod accessibility;
 #[cfg(feature = "builder")]
 mod builder;
 mod bundle;
 #[cfg(feature = "builder")]
 mod config;
-#[cfg(windows)]
-mod contrast;
 mod delta;
 #[cfg(windows)]
 mod dependency;
@@ -33,8 +29,6 @@ mod icon;
 mod install;
 #[cfg(windows)]
 mod install_log;
-#[cfg(windows)]
-mod layout;
 #[cfg(feature = "builder")]
 mod manifest;
 #[cfg(all(windows, feature = "builder"))]
@@ -43,20 +37,14 @@ mod msi;
 mod net;
 mod plugin;
 #[cfg(windows)]
-mod render;
-#[cfg(windows)]
 mod script;
 #[cfg(windows)]
 mod service;
 #[cfg(windows)]
 mod shell;
-#[cfg(windows)]
-mod text_edit;
 mod ui_schema;
 #[cfg(feature = "builder")]
 mod version;
-#[cfg(windows)]
-mod window;
 
 #[cfg(not(windows))]
 mod net {
@@ -142,43 +130,6 @@ pub(crate) use bundle::BundleIndex;
 use bundle::parse_bundle;
 #[cfg(any(feature = "builder", test))]
 pub(crate) use bundle::{BUNDLE_MAGIC, BUNDLE_VERSION, FOOTER_MAGIC};
-#[cfg(windows)]
-pub(crate) use render::{ImageLayer, LayerRect, TextHit, TextLayer};
-#[cfg(all(windows, test))]
-use render::{
-    TextAlignment, decode_image, measure_layout_text_width, parse_color, parse_image_style,
-    parse_text_runs, push_border_layer, push_node_border, render_progress_bar, resolve_asset_path,
-};
-
-#[cfg(windows)]
-use text_edit::{TextSnapshot, UNDO_DEPTH, byte_index};
-#[cfg(all(windows, test))]
-use text_edit::{
-    caret_layer, composition_points, restore_snapshot, selection_layers, word_end_after,
-    word_range, word_start_before,
-};
-
-#[cfg(all(windows, test))]
-use layout::{
-    FieldState, FlowItem, Insets, anchored_left, anchored_top, button_enabled, button_image,
-    container_intrinsic_size, control_name, cross_alignment, cross_alignment_for_item,
-    disk_free_bytes, field_state, flow_axis, flow_item_for_node, flow_widths, format_size_bytes,
-    insets_for_node, main_alignment, mask_matches, pick_directory_target, push_action,
-    push_hover_region, push_node_text, render_flow, render_flow_item, resolve_link_target,
-    resolve_value_source, resolved_text_for_node, size_attribute, wrap_lines, wraps,
-};
-#[cfg(windows)]
-pub(crate) use layout::{
-    FlowAxis, LayoutContext, LayoutOutput, TextInputRegion, config_value_as_string, disk_root,
-    int_attribute, load_layout, query_disk_free_bytes, runtime_layout_path_at, scale_value,
-};
-#[cfg(windows)]
-pub(crate) use window::{
-    ask_script_question, handle_window_action, open_notice_dialog, rebuild_runtime_ui, run_window,
-    set_focused_control, show_script_dialog, show_script_message,
-};
-#[cfg(all(windows, test))]
-use window::{centered_bounds, clamped_bounds, next_focus_index, next_reachable_focus_index};
 
 #[cfg(windows)]
 use anyhow::{Context, Result, bail};
@@ -192,18 +143,22 @@ use std::path::Path;
 use std::path::{Path, PathBuf};
 #[cfg(windows)]
 use std::sync::{Mutex, OnceLock};
-#[cfg(all(windows, test))]
-use windows::Win32::Foundation::{COLORREF, POINT};
 #[cfg(windows)]
-use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Foundation::HWND;
 #[cfg(windows)]
-use windows::Win32::Graphics::Gdi::{GetDC, GetDeviceCaps, LOGPIXELSX, ReleaseDC};
+use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 #[cfg(windows)]
-use windows::Win32::UI::WindowsAndMessaging::{
-    MB_ICONERROR, MB_OK, MessageBoxW, PostMessageW, SetProcessDPIAware, WM_CLOSE,
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree};
+#[cfg(windows)]
+use windows::Win32::UI::Shell::{
+    FOS_PICKFOLDERS, FileOpenDialog, IFileOpenDialog, IShellItem, SIGDN_FILESYSPATH, ShellExecuteW,
 };
 #[cfg(windows)]
-use windows::core::HSTRING;
+use windows::Win32::UI::WindowsAndMessaging::{
+    MB_ICONERROR, MB_OK, MessageBoxW, PostMessageW, SW_SHOWNORMAL, WM_CLOSE,
+};
+#[cfg(windows)]
+use windows::core::{HSTRING, PCWSTR, PWSTR, w};
 
 /// Sentinel error carrying an explicit process exit code requested by a
 /// project script via `exit_with(code)`.
@@ -235,8 +190,6 @@ pub fn has_embedded_bundle() -> bool {
         .and_then(|exe| BundleIndex::read(&exe).ok().flatten())
         .is_some()
 }
-/// Layout a project gets for its questions when it declares none of its own.
-const DEFAULT_DIALOG_LAYOUT: &str = "layouts/msgBox.xml";
 
 pub(crate) fn validate_output_filename(value: &str, key: &str) -> Result<()> {
     let path = Path::new(value);
@@ -251,13 +204,6 @@ pub(crate) fn validate_output_filename(value: &str, key: &str) -> Result<()> {
 }
 
 windows_only! {
-const BASE_DPI: u32 = 96;
-const DEFAULT_DPI_THRESHOLD: u32 = 144;
-const WM_MOUSELEAVE: u32 = 0x02A3;
-/// Posted by a worker thread when it changed runtime progress or page state.
-const WM_APP_REFRESH: u32 = 0x8001;
-/// Dimming colour laid over the page while a dialog waits for an answer.
-const DIALOG_SCRIM: &str = "66000000";
 static UI: OnceLock<Mutex<RuntimeState>> = OnceLock::new();
 
 /// Answer the script that is waiting on the dialog now on screen, if any.
@@ -267,135 +213,36 @@ static UI: OnceLock<Mutex<RuntimeState>> = OnceLock::new();
 static DIALOG_REPLY: Mutex<Option<std::sync::mpsc::Sender<bool>>> = Mutex::new(None);
 static CUSTOM_DIALOG_REPLY: Mutex<Option<std::sync::mpsc::Sender<String>>> = Mutex::new(None);
 
+/// Localized product title and dialog labels kept alongside the GPUI window.
 struct RuntimeUi {
-    width: i32,
-    height: i32,
-    corner_radius: i32,
-    caption_height: i32,
-    layers: Vec<ImageLayer>,
-    texts: Vec<TextLayer>,
-    overlay_layers: Vec<ImageLayer>,
-    overlay_texts: Vec<TextLayer>,
-    actions: Vec<ActionRegion>,
-    text_hits: Vec<TextHit>,
-    hover_regions: Vec<HoverRegion>,
-    /// Controls the keyboard can reach, in the order the page lays them out.
-    focus_regions: Vec<FocusRegion>,
-    /// What the page shows about a task that is running, in the order it is laid
-    /// out: the words and the bar a client hears about while nothing can be
-    /// clicked.
-    live_regions: Vec<LiveRegion>,
-    /// Containers the page lets the user scroll, with what the window needs to
-    /// move them.
-    scroll_views: Vec<ScrollView>,
-    /// Editable text fields, so a click can focus one and place its caret.
-    text_inputs: Vec<TextInputRegion>,
-    /// Caret for the focused text field, positioned with the layout.
-    caret: Option<ImageLayer>,
-    /// Where that caret is, in client coordinates. The input method needs the
-    /// position only, not the pixels, and the layer above owns a buffer.
-    caret_rect: Option<LayerRect>,
-    /// Highlight bands for the focused field's selection, drawn under the text.
-    selection: Vec<ImageLayer>,
-    /// Whether the caret is in the visible half of its blink cycle.
-    caret_drawn: bool,
-    /// Menu a `Select` has open, if any: the rows it draws, and the row the
-    /// keyboard and the current choice point at.
-    menu: Option<MenuUi>,
     /// Localized question a `close_confirm` button asks before closing.
+    #[allow(dead_code)]
     close_confirm_message: String,
     /// Localized label for a dialog's confirm button.
     dialog_accept_label: String,
     /// Localized label for a dialog's secondary button.
+    #[allow(dead_code)]
     dialog_dismiss_label: String,
     /// Localized label for the answer that agrees, when a script asks.
     dialog_yes_label: String,
     /// Localized label for the answer that refuses, when a script asks.
     dialog_no_label: String,
-    /// Controls of the dialog that is currently open. They are kept apart from
-    /// the page's own so a modal dialog is the only thing a click can reach.
-    dialog: Option<DialogUi>,
     /// Title for runtime dialogs, taken from `project.name`.
     product_name: String,
 }
 
 impl RuntimeUi {
-    #[cfg(feature = "gpui-ui")]
-    fn minimal(product_name: String, width: i32, height: i32) -> Self {
+    #[allow(dead_code)]
+    fn minimal(product_name: String) -> Self {
         Self {
-            width,
-            height,
-            corner_radius: 0,
-            caption_height: 0,
-            layers: Vec::new(),
-            texts: Vec::new(),
-            overlay_layers: Vec::new(),
-            overlay_texts: Vec::new(),
-            actions: Vec::new(),
-            text_hits: Vec::new(),
-            hover_regions: Vec::new(),
-            focus_regions: Vec::new(),
-            live_regions: Vec::new(),
-            scroll_views: Vec::new(),
-            text_inputs: Vec::new(),
-            caret: None,
-            caret_rect: None,
-            selection: Vec::new(),
-            caret_drawn: false,
-            menu: None,
             close_confirm_message: "Are you sure you want to cancel?".to_string(),
             dialog_accept_label: "OK".to_string(),
             dialog_dismiss_label: "Cancel".to_string(),
             dialog_yes_label: "Yes".to_string(),
             dialog_no_label: "No".to_string(),
-            dialog: None,
             product_name,
         }
     }
-}
-
-/// The option list a `Select` draws while its menu is open.
-///
-/// Rows are values rather than nodes: keyboard navigation walks this list,
-/// and confirming a row needs the value it stands for without parsing the
-/// layout again.
-/// One scrollable container the page drew.
-///
-/// The layout keeps this rather than the window working it out again: only the
-/// layout knows how far a container's children reach past its own edge, and the
-/// offset the user left behind has to be clamped against exactly that.
-struct ScrollView {
-    /// Id the container declares, which is the name its position is kept under.
-    id: String,
-    /// Axis the container stacks its children along, and therefore scrolls.
-    axis: FlowAxis,
-    /// The container's own rectangle, which is where a wheel reaches it.
-    area: LayerRect,
-    /// Rectangle the children are laid out in, inside its padding, which is what
-    /// they are cut to.
-    viewport: LayerRect,
-    /// Extent the children reach along that axis.
-    content: i32,
-    /// How far the container is scrolled, after clamping.
-    offset: i32,
-}
-
-impl ScrollView {
-    /// How far this container can be scrolled before its end comes into view.
-    fn max_offset(&self) -> i32 {
-        (self.content - self.axis.main(self.viewport)).max(0)
-    }
-}
-
-struct MenuUi {
-    /// Id of the control that opened the menu.
-    select: String,
-    /// Whether the rows are locales, which is what confirming one does.
-    language: bool,
-    /// Value of every row, in the order the layout declares them.
-    values: Vec<String>,
-    /// Row the current choice marks, when the menu has one.
-    chosen: Option<usize>,
 }
 
 struct RuntimeState {
@@ -403,29 +250,13 @@ struct RuntimeState {
     /// The project's page hook, when it ships one: the runtime asks it where
     /// the wizard goes every time the user leaves a page forward.
     page_hook: Option<String>,
-    /// Scale the current page was measured at. Replaced when the window moves
-    /// to a display with a different scaling factor.
-    dpi: DpiContext,
-    /// The scaling a project asked for, kept so a new context can be derived.
-    dpi_settings: DpiSettings,
-    /// The colours the current frame was painted with, which is how a change to
-    /// the machine's contrast setting is told from a setting that stayed put.
-    contrast: Option<contrast::Palette>,
     locale: String,
-    /// `Select` whose menu is open, if any. A page shows one menu at a time,
-    /// and the id names the control that drew it.
-    open_select: Option<String>,
     interaction: InteractionState,
     mode: RuntimeMode,
     ui: RuntimeUi,
-    /// Whether the interactive window is hosted by `gpui-kit` instead of Win32 GDI.
-    gpui_mode: bool,
-    /// The window the runtime paints into, so worker threads can report back.
+    /// Win32 handle of the live GPUI window, recorded once the window opens so
+    /// plugin calls, system fallback boxes, and programmatic close work cleanly.
     window: isize,
-    /// Size the window was last placed at. A page change that brings a different
-    /// layout re-centres the wizard, while a size the user already has is left
-    /// alone so a moved window stays where it was put.
-    window_size: (i32, i32),
     /// Executable an install deployed, launched from the finish page.
     installed_app: Option<PathBuf>,
     /// Shared cross-hook key/value state populated by `scripts/bootstrap.rhai`.
@@ -434,6 +265,7 @@ struct RuntimeState {
     cli_args: Vec<String>,
     /// Whether the window should start the install/uninstall worker as soon as
     /// it opens (`set_run_mode("auto_progress")`).
+    #[allow(dead_code)]
     auto_start: bool,
     /// Launch the deployed executable automatically when the task succeeds.
     auto_launch_on_finish: bool,
@@ -451,26 +283,6 @@ struct RuntimeState {
     /// invalidates cached textures cleanly.
     #[allow(dead_code)]
     dynamic_images_version: u64,
-    /// What the last frame told a client about the task that is running.
-    ///
-    /// A page that reports progress reports it over and over, and what a client
-    /// needs is the change: this is what the frame before it said, so an
-    /// announcement is made once per new status or percentage. `None` is a frame
-    /// no client has been told about yet, which is the first one: what it shows
-    /// is what a reader finds when it opens the window, so it is recorded rather
-    /// than read out.
-    announced_live: Option<AnnouncedLive>,
-}
-
-/// What a client was last told about a task that is running.
-#[derive(Clone, PartialEq, Eq)]
-struct AnnouncedLive {
-    progress: Option<String>,
-    status: Option<String>,
-    /// The rule a field's value breaks, while the page is showing one. A hint
-    /// that goes away is not announced: the field is acceptable now, and there is
-    /// nothing left to read.
-    hint: Option<String>,
 }
 
 #[derive(Clone, Copy)]
@@ -486,11 +298,8 @@ struct InteractionState {
     /// of the control that owns the choice: a select's own id, or the group a
     /// radio button belongs to.
     choices: HashMap<String, String>,
-    /// How far each scrollable container is scrolled, under the id it declares.
-    scroll_offsets: HashMap<String, i32>,
+    #[cfg_attr(not(feature = "gpui-ui"), allow(dead_code))]
     panel_visibility: HashMap<String, bool>,
-    hovered_control: Option<String>,
-    pressed_control: Option<String>,
     text_input_values: HashMap<String, String>,
     /// Wizard page currently rendered, as an index into the mode's page list.
     page_index: usize,
@@ -506,55 +315,10 @@ struct InteractionState {
     /// Literal status text a project script published. Takes precedence over
     /// `status_key`, because a script names its own steps.
     status_text: Option<String>,
-    /// Option the open language menu highlights for keyboard selection.
-    highlighted_option: Option<usize>,
-    /// Text field that takes typed characters, if any.
-    focused_text_input: Option<String>,
-    /// What a client was last told the focused field holds.
-    ///
-    /// Typing is a change per keystroke and a reader needs each of them, while a
-    /// key that only moves the caret changes nothing and must not read the whole
-    /// field out again. The id is part of what is remembered because moving to
-    /// another field makes the value new even when the text happens to match.
-    announced_text: Option<(String, String)>,
-    /// Control the keyboard is on, if any. It is the control Tab walked to, or
-    /// the one the last click landed on, and it is what a keystroke acts on: the
-    /// ring around it is the only thing that says where the next key goes. A
-    /// text field is a control like any other, so focusing one also puts the
-    /// caret in it.
-    focused_control: Option<String>,
-    /// Caret position inside the focused field, counted in characters.
-    caret_index: usize,
-    /// The other end of a selection, when the user has one. The caret is always
-    /// the moving end, so dragging or holding Shift grows the range from here.
-    selection_anchor: Option<usize>,
-    /// Earlier values of the focused field, newest last, so Ctrl+Z can walk back
-    /// over the edits of this run.
-    undo_stack: Vec<TextSnapshot>,
-    /// Values undone with Ctrl+Z, newest last, so Ctrl+Y can replay them.
-    redo_stack: Vec<TextSnapshot>,
-    /// Whether the caret is in the visible half of its blink cycle.
-    caret_visible: bool,
-    /// Set between a press inside a text field and the matching release, so a
-    /// drag extends the selection instead of doing nothing.
-    dragging_text_selection: bool,
-    /// Whether the last edit was typing, so a run of keystrokes undoes in one
-    /// step instead of one character at a time.
-    typing_run: bool,
-    /// The field and character index of the last press, so a second press on the
-    /// same character within the double-click time selects the word under it.
-    last_press: Option<(String, usize, std::time::Instant)>,
     /// Question the runtime is showing over the page, if any.
     dialog: Option<DialogState>,
 }
 
-/// A question the runtime draws itself instead of handing to Windows.
-///
-/// The system message box the runtime used before could not take a product's
-/// skin, was not owned by the installer window, and so could end up behind
-/// another application while the wizard kept waiting for an answer. A dialog is
-/// now built from a project layout and drawn inside the installer window, which
-/// is what makes it look like part of the product and share its z-order.
 /// One button in a script-authored modal dialog (`show_dialog`).
 #[allow(dead_code)]
 #[derive(Clone, Debug)]
@@ -567,15 +331,19 @@ pub(crate) struct DialogButton {
 #[derive(Clone)]
 struct DialogState {
     /// What the question means, which decides what confirming it does.
+    #[allow(dead_code)]
     kind: DialogKind,
     /// Optional heading shown above the message body.
     #[allow(dead_code)]
     title: String,
-    /// Text for the layout's message label.
+    /// Text for the dialog's message body.
+    #[allow(dead_code)]
     message: String,
-    /// Label for the layout's confirm button.
+    /// Label for the dialog's confirm button.
+    #[allow(dead_code)]
     accept_label: String,
-    /// Label for the layout's secondary button.
+    /// Label for the dialog's secondary button.
+    #[allow(dead_code)]
     dismiss_label: String,
     /// Custom button list for `DialogKind::Custom`.
     #[allow(dead_code)]
@@ -585,6 +353,7 @@ struct DialogState {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum DialogKind {
     /// Closing the window was confirmed; confirming again closes it.
+    #[allow(dead_code)]
     CloseConfirm,
     /// A notice; confirming dismisses it and leaves the wizard as it was.
     Notice,
@@ -595,111 +364,9 @@ enum DialogKind {
     Custom,
 }
 
-impl DialogState {
-    /// Whether this dialog offers a second answer besides confirming.
-    ///
-    /// A question a script asked does, because its two answers are the whole
-    /// point of it. A notice does not, and that is how one layout serves all
-    /// three.
-    fn offers_dismiss(&self) -> bool {
-        matches!(self.kind, DialogKind::CloseConfirm | DialogKind::Question)
-    }
-}
-
-/// The controls a dialog adds on top of the page.
-///
-/// Its regions are held separately from the page's own, because a click while a
-/// dialog is open must not reach the buttons the dialog is covering.
-#[derive(Default)]
-struct DialogUi {
-    actions: Vec<ActionRegion>,
-    text_hits: Vec<TextHit>,
-    hover_regions: Vec<HoverRegion>,
-}
-
 impl InteractionState {
-    /// The progress the UI should draw for a control declared with `progress`.
-    /// A bar without a bound worker keeps its authored value.
-    fn progress_for(&self, authored: u8) -> u8 {
-        self.progress.unwrap_or(authored)
-    }
-
-    /// The selected range inside the focused field, as `(start, end)` in
-    /// characters, or `None` when nothing is selected. The caret is the moving
-    /// end, so the range is ordered before it is handed out.
-    fn selection_range(&self) -> Option<(usize, usize)> {
-        let anchor = self.selection_anchor?;
-        if anchor == self.caret_index {
-            return None;
-        }
-        Some(if anchor < self.caret_index {
-            (anchor, self.caret_index)
-        } else {
-            (self.caret_index, anchor)
-        })
-    }
-
-    /// Drops the selection without moving the caret, which is what an edit or a
-    /// plain arrow key does once it has consumed the range.
-    fn clear_selection(&mut self) {
-        self.selection_anchor = None;
-    }
-
-    /// Removes the selected text and parks the caret where it started.
-    ///
-    /// Returns whether there was a selection, so a caller can tell an edit that
-    /// replaced a range from one that should fall back to a single character.
-    fn remove_selection(&mut self) -> bool {
-        let Some((start, end)) = self.selection_range() else {
-            return false;
-        };
-        if let Some(id) = self.focused_text_input.clone()
-            && let Some(text) = self.text_input_values.get_mut(&id)
-        {
-            let (start_byte, end_byte) = (byte_index(text, start), byte_index(text, end));
-            text.replace_range(start_byte..end_byte, "");
-        }
-        self.caret_index = start;
-        self.clear_selection();
-        true
-    }
-
-    /// Remembers the current value so `undo` can come back to it.
-    ///
-    /// `typing` marks a keystroke that inserts a character: consecutive ones
-    /// share the snapshot taken before the run started, so Ctrl+Z undoes a word
-    /// typed in one go rather than one letter. The redo stack belongs to the
-    /// edit that is about to happen, so any fresh edit clears it.
-    fn remember_for_undo(&mut self, typing: bool) {
-        let Some(id) = self.focused_text_input.clone() else {
-            return;
-        };
-        let coalesce = typing && self.typing_run;
-        self.typing_run = typing;
-        if coalesce {
-            return;
-        }
-        let text = self.text_input_values.get(&id).cloned().unwrap_or_default();
-        if self
-            .undo_stack
-            .last()
-            .is_some_and(|snapshot| snapshot.id == id && snapshot.text == text)
-        {
-            return;
-        }
-        self.undo_stack.push(TextSnapshot {
-            id,
-            text,
-            caret: self.caret_index,
-        });
-        if self.undo_stack.len() > UNDO_DEPTH {
-            self.undo_stack.remove(0);
-        }
-        self.redo_stack.clear();
-    }
-    ///
-    /// Any literal text a project script published belongs to that script's own
-    /// step, so it is dropped here rather than shown for a library step.
+    /// Publishes task progress and status key, clearing any previous literal
+    /// script status text so library steps take precedence cleanly.
     fn begin_step(&mut self, percent: u8, status_key: &str) {
         self.progress = Some(percent.min(100));
         self.status_key = Some(status_key.to_string());
@@ -709,6 +376,7 @@ impl InteractionState {
 
 /// Product name from `project.name`, used as the title of dialogs the runtime
 /// opens so a user never sees an internal binary name.
+#[allow(dead_code)]
 fn product_name(files: &HashMap<String, Vec<u8>>) -> String {
     files
         .get("installer_config.json")
@@ -717,207 +385,19 @@ fn product_name(files: &HashMap<String, Vec<u8>>) -> String {
         .unwrap_or_else(|| "nano-installer".to_string())
 }
 
-struct ActionRegion {
-    action: WindowAction,
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
-}
-
-struct HoverRegion {
-    id: String,
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
-}
-
-/// A control the page draws, in the order the page lays it out.
-///
-/// The order is the page's own: the regions are recorded while the layout walks
-/// the tree, so Tab follows what the reader sees on a page of any shape. What
-/// the page did not draw is not here at all -- a control behind a closed panel
-/// is not on the page, so there is nothing to read out and nowhere to land. What
-/// the page draws while it cannot be used is here and says so with `enabled`:
-/// the button is on the page for a user to see, waiting for a condition, so a
-/// user who cannot see it has to be able to hear that it is there and why it
-/// answers nothing.
-struct FocusRegion {
-    id: String,
-    /// What the control is, so the accessibility bridge can tell a screen
-    /// reader whether the user has landed on a button, a box or a field.
-    kind: ControlKind,
-    /// The words the control shows, already translated. A screen reader reads
-    /// this as the name of the control; a field whose words live in a sibling
-    /// label leaves it empty and the bridge looks beside the field instead.
-    name: String,
-    /// What activating this control does. A text field has none: a keystroke
-    /// there is typing, which the caret already covers.
-    action: Option<WindowAction>,
-    /// Whether the page is offering the control now. A button's condition is
-    /// what says so; everything else that reaches this list is on offer.
-    ///
-    /// A control the page draws while it cannot be used keeps its place here so
-    /// that a screen reader can describe it as unavailable, and that is all this
-    /// bit carries: Tab steps over such a control, a press or a hover on it is
-    /// not recorded at all, and nothing can put the keyboard on it. It is the
-    /// opposite of a control the page keeps out of reach by not drawing it,
-    /// which is not in this list in the first place.
-    enabled: bool,
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
-}
-
-/// What a control on a page is, in the terms a screen reader speaks.
-///
-/// The runtime draws every control itself, so there is no window class for a
-/// client to fall back on: this is the only place the shape of a control is
-/// written down, and `accessibility` turns it into an MSAA role.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ControlKind {
-    Button,
-    Link,
-    Checkbox,
-    Radio,
-    Select,
-    TextInput,
-}
-
-/// Something a page shows that no key can reach, and that changes while a task
-/// runs.
-///
-/// A status line and a progress bar are not controls: the keyboard never lands
-/// on them and nothing happens when they are clicked. They are also the only
-/// part of the wizard a user cannot see has any use for while an install runs,
-/// so they are described to a client and announced when they change.
-struct LiveRegion {
-    kind: LiveRegionKind,
-    /// The field a hint explains, for the kind that has one: a hint belongs to
-    /// the field whose value broke a rule, and a client is told about it as that
-    /// field's own description.
-    field: Option<String>,
-    /// The words it shows, or the percentage for a bar, already resolved.
-    text: String,
-    left: i32,
-    top: i32,
-    right: i32,
-    bottom: i32,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LiveRegionKind {
-    /// How far the task has come, as the percentage it draws.
-    Progress,
-    /// What the task is doing, in the words the page shows.
-    Status,
-    /// The rule a field's value breaks, in the words the page shows for it.
-    Hint,
-}
-
-#[derive(Clone)]
-enum WindowAction {
-    Close,
-    CloseConfirm,
-    /// Stops the task that is running, or leaves the wizard when none is.
-    Cancel,
-    Minimize,
-    /// Opens or closes the menu of a `Select`.
-    ToggleSelectMenu {
-        id: String,
-    },
-    SelectLanguage(String),
-    /// Records the value the user picked from a `Select` or a radio group.
-    ChooseOption {
-        id: String,
-        value: String,
-    },
-    /// Moves a scrollable container by one of its own pages, from a click on the
-    /// track of its scrollbar.
-    ScrollPage {
-        id: String,
-        forward: bool,
-    },
-    /// Moves to the next page the project declares.
-    NextPage,
-    /// Moves back to the previous page the project declares.
-    PreviousPage,
-    Install,
-    Uninstall,
-    LaunchApp,
-    OpenLink(String),
-    PickDirectory {
-        id: String,
-    },
-    ToggleCheckbox {
-        id: String,
-        checked: bool,
-    },
-    SetPanelVisibility {
-        id: String,
-        visible: bool,
-    },
-    /// Confirms the open dialog; a close question then closes the window.
-    DialogOk,
-    /// Dismisses the open dialog and returns to the page under it.
-    DialogCancel,
-}
-
-#[derive(Clone, Copy)]
-struct DpiContext {
-    scale: f32,
-    use_2x: bool,
-}
-
-impl DpiContext {
-    /// The layout scale and image variant a given display DPI resolves to.
-    ///
-    /// A project that turns awareness off keeps the 96 DPI baseline, so the
-    /// shell does the scaling instead.
-    fn for_dpi(dpi: u32, settings: DpiSettings) -> Self {
-        let dpi = if settings.aware { dpi } else { BASE_DPI };
-        Self {
-            scale: dpi as f32 / BASE_DPI as f32,
-            use_2x: settings.aware && dpi >= settings.threshold,
-        }
-    }
-}
-
-/// What a project asked for when it comes to display scaling.
-///
-/// Kept beside the resolved [`DpiContext`] so the runtime can work out a new
-/// context when Windows moves the window to a differently scaled display.
-#[derive(Clone, Copy)]
-struct DpiSettings {
-    aware: bool,
-    threshold: u32,
-}
-
 pub fn show_runtime_error(error: &anyhow::Error) {
     show_notice(&format!("Native runtime failed:\n{error:#}"));
 }
 
-/// Tells the user something, in the product's own skin once a window exists.
-///
-/// A failure before the window exists — a broken bundle, a display that cannot
-/// be opened — still has to reach the user, so that case keeps a system box, now
-/// owned by the window when there is one. Owning it is what stops the box from
-/// sinking behind the installer that opened it.
+/// Tells the user something inside the GPUI window once it exists, falling back
+/// to a system message box for startup failures before a window is open.
 pub(crate) fn show_notice(message: &str) {
     // Nothing is on screen to own a box, and a modal box would wait for a click
     // that an unattended run never sends.
     if silent_mode() {
         return;
     }
-    let gpui = UI
-        .get()
-        .and_then(|state| state.lock().ok())
-        .is_some_and(|state| state.gpui_mode);
-    if (gpui || runtime_window().is_ok_and(|window| !window.0.is_null()))
-        && open_notice_dialog(message.to_string()).is_ok()
-    {
+    if UI.get().is_some() && open_notice_dialog(message.to_string()).is_ok() {
         return;
     }
     let message = HSTRING::from(message.to_string());
@@ -944,6 +424,321 @@ pub(crate) fn runtime_window() -> Result<HWND> {
         .lock()
         .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
     Ok(HWND(state.window as *mut _))
+}
+
+/// Shows a notice overlay inside the GPUI wizard window.
+pub(crate) fn open_notice_dialog(message: String) -> Result<()> {
+    let runtime = UI.get().context("native UI state is missing")?;
+    answer_pending_dialog(false);
+    let mut state = runtime
+        .lock()
+        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+    let accept = state.ui.dialog_accept_label.clone();
+    state.interaction.dialog = Some(DialogState {
+        kind: DialogKind::Notice,
+        title: String::new(),
+        message,
+        accept_label: accept,
+        dismiss_label: String::new(),
+        buttons: Vec::new(),
+    });
+    Ok(())
+}
+
+/// Shows a message inside the GPUI window and blocks until acknowledged.
+///
+/// Returns `false` when no GPUI window is open so callers can fall back to a
+/// system message box.
+pub(crate) fn show_script_message(title: &str, message: &str) -> bool {
+    script_dialog(DialogKind::Notice, title, message).is_some()
+}
+
+/// Asks a yes/no question inside the GPUI window and blocks until answered.
+///
+/// Returns `None` when no GPUI window is open so callers can fall back cleanly.
+pub(crate) fn ask_script_question(title: &str, message: &str) -> Option<bool> {
+    script_dialog(DialogKind::Question, title, message)
+}
+
+fn script_dialog(kind: DialogKind, title: &str, message: &str) -> Option<bool> {
+    let runtime = UI.get()?;
+    let labels = {
+        let state = runtime.lock().ok()?;
+        match kind {
+            DialogKind::Question => (
+                state.ui.dialog_yes_label.clone(),
+                state.ui.dialog_no_label.clone(),
+            ),
+            _ => (state.ui.dialog_accept_label.clone(), String::new()),
+        }
+    };
+    let body = match title.trim() {
+        "" => message.to_string(),
+        title => format!("{title}\n\n{message}"),
+    };
+    answer_pending_dialog(false);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    *DIALOG_REPLY.lock().ok()? = Some(sender);
+    if let Ok(mut state) = runtime.lock() {
+        state.interaction.dialog = Some(DialogState {
+            kind,
+            title: String::new(),
+            message: body,
+            accept_label: labels.0,
+            dismiss_label: labels.1,
+            buttons: Vec::new(),
+        });
+    } else {
+        answer_pending_dialog(false);
+        return None;
+    }
+    receiver.recv().ok()
+}
+
+/// Shows a composable multi-button modal dialog inside the GPUI wizard and
+/// blocks the worker thread until the user chooses one of `buttons`.
+///
+/// Returns `None` when no GPUI window is open so callers can fall back cleanly.
+pub(crate) fn show_script_dialog(
+    title: &str,
+    message: &str,
+    buttons: Vec<DialogButton>,
+) -> Option<String> {
+    let runtime = UI.get()?;
+    if buttons.is_empty() {
+        return None;
+    }
+    answer_pending_dialog(false);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    *CUSTOM_DIALOG_REPLY.lock().ok()? = Some(sender);
+    if let Ok(mut state) = runtime.lock() {
+        state.interaction.dialog = Some(DialogState {
+            kind: DialogKind::Custom,
+            title: title.to_string(),
+            message: message.to_string(),
+            accept_label: String::new(),
+            dismiss_label: String::new(),
+            buttons,
+        });
+    } else {
+        answer_pending_custom_dialog(String::new());
+        return None;
+    }
+    receiver.recv().ok()
+}
+
+/// Hands `button_id` to a script waiting on `show_dialog`.
+pub(crate) fn answer_pending_custom_dialog(button_id: String) {
+    if let Ok(mut slot) = CUSTOM_DIALOG_REPLY.lock()
+        && let Some(sender) = slot.take()
+    {
+        let _ = sender.send(button_id);
+    }
+}
+
+/// Hands `answer` to the script waiting on the open dialog, if any.
+pub(crate) fn answer_pending_dialog(answer: bool) {
+    if let Ok(mut slot) = DIALOG_REPLY.lock()
+        && let Some(sender) = slot.take()
+    {
+        let _ = sender.send(answer);
+    }
+    answer_pending_custom_dialog(String::new());
+}
+
+/// Opens a resolved URL in the user's default browser.
+#[allow(dead_code)]
+pub(crate) fn open_link(target: &str) -> Result<()> {
+    let operation = w!("open");
+    let file = HSTRING::from(target);
+    let result = unsafe {
+        ShellExecuteW(
+            None,
+            operation,
+            &file,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    // ShellExecuteW reports values above 32 on success; anything at or below is
+    // an error code rather than a handle.
+    if result.0 as usize <= 32 {
+        bail!("failed to open {target}");
+    }
+    Ok(())
+}
+
+/// Shows the shell folder picker and returns the chosen directory.
+#[allow(dead_code)]
+pub(crate) fn pick_directory() -> Result<Option<String>> {
+    let _guard = shell::ComGuard::try_init_apartment()?;
+    unsafe {
+        let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)
+            .context("failed to create the folder picker")?;
+        let options = dialog.GetOptions().unwrap_or_default();
+        dialog
+            .SetOptions(options | FOS_PICKFOLDERS)
+            .context("failed to configure the folder picker")?;
+        // A cancelled dialog is a normal outcome, not an error.
+        if dialog.Show(None).is_err() {
+            return Ok(None);
+        }
+        let item: IShellItem = dialog
+            .GetResult()
+            .context("the folder picker returned no folder")?;
+        let raw: PWSTR = item
+            .GetDisplayName(SIGDN_FILESYSPATH)
+            .context("the chosen folder has no filesystem path")?;
+        let path = raw
+            .to_string()
+            .context("the chosen folder path is not Unicode");
+        CoTaskMemFree(Some(raw.as_ptr().cast()));
+        Ok(Some(path?))
+    }
+}
+
+/// Starts the application an install deployed, from its own directory.
+pub(crate) fn launch_installed_app() -> Result<()> {
+    let app = {
+        let state = UI
+            .get()
+            .context("native UI state is missing")?
+            .lock()
+            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+        state
+            .installed_app
+            .clone()
+            .context("no installed application is recorded")?
+    };
+    let directory = app
+        .parent()
+        .context("installed application has no parent")?;
+    std::process::Command::new(&app)
+        .current_dir(directory)
+        // A product is started to run on its own, not to read this run's
+        // console: an elevated setup has no standard input to pass on, and
+        // handing the invalid handle over would refuse the launch instead.
+        .stdin(std::process::Stdio::null())
+        .spawn()
+        .with_context(|| format!("failed to launch {}", app.display()))?;
+    Ok(())
+}
+
+/// Resolves a dotted key path inside `installer_config.json` as a string.
+pub(crate) fn config_value_as_string(config: &serde_json::Value, path: &str) -> Option<String> {
+    let value = path.split('.').try_fold(config, |value, key| value.get(key))?;
+    match value {
+        serde_json::Value::String(value) => Some(value.clone()),
+        serde_json::Value::Number(value) => Some(value.to_string()),
+        serde_json::Value::Bool(value) => Some(value.to_string()),
+        _ => None,
+    }
+}
+
+/// Available free bytes on the volume hosting `path`.
+#[allow(dead_code)]
+pub(crate) fn disk_free_bytes(path: &Path) -> Option<u64> {
+    let root = disk_root(path)?;
+    query_disk_free_bytes(&root).ok()
+}
+
+/// Extracts the volume root (drive letter or UNC share root) for `path`.
+pub(crate) fn disk_root(path: &Path) -> Option<PathBuf> {
+    use std::path::Component;
+
+    let absolute = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        std::env::current_dir().ok()?.join(path)
+    };
+    let mut root = PathBuf::new();
+    for component in absolute.components() {
+        match component {
+            Component::Prefix(_) | Component::RootDir => root.push(component.as_os_str()),
+            _ => break,
+        }
+    }
+    if root.as_os_str().is_empty() {
+        return None;
+    }
+    Some(root)
+}
+
+/// Queries free bytes available to the caller on volume `root`.
+pub(crate) fn query_disk_free_bytes(root: &Path) -> windows::core::Result<u64> {
+    let directory = HSTRING::from(root.to_string_lossy().as_ref());
+    let mut available = 0u64;
+    unsafe {
+        GetDiskFreeSpaceExW(&directory, Some(&mut available), None, None)?;
+    }
+    Ok(available)
+}
+
+/// Formats a byte count into a human-readable unit string (`B`, `KB`, `MB`, `GB`, `TB`).
+#[allow(dead_code)]
+pub(crate) fn format_size_bytes(bytes: u64) -> String {
+    const KIB: u64 = 1024;
+    const MIB: u64 = 1024 * KIB;
+    const GIB: u64 = 1024 * MIB;
+    const TIB: u64 = 1024 * GIB;
+    if bytes >= TIB {
+        format!("{:.1} TB", bytes as f64 / TIB as f64)
+    } else if bytes >= GIB {
+        format!("{:.1} GB", bytes as f64 / GIB as f64)
+    } else if bytes >= MIB {
+        format!("{} MB", bytes / MIB)
+    } else if bytes >= KIB {
+        format!("{} KB", bytes / KIB)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+/// Whether `value` matches a wildcard mask where `*` matches any run of
+/// characters and `?` matches any single character.
+#[allow(dead_code)]
+pub(crate) fn mask_matches(mask: &str, value: &str) -> bool {
+    let mask: Vec<char> = mask.chars().collect();
+    let value: Vec<char> = value.chars().collect();
+    let (mut m, mut v) = (0usize, 0usize);
+    let mut star: Option<(usize, usize)> = None;
+    while v < value.len() {
+        if m < mask.len() && (mask[m] == '?' || mask[m] == value[v]) {
+            m += 1;
+            v += 1;
+        } else if m < mask.len() && mask[m] == '*' {
+            star = Some((m, v));
+            m += 1;
+        } else if let Some((star_mask, star_value)) = star {
+            m = star_mask + 1;
+            v = star_value + 1;
+            star = Some((star_mask, star_value + 1));
+        } else {
+            return false;
+        }
+    }
+    mask[m..].iter().all(|character| *character == '*')
+}
+
+/// Returns the declared layout path for `mode` at `index`, falling back to the
+/// first page when `index` is out of range.
+pub(crate) fn runtime_layout_path_at(
+    config: &serde_json::Value,
+    mode: RuntimeMode,
+    index: usize,
+) -> Result<&str> {
+    let (pages, field) = match mode {
+        RuntimeMode::Installer => (&config["wizard"]["pages"], "wizard.pages[0].layout"),
+        RuntimeMode::Uninstaller => (
+            &config["wizard"]["uninstall_pages"],
+            "wizard.uninstall_pages[0].layout",
+        ),
+    };
+    pages[index]["layout"]
+        .as_str()
+        .or_else(|| pages[0]["layout"].as_str())
+        .with_context(|| format!("{field} is missing"))
 }
 
 /// The argument that runs a task with no window at all.
@@ -1282,103 +1077,99 @@ fn run_embedded(
     bootstrap: Option<script::bootstrap::BootstrapOutcome>,
     cli_args: Vec<String>,
 ) -> Result<()> {
-    // Only the configuration, layout, asset, and locale entries are read; the
-    // payload stays on disk and is streamed when the install action runs.
-    let files = bundle.read_ui_files()?;
-    // The page hook is carried for as long as the wizard lives, because a click
-    // asks it for an answer rather than the task that runs later.
-    let page_hook = bundle
-        .contains(script::page::PAGE_SCRIPT)
-        .then(|| bundle.read_file(script::page::PAGE_SCRIPT))
-        .transpose()?
-        .and_then(|source| String::from_utf8(source).ok());
-    let (dpi_settings, dpi) = configure_dpi(&files)?;
-    let mut locale = initial_locale(&files)?;
-    let mut interaction = initial_interaction(&files, mode)?;
-    let config: serde_json::Value = serde_json::from_slice(
-        files
-            .get("installer_config.json")
-            .context("installer_config.json missing from native bundle")?,
-    )?;
-    let mut auto_start = false;
-    let mut auto_launch_on_finish = false;
-    let mut auto_close_on_finish = false;
-    let mut dynamic_images = HashMap::new();
-    let shared_state = std::sync::Arc::new(Mutex::new(
-        bootstrap
-            .as_ref()
-            .map(|outcome| outcome.shared_state.clone())
-            .unwrap_or_default(),
-    ));
-    if let Some(outcome) = bootstrap {
-        dynamic_images = outcome.ui_images;
-        if let Some(requested_locale) = outcome.locale
-            && std::env::var("NANO_INSTALLER_TEST_LOCALE")
-                .map(|value| value.is_empty())
-                .unwrap_or(true)
-        {
-            locale = requested_locale;
-        }
-        if let Some(dir) = outcome.install_dir {
-            interaction
-                .text_input_values
-                .insert("editDir".to_string(), dir.to_string_lossy().to_string());
-        }
-        auto_launch_on_finish = outcome.auto_launch_on_finish;
-        auto_close_on_finish = outcome.auto_close_on_finish;
-        if outcome.run_mode == Some(script::bootstrap::RunMode::AutoProgress) {
-            auto_start = true;
-            if let Some(progress_index) = runtime_page_index_for_role(&config, mode, "progress") {
-                interaction.page_index = progress_index;
-            }
-        }
-        if let Some(page_name) = outcome.initial_page {
-            let pages = match mode {
-                RuntimeMode::Installer => config["wizard"]["pages"].as_array(),
-                RuntimeMode::Uninstaller => config["wizard"]["uninstall_pages"].as_array(),
-            };
-            if let Some(pages) = pages
-                && let Some(index) = page_index_of_id(pages, &page_name)
-            {
-                interaction.page_index = index;
-            }
-        }
+    #[cfg(not(feature = "gpui-ui"))]
+    {
+        let _ = (bundle, mode, bootstrap, cli_args);
+        bail!("interactive UI requires building nano-installer-core with the `gpui-ui` feature")
     }
-    if !locale.trim().is_empty() {
-        interaction
-            .choices
-            .insert("language".to_string(), locale.clone());
-        set_active_locale(&locale);
-    }
-    let first_layout = runtime_layout_path_at(&config, mode, interaction.page_index)?;
     #[cfg(feature = "gpui-ui")]
-    if ui_schema::should_use_gpui_renderer(&config, first_layout) {
+    {
+        // Only the configuration, layout, asset, and locale entries are read; the
+        // payload stays on disk and is streamed when the install action runs.
+        let files = bundle.read_ui_files()?;
+        // The page hook is carried for as long as the wizard lives, because a click
+        // asks it for an answer rather than the task that runs later.
+        let page_hook = bundle
+            .contains(script::page::PAGE_SCRIPT)
+            .then(|| bundle.read_file(script::page::PAGE_SCRIPT))
+            .transpose()?
+            .and_then(|source| String::from_utf8(source).ok());
+        let mut locale = initial_locale(&files)?;
+        let mut interaction = initial_interaction(&files, mode)?;
+        let config: serde_json::Value = serde_json::from_slice(
+            files
+                .get("installer_config.json")
+                .context("installer_config.json missing from native bundle")?,
+        )?;
+        let mut auto_start = false;
+        let mut auto_launch_on_finish = false;
+        let mut auto_close_on_finish = false;
+        let mut dynamic_images = HashMap::new();
+        let shared_state = std::sync::Arc::new(Mutex::new(
+            bootstrap
+                .as_ref()
+                .map(|outcome| outcome.shared_state.clone())
+                .unwrap_or_default(),
+        ));
+        if let Some(outcome) = bootstrap {
+            dynamic_images = outcome.ui_images;
+            if let Some(requested_locale) = outcome.locale
+                && std::env::var("NANO_INSTALLER_TEST_LOCALE")
+                    .map(|value| value.is_empty())
+                    .unwrap_or(true)
+            {
+                locale = requested_locale;
+            }
+            if let Some(dir) = outcome.install_dir {
+                interaction
+                    .text_input_values
+                    .insert("editDir".to_string(), dir.to_string_lossy().to_string());
+            }
+            auto_launch_on_finish = outcome.auto_launch_on_finish;
+            auto_close_on_finish = outcome.auto_close_on_finish;
+            if outcome.run_mode == Some(script::bootstrap::RunMode::AutoProgress) {
+                auto_start = true;
+                if let Some(progress_index) =
+                    runtime_page_index_for_role(&config, mode, "progress")
+                {
+                    interaction.page_index = progress_index;
+                }
+            }
+            if let Some(page_name) = outcome.initial_page {
+                let pages = match mode {
+                    RuntimeMode::Installer => config["wizard"]["pages"].as_array(),
+                    RuntimeMode::Uninstaller => config["wizard"]["uninstall_pages"].as_array(),
+                };
+                if let Some(pages) = pages
+                    && let Some(index) = page_index_of_id(pages, &page_name)
+                {
+                    interaction.page_index = index;
+                }
+            }
+        }
+        if !locale.trim().is_empty() {
+            interaction
+                .choices
+                .insert("language".to_string(), locale.clone());
+            set_active_locale(&locale);
+        }
+        let first_layout = runtime_layout_path_at(&config, mode, interaction.page_index)?;
         let settings = ui_schema::UiSettings::from_config(&config)?;
         let raw_page = files
             .get(first_layout)
             .with_context(|| format!("missing page layout: {first_layout}"))?;
-        let first_spec = if ui_schema::is_json_layout(first_layout) {
-            ui_schema::parse_page_spec(raw_page)?
-        } else {
-            ui_schema::xml_to_page_spec(std::str::from_utf8(raw_page)?)?
-        };
+        let first_spec = ui_schema::parse_page_spec(raw_page)?;
         let width = first_spec.resolved_width();
         let height = first_spec.resolved_height();
-        let ui = RuntimeUi::minimal(product_name(&files), width as i32, height as i32);
+        let ui = RuntimeUi::minimal(product_name(&files));
         UI.set(Mutex::new(RuntimeState {
             files,
             page_hook,
-            dpi,
-            dpi_settings,
-            contrast: None,
             locale,
-            open_select: None,
             interaction,
             mode,
             ui,
-            gpui_mode: true,
             window: 0,
-            window_size: (width as i32, height as i32),
             installed_app: None,
             shared_state,
             cli_args,
@@ -1389,52 +1180,11 @@ fn run_embedded(
             requested_exit: None,
             dynamic_images,
             dynamic_images_version: 0,
-            announced_live: None,
         }))
         .map_err(|_| anyhow::anyhow!("native UI was already initialized"))?;
         gpui_runtime::run_gpui_window(settings, width, height)?;
-        return check_requested_exit();
+        check_requested_exit()
     }
-    let _ = first_layout;
-    // The machine is asked once here, and again whenever it says the setting
-    // changed: a page is a picture, so it only follows a new scheme when it is
-    // laid out again.
-    let palette = contrast::palette();
-    let ui = load_layout(&files, dpi, &locale, None, &interaction, mode, palette)?;
-    let (width, height) = (ui.width, ui.height);
-    // What the wizard opens on is the frame no client has to be told about: it is
-    // what a reader finds when it asks, so it is recorded here rather than when
-    // the first refresh happens -- a user can type before that frame is drawn.
-    let announced_live = Some(accessibility::announced_live_of(&ui));
-    UI.set(Mutex::new(RuntimeState {
-        files,
-        page_hook,
-        dpi,
-        dpi_settings,
-        contrast: palette,
-        locale,
-        open_select: None,
-        interaction,
-        mode,
-        ui,
-        gpui_mode: false,
-        window: 0,
-        window_size: (0, 0),
-        installed_app: None,
-        shared_state,
-        cli_args,
-        auto_start,
-        auto_launch_on_finish,
-        auto_close_on_finish,
-        close_requested: false,
-        requested_exit: None,
-        dynamic_images,
-        dynamic_images_version: 0,
-        announced_live,
-    }))
-    .map_err(|_| anyhow::anyhow!("native UI was already initialized"))?;
-    run_window(width, height)?;
-    check_requested_exit()
 }
 
 /// Updates a named runtime UI image binding (read by GPUI `background_bind` and
@@ -1456,6 +1206,7 @@ pub(crate) fn set_runtime_ui_image(key: &str, path: PathBuf) {
     }
 }
 
+#[allow(dead_code)]
 fn check_requested_exit() -> Result<()> {
     let code = UI
         .get()
@@ -1477,6 +1228,7 @@ pub(crate) fn record_requested_exit_code(code: i32) {
 
 /// Consumes the `auto_start` flag once the interactive window is ready and
 /// starts the appropriate worker immediately.
+#[allow(dead_code)]
 pub(crate) fn trigger_auto_start_if_requested() {
     let mode = UI
         .get()
@@ -1496,7 +1248,7 @@ pub(crate) fn trigger_auto_start_if_requested() {
     }
 }
 
-/// Asks whichever window hosts the wizard (GPUI or Win32) to close cleanly.
+/// Asks the GPUI wizard window to close cleanly.
 pub(crate) fn request_close_window() {
     let window = UI
         .get()
@@ -1518,6 +1270,7 @@ pub(crate) fn request_close_window() {
     }
 }
 
+#[allow(dead_code)]
 fn initial_locale(files: &HashMap<String, Vec<u8>>) -> Result<String> {
     if let Ok(locale) = std::env::var("NANO_INSTALLER_TEST_LOCALE")
         && !locale.is_empty()
@@ -1541,6 +1294,7 @@ fn initial_locale(files: &HashMap<String, Vec<u8>>) -> Result<String> {
 /// on: what a control holds until the user changes it is the default its own
 /// layout gives it, and both a script and the page hook may ask about a page
 /// the user has not reached yet.
+#[allow(dead_code)]
 fn initial_interaction(
     files: &HashMap<String, Vec<u8>>,
     mode: RuntimeMode,
@@ -1556,142 +1310,13 @@ fn initial_interaction(
         let Some(raw) = files.get(layout_path) else {
             continue;
         };
-        if ui_schema::is_json_layout(layout_path) {
-            let spec = ui_schema::parse_page_spec(raw)?;
-            ui_schema::seed_interaction_from_spec(&spec, &config, &mut interaction);
-            continue;
-        }
-        let document = roxmltree::Document::parse(std::str::from_utf8(raw)?)?;
-        for checkbox in document
-            .descendants()
-            .filter(|node| node.has_tag_name("Checkbox"))
-        {
-            if let Some(id) = checkbox.attribute("id") {
-                interaction.checkbox_states.insert(
-                    id.to_string(),
-                    checkbox.attribute("checked") == Some("true"),
-                );
-            }
-        }
-        for input in document
-            .descendants()
-            .filter(|node| node.has_tag_name("TextInput"))
-        {
-            let Some(id) = input.attribute("id") else {
-                continue;
-            };
-            let value = input.attribute("value").map(str::to_string).or_else(|| {
-                input
-                    .attribute("value-source")
-                    .and_then(|source| source.strip_prefix("config:"))
-                    .and_then(|path| config_value_as_string(&config, path))
-            });
-            if let Some(value) = value {
-                interaction.text_input_values.insert(id.to_string(), value);
-            }
-        }
+        let spec = ui_schema::parse_page_spec(raw)?;
+        ui_schema::seed_interaction_from_spec(&spec, &config, &mut interaction);
     }
     Ok(interaction)
 }
 
-/// Reads the scaling a project asked for and measures the current display.
-///
-/// The application manifest normally settled awareness before `main` ran. The
-/// call below only covers a raw stub executed without a manifest: Windows then
-/// starts the process unaware, and this is the only chance to ask for scaling
-/// before the first window exists. It is a no-op when the manifest already
-/// declared it, and it never fights the manifest because awareness can only be
-/// set once per process.
-fn configure_dpi(files: &HashMap<String, Vec<u8>>) -> Result<(DpiSettings, DpiContext)> {
-    let config: serde_json::Value = serde_json::from_slice(
-        files
-            .get("installer_config.json")
-            .context("installer_config.json missing from native bundle")?,
-    )?;
-    let aware = config["ui"]["dpi_aware"].as_bool().unwrap_or(true);
-    if aware {
-        unsafe {
-            let _ = SetProcessDPIAware();
-        }
-    }
-    let threshold = config["ui"]["dpi_threshold"]
-        .as_u64()
-        .and_then(|value| u32::try_from(value).ok())
-        .filter(|value| *value > 0)
-        .unwrap_or(DEFAULT_DPI_THRESHOLD);
-    let settings = DpiSettings { aware, threshold };
-    // The first window is created on the primary display, so the primary
-    // display is what its first page has to be measured against. Windows sends
-    // WM_DPICHANGED if the window then lands anywhere else.
-    Ok((settings, DpiContext::for_dpi(system_dpi(), settings)))
-}
-
-/// A verification hook for display scaling.
-///
-/// Windows drives per-monitor scaling when the user moves the window onto a
-/// display with a different factor, which a machine with a single display
-/// cannot produce. Setting `NANO_INSTALLER_TEST_DPI_CHANGE` makes the window
-/// deliver the same message to itself once it is on screen, so the real handler
-/// can be exercised end to end. It does nothing unless the variable is set, and
-/// it runs in-process, which is what lets the message carry a rectangle: a
-/// pointer in a message from another process would not be readable.
-fn test_dpi_change() -> Option<(u32, *const RECT)> {
-    let dpi = std::env::var("NANO_INSTALLER_TEST_DPI_CHANGE")
-        .ok()?
-        .trim()
-        .parse::<u32>()
-        .ok()?;
-    if dpi == 0 {
-        return None;
-    }
-    // Without a suggestion the window is re-centred, which is what Windows
-    // offers for a window it moved itself.
-    Some((dpi, test_dpi_change_rect().unwrap_or(std::ptr::null())))
-}
-
-/// The suggested window position for the scaling hook, if one was given.
-///
-/// The value is stored once and never moved, so the pointer handed to the
-/// message stays valid for as long as the window can receive it.
-fn test_dpi_change_rect() -> Option<*const RECT> {
-    static SUGGESTION: OnceLock<Option<RECT>> = OnceLock::new();
-    SUGGESTION
-        .get_or_init(|| {
-            let raw = std::env::var("NANO_INSTALLER_TEST_DPI_RECT").ok()?;
-            let mut parts = raw.split(',').map(|part| part.trim().parse::<i32>().ok());
-            let left = parts.next().flatten()?;
-            let top = parts.next().flatten()?;
-            Some(RECT {
-                left,
-                top,
-                ..Default::default()
-            })
-        })
-        .as_ref()
-        .map(|rect| rect as *const RECT)
-}
-
-fn system_dpi() -> u32 {
-    if let Ok(value) = std::env::var("NANO_INSTALLER_TEST_DPI")
-        && let Ok(dpi) = value.parse::<u32>()
-        && dpi > 0
-    {
-        return dpi;
-    }
-    unsafe {
-        let dc = GetDC(None);
-        if dc.is_invalid() {
-            return BASE_DPI;
-        }
-        let dpi = GetDeviceCaps(Some(dc), LOGPIXELSX);
-        let _ = ReleaseDC(None, dc);
-        u32::try_from(dpi)
-            .ok()
-            .filter(|value| *value > 0)
-            .unwrap_or(BASE_DPI)
-    }
-}
-
+#[allow(dead_code)]
 fn runtime_page_count(config: &serde_json::Value, mode: RuntimeMode) -> usize {
     let pages = match mode {
         RuntimeMode::Installer => &config["wizard"]["pages"],
@@ -1754,6 +1379,7 @@ fn runtime_config(state: &RuntimeState) -> Result<serde_json::Value> {
 }
 
 /// The pages the running wizard declares, in the order the project lists them.
+#[allow(dead_code)]
 fn runtime_pages(state: &RuntimeState) -> Result<Vec<serde_json::Value>> {
     let config = runtime_config(state)?;
     let pages = match state.mode {
@@ -1764,6 +1390,7 @@ fn runtime_pages(state: &RuntimeState) -> Result<Vec<serde_json::Value>> {
 }
 
 /// The id of the page at `index`, empty for a page the project did not name.
+#[allow(dead_code)]
 fn page_id(pages: &[serde_json::Value], index: usize) -> &str {
     pages
         .get(index)
@@ -1772,6 +1399,7 @@ fn page_id(pages: &[serde_json::Value], index: usize) -> &str {
 }
 
 /// The page a project declares under `id`.
+#[allow(dead_code)]
 fn page_index_of_id(pages: &[serde_json::Value], id: &str) -> Option<usize> {
     pages
         .iter()
@@ -1779,6 +1407,7 @@ fn page_index_of_id(pages: &[serde_json::Value], id: &str) -> Option<usize> {
 }
 
 /// What stopped the wizard from walking the way the project asked.
+#[allow(dead_code)]
 enum MoveTrouble {
     /// The project's page hook could not name a page, so the wizard keeps the
     /// order the project declares.
@@ -1796,6 +1425,7 @@ enum MoveTrouble {
 /// is already on, is a mistake the caller reports -- and the declared order
 /// still moves the wizard on, because an installer a user cannot walk is worse
 /// than a page order an author got wrong.
+#[allow(dead_code)]
 fn forward_page(
     pages: &[serde_json::Value],
     from: usize,
@@ -1838,6 +1468,7 @@ fn forward_page(
 /// runs once the wizard's state is no longer locked, because a hook that is
 /// evaluated while the state is held would deadlock the moment one of its
 /// primitives asked the wizard something.
+#[allow(dead_code)]
 fn page_hook_request(
     state: &RuntimeState,
     from: usize,
@@ -1885,6 +1516,7 @@ fn page_hook_request(
 
 /// Moves the wizard one page forward, along the order the project declares or
 /// the page its hook names.
+#[allow(dead_code)]
 fn navigate_forward() -> Result<()> {
     let (pages, from, request) = {
         let runtime = UI.get().context("native UI state is missing")?;
@@ -1922,6 +1554,7 @@ fn navigate_forward() -> Result<()> {
 /// wizard past is never shown by going back, and a page a task took the wizard
 /// to has no way back into it at all, because the task owns the window in
 /// between and starts the wizard afresh when it is done.
+#[allow(dead_code)]
 fn navigate_back() -> Result<()> {
     update_runtime(|state| {
         let from = state.interaction.page_index;
@@ -1935,7 +1568,7 @@ fn navigate_back() -> Result<()> {
     })
 }
 
-/// Switches the wizard to `index` and repaints.
+/// Switches the wizard to `index`.
 ///
 /// A direct move -- the page a task reports on, or the first page a failed task
 /// returns to -- forgets where the wizard has been. The task owns the window in
@@ -1950,6 +1583,7 @@ pub(crate) fn show_page(index: usize) -> Result<()> {
 }
 
 /// Walks the wizard to `index`, remembering the page it leaves behind.
+#[allow(dead_code)]
 fn walk_to_page(index: usize) -> Result<()> {
     update_runtime(|state| {
         let from = state.interaction.page_index;
@@ -2005,39 +1639,19 @@ pub(crate) fn record_installed_app(app: PathBuf) -> Result<()> {
     })
 }
 
-/// Applies `change` to the runtime state, rebuilds the layout, and repaints.
+/// Applies `change` to the runtime state.
 ///
-/// Worker threads call this; painting itself stays on the UI thread because the
-/// repaint is requested through a posted message.
-///
-/// A task that runs without a window has no runtime state, and the wizard is
-/// only ever an observer of one: progress, step text, and the page index exist
-/// so a window can draw them. Reporting them is therefore a no-op rather than a
-/// failure when nothing is on screen, which is what lets the same deployment
-/// code serve a silent run and a wizard alike.
+/// The GPUI window polls runtime state on its UI timer, so worker threads
+/// simply mutate the shared state here. When running without a window (silent
+/// or headless mode), reporting progress is a no-op.
 fn update_runtime(change: impl FnOnce(&mut RuntimeState) -> Result<()>) -> Result<()> {
     let Some(runtime) = UI.get() else {
         return Ok(());
     };
-    let window = {
-        let mut state = runtime
-            .lock()
-            .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
-        change(&mut state)?;
-        rebuild_runtime_ui(&mut state)?;
-        state.window
-    };
-    if window != 0 {
-        unsafe {
-            let _ = PostMessageW(
-                Some(HWND(window as *mut _)),
-                WM_APP_REFRESH,
-                windows::Win32::Foundation::WPARAM(0),
-                windows::Win32::Foundation::LPARAM(0),
-            );
-        }
-    }
-    Ok(())
+    let mut state = runtime
+        .lock()
+        .map_err(|_| anyhow::anyhow!("native UI state lock was poisoned"))?;
+    change(&mut state)
 }
 }
 

@@ -35,7 +35,7 @@
   <tr>
     <td width="50%" valign="top">
       <h3>现代原生 GPUI 界面</h3>
-      基于 <code>gpui-kit</code> 的声明式 JSON 无边框圆角向导，支持浅/深色与系统主题、品牌强调色、动态头图，同时兼容既有 XML 布局。
+      基于 <code>gpui-kit</code> 的声明式 JSON 向导（标准标题栏或无边框圆角换肤），支持浅/深色与系统主题、品牌强调色、自定义弹窗与动态头图。
     </td>
     <td width="50%" valign="top">
       <h3>单文件交付与去重卸载器</h3>

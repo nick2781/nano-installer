@@ -12,12 +12,11 @@ Setups and uninstallers declare Windows 10/11 `<supportedOS>` and `PerMonitorV2`
 
 ## What the runtime relies on
 
-- Win32 Unicode APIs handle windows, controls, and text. WIC decodes PNG and GDI blends alpha.
+- `gpui-kit` renders interactive windows over Direct3D 11 on Windows 10 (build 1803+) x64, with AccessKit accessibility and native DPI scaling.
 - Registry reads use
   `KEY_WOW64_32KEY` and `KEY_WOW64_64KEY`. `MultiByteToWideChar` decodes command output from
   the system ANSI code page.
-- The service control manager installs, changes, stops, and deletes services. IMM32
-  handles IME composition and candidate windows.
+- The service control manager installs, changes, stops, and deletes services. Windows text services handle IME input inside GPUI text fields.
 - WinHTTP downloads dependencies. For HTTPS it prefers TLS 1.2/1.3 and falls back to TLS 1.2
   on older Windows 10 builds. It blocks HTTPS-to-HTTP redirects.
 
@@ -62,5 +61,5 @@ elevation, results, and why any items were skipped.
 - Add the release and findings to the Verified list in `site/src/content/{docs,zh-CN}/project/status.mdx`.
 - Add a `已验证` entry below the marker in `CHANGELOG.md` with the OS, release, and omitted checks.
 
-Repeat acceptance when the runtime, a page type, the manifest, the uninstaller, or a Win32 call changes.
+Repeat acceptance when the runtime, a page component, the manifest, the uninstaller, or a Windows system call changes.
 Record the release tested.

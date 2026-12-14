@@ -1,0 +1,55 @@
+{
+  "width": 574,
+  "height": 358,
+  "chrome": "frameless",
+  "corner_radius": 12,
+  "border_color": "#FFFFFF26",
+  "background_color": "#181B22",
+  "background_image": "assets/bg_main.png",
+  "padding": 0,
+  "gap": 0,
+  "body": [
+    {
+      "type": "spacer",
+      "height": 76
+    },
+    {
+      "type": "column",
+      "align": "center",
+      "gap": 0,
+      "children": [
+        {
+          "type": "image",
+          "src": "assets/logo.png",
+          "width": 168,
+          "height": 49,
+          "fit": "contain"
+        },
+        {
+          "type": "spacer",
+          "height": 24
+        },
+        {
+          "type": "text",
+          "text": "@uninstall_complete",
+          "size": "md"
+        },
+        {
+          "type": "spacer",
+          "height": 48
+        },
+        {
+          "type": "button",
+          "id": "btnUninstalled",
+          "label": "@uninstall_done",
+          "variant": "primary",
+          "width": 240,
+          "height": 40,
+          "size": "md",
+          "rounded": 8,
+          "action": "close"
+        }
+      ]
+    }
+  ]
+}

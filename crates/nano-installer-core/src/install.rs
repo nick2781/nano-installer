@@ -104,6 +104,7 @@ impl Cancellation {
     }
 
     /// Asks this task to stop at its next checkpoint.
+    #[cfg_attr(not(any(feature = "gpui-ui", test)), allow(dead_code))]
     pub(super) fn request(&self) {
         self.0.store(true, Ordering::Release);
     }
@@ -115,6 +116,7 @@ impl Cancellation {
 /// checkpoints between its steps -- and a project's own script reads it through
 /// `is_cancelled` -- so whatever it has written can be undone before it gives
 /// up.
+#[cfg_attr(not(any(feature = "gpui-ui", test)), allow(dead_code))]
 pub(super) fn request_cancel() {
     if let Ok(slot) = TASK.lock()
         && let Some(task) = slot.as_ref()
@@ -149,6 +151,7 @@ pub(super) fn check_cancelled(task: &Cancellation) -> Result<()> {
     Ok(())
 }
 
+#[cfg_attr(not(any(feature = "gpui-ui", test)), allow(dead_code))]
 pub(super) fn busy() -> bool {
     BUSY.load(Ordering::Acquire)
 }
@@ -649,7 +652,7 @@ fn run_worker(work: impl FnOnce(&Cancellation) -> Result<()> + Send + 'static) {
                     .map(|state| (state.auto_launch_on_finish, state.auto_close_on_finish))
                     .unwrap_or((false, false));
                 if auto_launch {
-                    let _ = crate::window::launch_installed_app();
+                    let _ = crate::launch_installed_app();
                 }
                 if auto_close {
                     crate::request_close_window();

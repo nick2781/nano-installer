@@ -1,0 +1,50 @@
+{
+  "width": 720,
+  "height": 450,
+  "title": "@welcome_title",
+  "padding": 32,
+  "gap": 16,
+  "body": [
+    {
+      "type": "heading",
+      "text": "@welcome_title",
+      "size": "xl"
+    },
+    {
+      "type": "text",
+      "text": "@welcome_body",
+      "tone": "muted",
+      "size": "md"
+    },
+    {
+      "type": "link",
+      "id": "lnkLicense",
+      "label": "@license_link",
+      "action": "open_url:license"
+    },
+    {
+      "type": "spacer"
+    },
+    {
+      "type": "row",
+      "justify": "end",
+      "gap": 12,
+      "children": [
+        {
+          "type": "button",
+          "id": "btnCancel",
+          "label": "@cancel_button",
+          "variant": "outline",
+          "action": "close_confirm"
+        },
+        {
+          "type": "button",
+          "id": "btnNext",
+          "label": "@next_button",
+          "variant": "primary",
+          "action": "next"
+        }
+      ]
+    }
+  ]
+}

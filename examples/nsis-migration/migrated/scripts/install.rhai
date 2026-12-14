@@ -63,7 +63,7 @@ if migration.code != 0 {
 // checkbox the components page carried.
 set_status_key("status.shortcuts");
 set_progress(70.0);
-if get_checkbox_value("chkShotcut") {
+if get_checkbox_value("chkDesktop") {
     create_desktop_shortcut(app_name, exe_path);
 }
 let menu_folder = get_config_value("shortcuts.start_menu_folder");
@@ -76,7 +76,7 @@ create_uninstall_shortcut("Uninstall " + app_name, uninst_path, menu_folder);
 // takes this one value back and leaves every other product's entry alone. The
 // project configures the same entry through `autostart`, which a project
 // without an install script gets for free -- this one owns its steps.
-if get_checkbox_value("chkAutoRun") {
+if get_checkbox_value("chkAutoStart") {
     reg_write_string(
         "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
         app_name,
