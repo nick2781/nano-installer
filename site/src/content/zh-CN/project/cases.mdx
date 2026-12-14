@@ -247,6 +247,7 @@ Rust doc comment，再退回用例名。
 | `bundle_index_ignores_images_without_a_footer` | 没有页脚的镜像不算捆绑数据：随便一个文件读出来没有索引。页脚长度字段比文件本身还大的那份被当成错误，而不是有效的捆绑数据。 |
 | `bundle_index_reads_a_bundle_that_a_signature_follows` | 签过名的安装包还是安装包，而 Authenticode 把证书表追加在构建写下的所有内容之后，从文件最后几个字节读页脚的做法正好会把它报成根本没有捆绑数据。 |
 | `bundle_index_streams_entries_without_loading_the_payload` | 捆绑索引按条目读取。3MB 多的应用文件读回来和打包的字节完全一致，流式复制到磁盘的文件也逐字节相同。界面用的文件集里没有应用文件，读不存在的条目则报错，且不留下文件。 |
+| `button_icons_input_sizing_and_dialog_style_parse_cleanly` | 声明式按钮图标、右侧徽章样式、单行输入框尺寸以及自定义弹窗样式都能正确解析，并保留各项配置字段。 |
 | `byte_index_walks_characters_not_bytes` | 字符下标转成字节下标时按字符边界走，所以在多字节字符的字段里插入文字，不会破坏前后的字符。下标超出长度就停在末尾。 |
 | `codes_stay_the_same_across_a_rebuild_and_the_upgrade_code_outlives_a_version` | 同一个产品两次构建得到相同的产品码与升级码。否则装过旧包的人既升不了级，也卸不掉。版本变了，产品码跟着变，升级码不变。 |
 | `command_arguments_are_quoted` | 命令行参数带空格时加上引号，参数里的引号被转义。 |
@@ -300,6 +301,7 @@ Rust doc comment，再退回用例名。
 | `orders_versions_the_way_a_rule_means_them` | `at_least` 按点分数字判断大小：四位版本号、.NET 那种纯数字的 `Release`、缺段的版本号（缺的算 0，所以 `14.0.1` 大于 `14.0`）各按预期给出答案。 |
 | `out_of_range_pages_fall_back_to_the_first_layout` | 安装模式取到 `installingpage.xml` 和 `finishpage.xml`，卸载模式取到 `uninstallingpage.xml` 和 `uninstallpage.xml`。页码越界时退回第一份布局。两个模式的页面总数都是 3。 |
 | `out_of_range_progress_and_both_status_forms_do_not_disturb_the_install` | 进度设成负数、超过 100 或非数字，以及两种形式的状态文字，都不会打断安装：部署照常完成，清单文件写好，模式和取消状态也照常读得到。 |
+| `overwrites_existing_directory_preserving_unrelated_files` | 向已存在且没有清单的目录安装时，会就地覆盖同名载荷文件，同时保留目录里原有的无关用户文件。 |
 | `padding_and_margin_take_one_to_four_values_and_their_single_side_forms` | `padding` 和 `margin` 接受一到四个值，按 CSS 的写法分到四边。单边写法独立生效，并覆盖简写里那一边。两个属性互不干扰，所有值都按 96 DPI 计算并随显示缩放。 |
 | `parameter_fields_use_the_available_work_area` | 参数面板里的输入框宽度按可用工作区算出来，扣掉标签、浏览按钮和两处间距，宽度不够时保底 120。 |
 | `parameters_carry_the_package_the_user_asked_for_into_the_request` | 勾上包之后，它真的进了构建请求，也出现在等价命令行预览里。没勾时，请求里没有它，预览里也没有 `--msi`。路径留在界面上却没有进请求，就等于这次发布根本没有包，而且没人看得出来。 |
@@ -340,7 +342,6 @@ Rust doc comment，再退回用例名。
 | `refuses_an_unknown_component_key` | 组件条目里拼错的键会被拒绝。这张表只认 `id`、`payload`、`default`、`required`，多出来的键会报出第几个组件和键名，免得工程以为那条设置已经生效。 |
 | `refuses_an_unknown_page_key` | 向导页条目里多写的键会被拒绝，并指出是第几页，防止一个多打的键悄悄沉在配置里。 |
 | `refuses_relative_or_root_installation` | 安装目标必须是绝对路径，相对路径和盘符根目录都被拒绝。 |
-| `refuses_to_install_over_a_directory_it_did_not_create` | 目标目录已经存在、里面还有你的文件时，读取上次安装和部署都失败。你的文件原样留着，也不写清单文件。 |
 | `refuses_two_components_that_share_an_id_or_a_payload` | 两个组件不能共用一个 `id` 或一个归档。同名 `id` 让一个复选框代表两个组件，同一个归档让它们无法分别勾选。两种都在构建期拒绝。 |
 | `refuses_two_pages_answering_to_one_id` | 同一个页面列表里两页共用一个 id 会被构建时拒绝：页面钩子按 id 点名，一个 id 两页会让向导走到排在前面的那一页。 |
 | `refuses_two_pages_claiming_one_role` | 两个页面都声明同一个职责会被拒绝，并点出是第几页，免得任务报到哪一页变得看运气。 |
