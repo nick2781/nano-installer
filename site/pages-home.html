@@ -8,6 +8,9 @@
     <title>Nano Installer</title>
     <link rel="canonical" href="{{homepageUrl}}">
     <link rel="icon" href="./docs/favicon.ico">
+    <link rel="stylesheet" href="./docs/assets/navigation-controls.css">
+    <script src="./docs/ui-mode.js"></script>
+    <script src="./docs/home-language.js" defer></script>
     <style>
       :root {
         --page: #f7f8f4;
@@ -19,17 +22,15 @@
         --on-accent: #fff;
         --shade: #e8efea;
       }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --page: #14201f;
-          --surface: #1b2928;
-          --ink: #eef5f1;
-          --muted: #bfceca;
-          --line: #364945;
-          --accent: #92dfc6;
-          --on-accent: #14382f;
-          --shade: #253834;
-        }
+      :root[data-mode="dark"] {
+        --page: #14201f;
+        --surface: #1b2928;
+        --ink: #eef5f1;
+        --muted: #bfceca;
+        --line: #364945;
+        --accent: #92dfc6;
+        --on-accent: #14382f;
+        --shade: #253834;
       }
       * { box-sizing: border-box; }
       body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.6 system-ui, sans-serif; }
@@ -42,13 +43,15 @@
       .wrap { width: min(73rem, 100% - 3rem); margin-inline: auto; }
 
       .top { border-bottom: 1px solid var(--line); }
-      .top-inner, .brand, nav { display: flex; align-items: center; }
+      .top-inner, .brand, nav, .top-controls, .preferences { display: flex; align-items: center; }
       .top-inner { justify-content: space-between; flex-wrap: wrap; gap: .75rem 1.5rem; min-height: 4.3rem; padding-block: .7rem; }
       .brand { gap: .65rem; font-weight: 700; text-decoration: none; }
       .brand img { width: 2.125rem; }
       nav { flex-wrap: wrap; gap: .5rem 1.5rem; }
       nav a { font-size: .9375rem; font-weight: 550; text-decoration: none; }
       nav a:hover { text-decoration: underline; }
+      .top-controls { flex-wrap: wrap; gap: .7rem 1.5rem; }
+      .preferences { gap: .4rem; }
 
       .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center; gap: clamp(2rem, 5vw, 5rem); padding-block: clamp(3.5rem, 8vw, 7rem); }
       h1 { font-size: clamp(3rem, 6vw, 6rem); line-height: .98; letter-spacing: -.047em; font-weight: 710; text-wrap: balance; }
@@ -87,8 +90,13 @@
       }
       @media (max-width: 39rem) {
         .wrap { width: calc(100% - 2rem); }
-        .top-inner { gap: .8rem; }
-        nav { gap: .45rem 1rem; }
+        .top-inner { display: grid; grid-template-columns: 1fr auto; gap: .55rem; }
+        .top-controls { display: contents; }
+        .preferences { grid-area: 1 / 2; }
+        .top-controls nav { grid-area: 2 / 1 / auto / -1; column-gap: 1.25rem; }
+        .brand { gap: .45rem; font-size: .9rem; }
+        .brand img { width: 1.75rem; }
+        nav a { font-size: .875rem; }
         .features { grid-template-columns: 1fr; gap: 1rem; }
         .features li { border-inline-start: 0; padding: 1rem 0 0; border-top: 1px solid var(--line); }
         .features li:first-child { padding-top: 0; }
@@ -102,79 +110,90 @@
           <img src="./docs/assets/nano-technology.png" width="512" height="512" alt="">
           Nano Installer
         </a>
-        <nav aria-label="Main navigation">
-          <a href="./docs/">Docs</a>
-          <a href="https://github.com/nick2781/nano-installer/releases/latest">Releases</a>
-          <a href="https://github.com/nick2781/nano-installer">GitHub</a>
-        </nav>
+        <div class="top-controls">
+          <nav aria-label="Main navigation" data-zh-label="主导航">
+            <a href="./docs/" data-zh="文档">Docs</a>
+            <a href="https://github.com/nick2781/nano-installer/releases/latest" data-zh="发布版本">Releases</a>
+            <a href="https://github.com/nick2781/nano-installer">GitHub</a>
+          </nav>
+          <div class="preferences">
+            <a class="site-nav-control" data-site-language data-tooltip="Switch to Simplified Chinese" aria-label="Switch to Simplified Chinese" href="?lang=zh-CN" hreflang="zh-CN">
+              <span class="site-nav-icon" aria-hidden="true">translate</span>
+            </a>
+            <button class="site-nav-control" type="button" data-site-theme data-theme-mode="system" data-tooltip="System theme. Switch to Light" aria-label="System theme. Switch to Light">
+              <span class="site-nav-icon" aria-hidden="true">desktop_windows</span>
+            </button>
+          </div>
+        </div>
       </div>
     </header>
     <main class="wrap">
       <section class="hero" aria-labelledby="home-title">
         <div>
           <h1 id="home-title">Nano Installer</h1>
-          <p class="lead">Build native Windows installers, uninstallers and updates from a declarative project. Package your application, GPUI wizard pages and translations into a self-contained setup executable.</p>
+          <p class="lead" data-zh="通过声明式配置构建 Windows 原生安装程序、卸载程序和更新包。应用、GPUI 安装向导和多语言资源都打包在一个可执行文件里。">Build native Windows installers, uninstallers and updates from a declarative project. Package your application, GPUI wizard pages and translations into a self-contained setup executable.</p>
           <p class="platform">Windows 10 (1803+) · x64</p>
           <div class="actions">
-            <a class="button primary" href="./docs/quick-start/">Build your first setup</a>
-            <a class="button" href="https://github.com/nick2781/nano-installer/releases/latest">Download</a>
+            <a class="button primary" href="./docs/quick-start/" data-zh="构建第一个安装包">Build your first setup</a>
+            <a class="button" href="https://github.com/nick2781/nano-installer/releases/latest" data-zh="下载">Download</a>
           </div>
         </div>
         <div class="showcase">
-          <img src="./docs/assets/setup-welcome-en-US.png" width="1440" height="900" alt="Prism Studio example installer welcome page rendered on Windows">
+          <img src="./docs/assets/setup-welcome-en-US.png" data-zh-src="./docs/assets/setup-welcome-zh-CN.png"
+               width="1440" height="900" alt="Prism Studio example installer welcome page rendered on Windows"
+               data-zh-alt="Windows 上的 Prism Studio 示例安装程序欢迎页">
         </div>
       </section>
 
       <section class="section" aria-labelledby="lifecycle-title">
-        <h2 id="lifecycle-title">Package, upgrade and uninstall</h2>
+        <h2 id="lifecycle-title" data-zh="打包、升级与卸载">Package, upgrade and uninstall</h2>
         <ul class="features" role="list">
           <li>
-            <h3>Ship a native setup</h3>
-            <p>Bundle a ZIP or 7z payload with the setup runtime and an embedded uninstaller. For managed deployments, wrap the executable in an MSI or enable silent installation.</p>
+            <h3 data-zh="发布原生安装包">Ship a native setup</h3>
+            <p data-zh="将 ZIP 或 7z 应用包与安装运行时、内嵌卸载程序打包。需要集中部署时，可生成 MSI 包或启用静默安装。">Bundle a ZIP or 7z payload with the setup runtime and an embedded uninstaller. For managed deployments, wrap the executable in an MSI or enable silent installation.</p>
           </li>
           <li>
-            <h3>Upgrade an installed app</h3>
-            <p>Install a full release in place or build a smaller delta from the previous payload. A failed upgrade rolls back changes to the installed version.</p>
+            <h3 data-zh="升级已安装的应用">Upgrade an installed app</h3>
+            <p data-zh="可以直接覆盖安装完整版本，也可以基于上一版应用包构建体积更小的增量包。升级失败时，安装程序会回滚对当前版本的改动。">Install a full release in place or build a smaller delta from the previous payload. A failed upgrade rolls back changes to the installed version.</p>
           </li>
           <li>
-            <h3>Remove installed files</h3>
-            <p>The uninstaller reads the installation manifest to remove recorded files and entries. User data is preserved by default.</p>
+            <h3 data-zh="卸载已安装的文件">Remove installed files</h3>
+            <p data-zh="卸载程序按安装清单移除已登记的文件与条目，默认保留用户数据。">The uninstaller reads the installation manifest to remove recorded files and entries. User data is preserved by default.</p>
           </li>
         </ul>
       </section>
 
       <section class="section build" aria-labelledby="build-title">
         <div>
-          <h2 id="build-title">Build from a project folder</h2>
-          <p>Put your configuration, layout files and application payload in a project folder. The visual builder checks those inputs and shows the build log. The CLI drives the same build engine for automated release jobs.</p>
-          <p>Use the builder and all three runtime executables from the same release. The quick start includes a complete sample project.</p>
+          <h2 id="build-title" data-zh="从项目目录开始构建">Build from a project folder</h2>
+          <p data-zh="把配置、界面布局和应用包放进项目目录。可视化构建器会校验这些文件并显示构建日志。自动化发布也可以用 CLI 调用同一套构建引擎。">Put your configuration, layout files and application payload in a project folder. The visual builder checks those inputs and shows the build log. The CLI drives the same build engine for automated release jobs.</p>
+          <p data-zh="构建器和三个运行时程序都要取自同一发行版本。快速开始提供了完整的示例项目。">Use the builder and all three runtime executables from the same release. The quick start includes a complete sample project.</p>
           <div class="links">
-            <a href="./docs/guides/visual-builder/">Visual builder</a>
-            <a href="./docs/reference/cli/">CLI reference</a>
+            <a href="./docs/guides/visual-builder/" data-zh="可视化构建器">Visual builder</a>
+            <a href="./docs/reference/cli/" data-zh="CLI 参考">CLI reference</a>
           </div>
         </div>
         <div class="code-panel">
-          <pre tabindex="0" aria-label="Build a setup in PowerShell"><code>$builder = ".\nano-installer-cli-&lt;version&gt;-windows-x64.exe"
+          <pre tabindex="0" aria-label="Build a setup in PowerShell" data-zh-label="用 PowerShell 构建安装包"><code>$builder = ".\nano-installer-cli-&lt;version&gt;-windows-x64.exe"
 &amp; $builder inspect --project .\my-app
 &amp; $builder build --project .\my-app</code></pre>
-          <p>Replace <code>&lt;version&gt;</code> with the downloaded version. The build writes the setup to the project's <code>dist/</code> directory by default.</p>
+          <p><span data-zh="请把">Replace</span> <code>&lt;version&gt;</code> <span data-zh="换成下载的版本号。构建产物默认放在项目的">with the downloaded version. The build writes the setup to the project's</span> <code>dist/</code> <span data-zh="目录。">directory by default.</span></p>
         </div>
       </section>
 
       <section class="custom" aria-labelledby="custom-title">
-        <h2 id="custom-title">Customize the wizard</h2>
-        <p>Define your own GPUI pages in declarative JSON (<code>layouts/*.json</code>) with light/dark themes, brand accents, and custom dialogs, and load the interface text from locale files. Add optional components, or extend installation and removal with Rhai scripts or C ABI plugins.</p>
+        <h2 id="custom-title" data-zh="定制安装向导">Customize the wizard</h2>
+        <p><span data-zh="在 ">Define your own GPUI pages in declarative JSON (</span><code>layouts/*.json</code><span data-zh=" 中定义 GPUI 页面，自定义深浅主题、品牌色和对话框，并从语言文件加载界面文案。可以添加可选组件，也可以用 Rhai 脚本或 C ABI 插件扩展安装和卸载流程。">) with light/dark themes, brand accents, and custom dialogs, and load the interface text from locale files. Add optional components, or extend installation and removal with Rhai scripts or C ABI plugins.</span></p>
         <div class="links">
-          <a href="./docs/guides/page-layout/">Page layouts</a>
-          <a href="./docs/guides/custom-steps/">Rhai scripting</a>
-          <a href="./docs/guides/plugins/">Plugin ABI</a>
-          <a href="./docs/guides/distribution/">Deployment and signing</a>
+          <a href="./docs/guides/page-layout/" data-zh="页面布局">Page layouts</a>
+          <a href="./docs/guides/custom-steps/" data-zh="Rhai 脚本">Rhai scripting</a>
+          <a href="./docs/guides/plugins/" data-zh="插件 ABI">Plugin ABI</a>
+          <a href="./docs/guides/distribution/" data-zh="部署与签名">Deployment and signing</a>
         </div>
       </section>
     </main>
     <footer class="wrap">
-      <a href="https://github.com/nick2781/nano-installer/blob/main/LICENSE">MIT license</a>
-      <a href="./docs/zh-CN/" lang="zh-CN">简体中文文档</a>
+      <a href="https://github.com/nick2781/nano-installer/blob/main/LICENSE" data-zh="MIT 许可证">MIT license</a>
     </footer>
   </body>
 </html>
