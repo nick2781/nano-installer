@@ -35,3 +35,17 @@ updates:
       actions-minor-and-patch:
         patterns: ["*"]
         update-types: ["minor", "patch"]
+
+  # Group fixes in the site's pnpm lockfile and review major upgrades separately.
+  # Keep routine site version PRs off since each one runs the Windows build suite.
+  - package-ecosystem: npm
+    directory: "/site"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 0
+    groups:
+      site-security:
+        applies-to: security-updates
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
