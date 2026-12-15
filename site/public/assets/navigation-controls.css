@@ -1,0 +1,71 @@
+@font-face {
+  font-family: "Project Navigation Icons";
+  src: url("./navigation-icons.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+}
+
+.site-nav-control {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  flex: none;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: .425rem;
+  background: transparent;
+  color: var(--muted, var(--nb-muted-foreground));
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.site-nav-control:hover,
+.site-nav-control:focus-visible {
+  background: var(--shade, var(--nb-accent));
+  color: var(--ink, var(--nb-foreground));
+}
+
+.site-nav-control:focus-visible {
+  outline: 2px solid var(--accent, var(--nb-ring));
+  outline-offset: 2px;
+}
+
+.site-nav-icon {
+  font: 400 1.125rem/1 "Project Navigation Icons";
+  font-feature-settings: "liga";
+  letter-spacing: normal;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.site-nav-control::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  z-index: 1;
+  inset-block-start: calc(100% + .45rem);
+  inset-inline-end: 0;
+  inline-size: max-content;
+  max-inline-size: min(15rem, calc(100vw - 9rem));
+  padding: .32rem .55rem;
+  border: 1px solid var(--line, var(--nb-border));
+  border-radius: .375rem;
+  background: var(--surface, var(--nb-card));
+  color: var(--ink, var(--nb-foreground));
+  font: 500 .8125rem/1.45 system-ui, sans-serif;
+  text-align: start;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.site-nav-control:focus-visible::after {
+  visibility: visible;
+}
+
+@media (hover: hover) {
+  .site-nav-control:hover::after {
+    visibility: visible;
+  }
+}
