@@ -10,6 +10,21 @@ const docsUrl = new URL(index.match(/<link\s+rel="canonical"\s+href="([^"]+)"/)?
 const homepage = await readFile(join(site, "pages-home.html"), "utf8");
 const homepageUrl = new URL("../", docsUrl).href;
 
+// Fail packaging if a layout drops the header controls or publishes a Git LFS pointer.
+function checkHeader(html, page) {
+  const header = html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0] ?? "";
+  for (const [tag, control] of [["a", "language"], ["button", "theme"]]) {
+    const pattern = new RegExp(`<${tag}\\b[^>]*\\bdata-site-${control}\\b`, "g");
+    if (header.match(pattern)?.length !== 1) {
+      throw new Error(`${page}: expected one ${control} control in the header`);
+    }
+  }
+}
+
+checkHeader(homepage, "homepage");
+const icons = await readFile(join(docs, "assets", "navigation-icons.woff2"));
+if (icons.toString("ascii", 0, 4) !== "wOF2") throw new Error("Invalid header icon font");
+
 await rm(artifact, { recursive: true, force: true });
 await cp(docs, join(artifact, "docs"), { recursive: true });
 await writeFile(join(artifact, "index.html"), homepage.replace("{{homepageUrl}}", homepageUrl));
@@ -25,6 +40,10 @@ await Promise.all([
 for (const file of await readdir(docs, { recursive: true, withFileTypes: true })) {
   if (!file.isFile()) continue;
   const path = relative(docs, join(file.parentPath, file.name)).split(sep).join("/");
+  if (path.endsWith(".html")) {
+    const html = await readFile(join(docs, path), "utf8");
+    if (!html.includes('http-equiv="refresh"')) checkHeader(html, path);
+  }
   const isPage = path.endsWith("/index.html");
   const isText = /(?:^|\/)(?:index\.mdx?|llms(?:-full)?\.txt|sitemap(?:-index)?\.xml)$/.test(path);
   if (!isPage && !isText) continue;
