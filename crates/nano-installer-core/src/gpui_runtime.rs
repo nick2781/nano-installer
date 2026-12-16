@@ -5,6 +5,8 @@
 //! light/dark/accent theming on Windows 10 (build 1803+) x64.
 
 use std::collections::HashMap;
+use std::collections::hash_map::DefaultHasher;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -187,6 +189,7 @@ struct WizardView {
     cached_page_index: usize,
     cached_locale: String,
     cached_images_version: u64,
+    cached_runtime_fingerprint: u64,
     last_window_size: (u32, u32),
     page: PageSpec,
     locale_strings: HashMap<String, String>,
@@ -217,7 +220,13 @@ impl WizardView {
             });
         }
         let initial_size = (page.resolved_width(), page.resolved_height());
-        let images_version = read_runtime(|state| state.dynamic_images_version).unwrap_or(0);
+        let (images_version, runtime_fingerprint) = read_runtime(|state| {
+            (
+                state.dynamic_images_version,
+                runtime_render_fingerprint(state),
+            )
+        })
+        .unwrap_or((0, 0));
         gpui_kit::component::set_locale(gpui_locale_tag(&locale));
         sync_dialog_labels_from_locale(&locale_strings);
 
@@ -243,6 +252,7 @@ impl WizardView {
             cached_page_index: page_index,
             cached_locale: locale,
             cached_images_version: images_version,
+            cached_runtime_fingerprint: runtime_fingerprint,
             last_window_size: initial_size,
             page,
             locale_strings,
@@ -279,20 +289,33 @@ impl WizardView {
     }
 
     fn sync_from_runtime(&mut self, cx: &mut Context<Self>) {
-        let Some((page_index, locale, close_requested, images_version)) = read_runtime(|state| {
-            (
-                state.interaction.page_index,
-                state.locale.clone(),
-                state.close_requested,
-                state.dynamic_images_version,
-            )
-        }) else {
+        let Some((page_index, locale, close_requested, images_version, fingerprint)) =
+            read_runtime(|state| {
+                (
+                    state.interaction.page_index,
+                    state.locale.clone(),
+                    state.close_requested,
+                    state.dynamic_images_version,
+                    runtime_render_fingerprint(state),
+                )
+            })
+        else {
             return;
         };
         if close_requested {
             cx.quit();
             return;
         }
+        // Preserve `gpui-fast`'s retained view tree while the wizard is idle by
+        // notifying GPUI only when observable runtime state actually changes.
+        let state_changed = fingerprint != self.cached_runtime_fingerprint
+            || images_version != self.cached_images_version
+            || page_index != self.cached_page_index
+            || locale != self.cached_locale;
+        if !state_changed {
+            return;
+        }
+        self.cached_runtime_fingerprint = fingerprint;
         if images_version != self.cached_images_version {
             self.cached_images_version = images_version;
             self.image_cache.retain(|k, _| !k.starts_with("dyn:"));
@@ -2502,9 +2525,75 @@ fn locale_display_name(locale: &str) -> String {
     }
 }
 
+fn hash_unordered_map<V: Hash>(map: &HashMap<String, V>) -> u64 {
+    let mut acc = (map.len() as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    for (k, v) in map {
+        let mut h = DefaultHasher::new();
+        k.hash(&mut h);
+        v.hash(&mut h);
+        acc = acc.wrapping_add(h.finish());
+    }
+    acc
+}
+
+fn runtime_render_fingerprint(state: &RuntimeState) -> u64 {
+    let mut h = DefaultHasher::new();
+    state.locale.hash(&mut h);
+    state.close_requested.hash(&mut h);
+    state.dynamic_images_version.hash(&mut h);
+    state.ui.product_name.hash(&mut h);
+    state.interaction.page_index.hash(&mut h);
+    state.interaction.progress.hash(&mut h);
+    state.interaction.status_key.hash(&mut h);
+    state.interaction.status_text.hash(&mut h);
+    hash_unordered_map(&state.interaction.checkbox_states).hash(&mut h);
+    hash_unordered_map(&state.interaction.choices).hash(&mut h);
+    hash_unordered_map(&state.interaction.panel_visibility).hash(&mut h);
+    hash_unordered_map(&state.interaction.text_input_values).hash(&mut h);
+    match &state.interaction.dialog {
+        None => 0u8.hash(&mut h),
+        Some(dialog) => {
+            1u8.hash(&mut h);
+            (dialog.kind as u8).hash(&mut h);
+            dialog.title.hash(&mut h);
+            dialog.message.hash(&mut h);
+            dialog.accept_label.hash(&mut h);
+            dialog.dismiss_label.hash(&mut h);
+            dialog.buttons.len().hash(&mut h);
+            for button in &dialog.buttons {
+                button.id.hash(&mut h);
+                button.label.hash(&mut h);
+                (button.variant as u8).hash(&mut h);
+            }
+        }
+    }
+    if let Ok(shared) = state.shared_state.lock() {
+        hash_unordered_map(&shared).hash(&mut h);
+    }
+    h.finish()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{detect_image_format, is_install_path_valid};
+    use std::collections::HashMap;
+
+    use super::{detect_image_format, hash_unordered_map, is_install_path_valid};
+
+    #[test]
+    fn unordered_map_fingerprint_is_order_independent_and_tracks_changes() {
+        let mut a = HashMap::new();
+        a.insert("alpha".to_string(), "1".to_string());
+        a.insert("beta".to_string(), "2".to_string());
+
+        let mut b = HashMap::new();
+        b.insert("beta".to_string(), "2".to_string());
+        b.insert("alpha".to_string(), "1".to_string());
+
+        assert_eq!(hash_unordered_map(&a), hash_unordered_map(&b));
+
+        b.insert("beta".to_string(), "3".to_string());
+        assert_ne!(hash_unordered_map(&a), hash_unordered_map(&b));
+    }
 
     #[test]
     fn gpui_install_path_validation_and_image_magic_detection() {

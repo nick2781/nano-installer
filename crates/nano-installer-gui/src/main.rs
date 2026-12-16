@@ -714,12 +714,15 @@ impl BuilderApp {
         self.append_log(log_text(status_key).to_string());
     }
 
-    pub(crate) fn poll_worker(&mut self) {
+    pub(crate) fn poll_worker(&mut self) -> bool {
         let messages = self
             .receiver
             .as_ref()
             .map(|receiver| receiver.try_iter().collect::<Vec<_>>())
             .unwrap_or_default();
+        if messages.is_empty() {
+            return false;
+        }
         for message in messages {
             match message {
                 WorkerMessage::Progress(event) => {
@@ -765,6 +768,7 @@ impl BuilderApp {
                 }
             }
         }
+        true
     }
 
     pub(crate) fn apply_project_path(&mut self, path: &Path) {

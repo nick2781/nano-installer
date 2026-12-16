@@ -16,6 +16,27 @@
 > 四个 tag 都把日期写在了实际发布日（9 月 16 日至 17 日）之后，后两个甚至是还没到的日期。
 > 这些 tag 与对应 release 已删除，当天完成的内容统一作为 `2026.9.17` 重新发布。
 
+## [2026.12.16]
+
+<details>
+<summary>中文版</summary>
+
+### 改进
+
+1. 升级安装向导与可视化构建器的原生界面引擎，启用视图子树缓存与布局增量复用，显著降低页面静默与进度刷新时的重绘开销
+
+</details>
+
+### Improvements
+
+1. Upgraded the native UI engine for both the installer wizard and Visual Builder with retained view subtrees and incremental layout caching, reducing redraw overhead while idle and during live progress updates
+
+<!-- release-notes:end -->
+
+### 技术细节
+
+- 升级 `gpui-kit` 至 `1.0.0` 并切换至 `longbridge/gpui-fast 0.1.23`；在 Windows 目标启用 `gpui-fast-platform/windows-manifest-provided-by-host` 避免与宿主 `RT_MANIFEST` 冲突（同时保持 `nano-installer-native-cli` 零 GPUI 依赖）；为 `WizardView` 引入顺序无关的状态指纹跳过无效 `cx.notify()`，并移除 `BuilderView::render()` 中的轮询副作用。
+
 ## [2026.12.14-r2]
 
 <details>

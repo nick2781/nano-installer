@@ -2238,11 +2238,12 @@ impl BuilderView {
                 let keep_going = this
                     .update(cx, |view, cx| {
                         let was_building = view.app.building;
-                        view.app.poll_worker();
-                        if was_building && !view.app.building {
-                            view.sync_menus(cx);
+                        if view.app.poll_worker() {
+                            if was_building && !view.app.building {
+                                view.sync_menus(cx);
+                            }
+                            cx.notify();
                         }
-                        cx.notify();
                         view.app.building
                     })
                     .unwrap_or(false);
@@ -4040,12 +4041,6 @@ impl Focusable for BuilderView {
 
 impl Render for BuilderView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let was_building = self.app.building;
-        self.app.poll_worker();
-        if was_building && !self.app.building {
-            self.sync_menus(cx);
-        }
-
         let p = self.preset.palette();
 
         v_flex()
