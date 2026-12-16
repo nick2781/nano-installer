@@ -333,3 +333,4 @@ Rust doc comment，再退回用例名。
 | `ui_settings_validates_renderer_theme_and_accent` | `ui.renderer`、`ui.theme` 与 `ui.accent` 接受 `gpui`（或 `auto`），明确拒绝已移除的 `win32` 渲染器并给出迁移提示，校验六位十六进制主题色并拒绝非法取值。 |
 | `wildcard_masks_match_filenames_and_drive_paths` | 通配符掩码（`*` 与 `?`）按字符完整匹配文件名与 Windows 盘符路径（`?:*`）。 |
 | `initial_interaction_seeds_defaults_from_json_pages` | 启动向导前从打包的 JSON 页面初始化交互状态，自动填入配置中的默认安装目录与快捷方式复选框默认值。 |
+| `unordered_map_fingerprint_is_order_independent_and_tracks_changes` | 对安装向导运行时映射计算状态指纹时，与键的插入顺序无关且在任意键值变更时立即变化，使 GPUI 向导在空闲轮询期间跳过无意义的界面重绘。 |
