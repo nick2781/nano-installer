@@ -16,6 +16,27 @@
 > 四个 tag 都把日期写在了实际发布日（9 月 16 日至 17 日）之后，后两个甚至是还没到的日期。
 > 这些 tag 与对应 release 已删除，当天完成的内容统一作为 `2026.9.17` 重新发布。
 
+## [2026.12.17]
+
+<details>
+<summary>中文版</summary>
+
+### 修复
+
+1. 修复图形界面卸载脚本通过 `get_checkbox_value("chkReserveData")` 或其他卸载页复选框控件 ID 读取勾选状态时恒返回 `false` 的问题，现将卸载页所有复选框状态原样透传给卸载脚本，同时继续保留 `keep_data` 别名
+
+</details>
+
+### Fixes
+
+1. Fixed scripted uninstallers returning `false` when querying `get_checkbox_value("chkReserveData")` or other uninstall-page checkbox IDs; all uninstall-page checkbox states are now forwarded to uninstall scripts alongside the `keep_data` alias
+
+<!-- release-notes:end -->
+
+### 技术细节
+
+- 在 `install::start_uninstall` 中将卸载页的 `interaction.checkbox_states` 一并传入 `script::UninstallRequest`，`script::run_uninstall` 在透传全部卸载页复选框状态的同时，将解析后的 `keep_data` 同步写入 `keep_data` 与 `chkReserveData` 两个键；并在 `ui_schema::canonical_checkbox_key` 中补齐 `"keep_data" => "chkReserveData"` 规范键映射，更新中英文脚本文档与单元测试覆盖。
+
 ## [2026.12.16]
 
 <details>

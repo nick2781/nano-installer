@@ -155,6 +155,7 @@ pub(super) struct UninstallRequest {
     pub(super) destination: PathBuf,
     pub(super) manifest: serde_json::Value,
     pub(super) keep_data: bool,
+    pub(super) checkboxes: HashMap<String, bool>,
     pub(super) stage: PathBuf,
     pub(super) root: windows::Win32::System::Registry::HKEY,
     pub(super) registry_path: String,
@@ -175,6 +176,7 @@ pub(super) fn run_uninstall(request: UninstallRequest) -> Result<()> {
         destination,
         manifest,
         keep_data,
+        mut checkboxes,
         stage,
         root,
         registry_path,
@@ -183,13 +185,17 @@ pub(super) fn run_uninstall(request: UninstallRequest) -> Result<()> {
         cli_args,
     } = request;
     let source = read_script(&bundle, UNINSTALL_SCRIPT)?;
+    // Expose the resolved keep-data state under both the documented `keep_data`
+    // alias and the standard layout id `chkReserveData`, while preserving any
+    // additional checkboxes declared on the uninstall page.
+    checkboxes.insert("keep_data".to_string(), keep_data);
+    checkboxes.insert("chkReserveData".to_string(), keep_data);
     let context = begin(ScriptEnvironment {
         setup: uninstaller.clone(),
         config: config.clone(),
         install_path: destination.clone(),
-        checkboxes: HashMap::from([("keep_data".to_string(), keep_data)]),
-        // An uninstall page hands over no field a script can read: the only
-        // value it carries is the keep-data box.
+        checkboxes,
+        // An uninstall page hands over no text or choice fields to the script.
         texts: HashMap::new(),
         choices: HashMap::new(),
         // Nothing is being installed, so no component is: an uninstall script
@@ -751,6 +757,14 @@ mod tests {
         }
 
         fn uninstall(&self, keep_data: bool) -> Result<()> {
+            self.uninstall_with_checkboxes(keep_data, HashMap::new())
+        }
+
+        fn uninstall_with_checkboxes(
+            &self,
+            keep_data: bool,
+            checkboxes: HashMap<String, bool>,
+        ) -> Result<()> {
             let bundle = self.bundle()?;
             let key = install::uninstall_registry_key(&self.config)?;
             let manifest: serde_json::Value = serde_json::from_slice(&std::fs::read(
@@ -763,6 +777,7 @@ mod tests {
                 destination: self.destination.clone(),
                 manifest,
                 keep_data,
+                checkboxes,
                 stage: self.stage()?,
                 root: key.root,
                 registry_path: key.path,
@@ -1941,7 +1956,8 @@ mod tests {
     #[test]
     fn an_uninstall_script_sees_the_uninstall_mode_and_the_keep_data_checkbox() -> Result<()> {
         // Both states of the box: a script that keeps user data reads the value
-        // the other way round from one that deletes it.
+        // through either `keep_data` or the layout id `chkReserveData`, and any
+        // extra checkbox from the uninstall page is forwarded faithfully.
         for keep_data in [true, false] {
             let report = Observation::new("script-uninstall-mode");
             let uninstall_script = format!(
@@ -1949,6 +1965,8 @@ mod tests {
                 let report = "";
                 report += "mode=" + get_mode() + "\n";
                 report += "keep_data=" + get_checkbox_value("keep_data").to_string() + "\n";
+                report += "reserve_id=" + get_checkbox_value("chkReserveData").to_string() + "\n";
+                report += "custom=" + get_checkbox_value("chkCustom").to_string() + "\n";
                 report += "unknown=" + get_checkbox_value("chkShotcut").to_string() + "\n";
                 report += "cancelled=" + is_cancelled().to_string() + "\n";
                 write_file({}, report);
@@ -1959,11 +1977,17 @@ mod tests {
             // test reads.
             let fixture = fixture(&deploying_script(""), &uninstall_script)?;
             fixture.install()?;
-            fixture.uninstall(keep_data)?;
+            fixture.uninstall_with_checkboxes(
+                keep_data,
+                HashMap::from([("chkCustom".to_string(), !keep_data)]),
+            )?;
 
             assert_eq!(
                 report.text()?,
-                format!("mode=uninstall\nkeep_data={keep_data}\nunknown=false\ncancelled=false\n")
+                format!(
+                    "mode=uninstall\nkeep_data={keep_data}\nreserve_id={keep_data}\ncustom={}\nunknown=false\ncancelled=false\n",
+                    !keep_data
+                )
             );
         }
         Ok(())

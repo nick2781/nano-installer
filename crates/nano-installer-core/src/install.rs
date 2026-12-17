@@ -561,6 +561,7 @@ fn uninstall_removals(
     uninstall_with_context(
         uninstaller,
         true,
+        std::collections::HashMap::new(),
         &Cancellation::default(),
         Arc::new(Mutex::new(shared_state)),
         cli_args,
@@ -570,7 +571,7 @@ fn uninstall_removals(
 pub(super) fn start_uninstall() {
     // Data is preserved unless the user explicitly clears the keep-data box;
     // an uninstall page without that checkbox therefore never destroys data.
-    let (keep_data, shared_state, cli_args) = UI
+    let (keep_data, checkboxes, shared_state, cli_args) = UI
         .get()
         .and_then(|runtime| runtime.lock().ok())
         .map(|state| {
@@ -580,15 +581,25 @@ pub(super) fn start_uninstall() {
                         .interaction
                         .checkbox_states
                         .get("chkReserveData")
+                        .or_else(|| state.interaction.checkbox_states.get("keep_data"))
                         .copied()
                 })
                 .flatten()
                 .unwrap_or(true);
-            (keep, state.shared_state.clone(), state.cli_args.clone())
+            let checkboxes = matches!(state.mode, RuntimeMode::Uninstaller)
+                .then(|| state.interaction.checkbox_states.clone())
+                .unwrap_or_default();
+            (
+                keep,
+                checkboxes,
+                state.shared_state.clone(),
+                state.cli_args.clone(),
+            )
         })
         .unwrap_or_else(|| {
             (
                 true,
+                std::collections::HashMap::new(),
                 Arc::new(Mutex::new(std::collections::HashMap::new())),
                 Vec::new(),
             )
@@ -596,7 +607,14 @@ pub(super) fn start_uninstall() {
     run_worker(move |task| {
         let uninstaller = std::env::current_exe()?;
         begin_log(install_log::RunKind::Uninstall, None);
-        uninstall_with_context(&uninstaller, keep_data, task, shared_state, cli_args)
+        uninstall_with_context(
+            &uninstaller,
+            keep_data,
+            checkboxes,
+            task,
+            shared_state,
+            cli_args,
+        )
     });
 }
 
@@ -2694,6 +2712,7 @@ fn write_uninstall_registration(
 fn uninstall_with_context(
     uninstaller: &Path,
     keep_data: bool,
+    checkboxes: std::collections::HashMap<String, bool>,
     task: &Cancellation,
     shared_state: Arc<Mutex<std::collections::HashMap<String, String>>>,
     cli_args: Vec<String>,
@@ -2760,6 +2779,7 @@ fn uninstall_with_context(
             destination: destination.to_path_buf(),
             manifest,
             keep_data,
+            checkboxes,
             stage: stage.0.clone(),
             root: expected.root,
             registry_path: expected.path.clone(),
