@@ -148,7 +148,7 @@ Rust doc comment，再退回用例名。
 | `an_install_script_that_never_deploys_the_executable_is_refused` | 脚本没部署 `install.exe_name` 指定的可执行文件时，安装被拒绝。错误里点名缺的是哪个文件，失败的一次不会留下写了一半的目录。 |
 | `an_unchanged_file_is_kept_rather_than_carried` | 新版本没动过的文件记进保留清单，不放进更新包。记下的是机器上那份的字节数和 SHA-256，而不是一句承诺。 |
 | `an_uninstall_script_replays_the_manifest_it_asks_for` | 卸载脚本调用 `run_tracked_uninstall` 后，清单文件记下的文件和注册表值都被清掉，清单文件自己也不在了。 |
-| `an_uninstall_script_sees_the_uninstall_mode_and_the_keep_data_checkbox` | 两种勾选状态下，卸载脚本都看得到 `get_mode()` 返回 uninstall，`get_checkbox_value("keep_data")` 如实反映复选框。没登记过的复选框返回 false，`is_cancelled()` 返回 false。 |
+| `an_uninstall_script_sees_the_uninstall_mode_and_the_keep_data_checkbox` | 两种勾选状态下，卸载脚本都看得到 `get_mode()` 返回 uninstall，`get_checkbox_value("keep_data")` 与 `get_checkbox_value("chkReserveData")` 均如实反映保留数据复选框，且卸载页上的自定义复选框也能原样透传。没登记过的复选框返回 false，`is_cancelled()` 返回 false。 |
 | `an_uninstall_script_that_skips_the_manifest_still_removes_the_product` | 卸载脚本没调用 `run_tracked_uninstall` 时，库自己回退着把清单文件记下的东西删掉，产品仍然被卸干净。 |
 | `an_unknown_silent_option_is_refused` | 写错的选项必须让这次运行停下。改成装进配置的默认目录，会把文件放到没人要求的位置。 |
 | `an_update_leaves_a_target_that_already_holds_the_bytes` | 更新包碰上字节完全相同的目标文件时不写它，证据是一个只读文件。只有不写才装得过去，而同样一个只读文件在内容不同时照样被写，也就必然失败。这说明跳过是按字节比出来的，不是更新包一概如此。 |

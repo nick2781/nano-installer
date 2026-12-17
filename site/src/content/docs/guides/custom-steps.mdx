@@ -39,7 +39,7 @@ enforces an operation ceiling, so a runaway loop cannot hang an installation.
 | `set_status_key(key)` | Shows the localized text for a locale key, and follows the language switch |
 | `is_cancelled()` | Answers `true` once the user asked the running task to stop |
 | `get_install_path()` | The current install directory |
-| `get_checkbox_value(id)` | Reads a checkbox; use the layout id for install (`chkShotcut`) and `keep_data` for uninstall |
+| `get_checkbox_value(id)` | Reads a checkbox by layout id (e.g. `chkShotcut` on install, `chkReserveData` or any custom checkbox on uninstall); during uninstall `keep_data` is also provided as an alias for `chkReserveData` |
 | `get_text_value(id)` | Reads what a field holds, and answers an empty string when the page has no such control |
 | `get_choice_value(id)` | Reads the row a select or radio group stands on. A select answers to its control id, a radio group to the group's name; an empty string when the page has neither |
 | `is_component_selected(id)` | Whether this run installs that component |

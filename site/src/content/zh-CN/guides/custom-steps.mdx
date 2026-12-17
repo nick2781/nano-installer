@@ -36,7 +36,7 @@ sidebar:
 | `set_status_key(key)` | 显示 locale 键对应的文案，随语言切换 |
 | `is_cancelled()` | 用户要求停掉当前任务之后，返回 `true` |
 | `get_install_path()` | 当前的安装目录 |
-| `get_checkbox_value(id)` | 读取复选框；安装时用布局里的控件 id（如 `chkShotcut`），卸载时用 `keep_data` |
+| `get_checkbox_value(id)` | 按布局控件 id 读取复选框（安装如 `chkShotcut`，卸载如 `chkReserveData` 或其他自定义复选框）；卸载时同时提供 `keep_data` 作为 `chkReserveData` 的别名 |
 | `get_text_value(id)` | 读取文本框当前的值；页面没有这个控件就返回空串 |
 | `get_choice_value(id)` | 读取下拉框或单选组当前选中的那一行。下拉框用控件 id，单选组用组的名字；页面两样都没有就返回空串 |
 | `is_component_selected(id)` | 这次运行装不装这个组件 |

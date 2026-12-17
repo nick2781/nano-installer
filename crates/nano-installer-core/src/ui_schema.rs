@@ -679,6 +679,7 @@ fn canonical_checkbox_key<'a>(id: &'a str, bind: Option<&'a str>) -> &'a str {
         "start_menu" => "chkStartMenu",
         "autostart" => "chkAutoStart",
         "remove_user_data" => "chkRemoveUserData",
+        "keep_data" => "chkReserveData",
         other => other,
     }
 }
