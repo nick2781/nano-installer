@@ -306,8 +306,8 @@ impl WizardView {
             cx.quit();
             return;
         }
-        // Preserve `gpui-fast`'s retained view tree while the wizard is idle by
-        // notifying GPUI only when observable runtime state actually changes.
+        // Avoid redundant redraws while the wizard is idle by notifying GPUI
+        // only when observable runtime state actually changes.
         let state_changed = fingerprint != self.cached_runtime_fingerprint
             || images_version != self.cached_images_version
             || page_index != self.cached_page_index

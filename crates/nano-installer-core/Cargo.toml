@@ -16,7 +16,7 @@ path = "src/lib.rs"
 [features]
 default = ["builder"]
 builder = ["dep:zip", "dep:editpe", "dep:sha2"]
-gpui-ui = ["dep:gpui-kit", "dep:gpui-fast-platform", "dep:raw-window-handle"]
+gpui-ui = ["dep:gpui-kit", "dep:raw-window-handle"]
 
 [dependencies]
 anyhow.workspace = true
@@ -33,9 +33,6 @@ editpe = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
-# Runtime stubs and the uninstaller embed their own Windows application manifest
-# via `/MANIFEST:EMBED`; disable `gpui-fast-windows`'s default embedded `RT_MANIFEST`.
-gpui-fast-platform = { workspace = true, optional = true }
 regex.workspace = true
 # An update package carries only the files that changed, and the builder
 # writes them itself so a project does not have to archive anything by hand.

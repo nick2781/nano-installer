@@ -22,11 +22,6 @@ serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 
-[target.'cfg(windows)'.dependencies]
-# `nano-installer-gui` embeds its own Windows application manifest via `winres`;
-# disable `gpui-fast-windows`'s default embedded `RT_MANIFEST` to avoid CVT1100.
-gpui-fast-platform.workspace = true
-
 [target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = [
