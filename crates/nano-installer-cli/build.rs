@@ -10,6 +10,5 @@ fn main() {
         "nano-installer-native.ico",
         "nano-installer command-line builder",
         "nano-installer-native-x64.exe",
-        true,
     );
 }
