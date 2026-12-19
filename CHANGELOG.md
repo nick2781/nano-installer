@@ -16,6 +16,27 @@
 > 四个 tag 都把日期写在了实际发布日（9 月 16 日至 17 日）之后，后两个甚至是还没到的日期。
 > 这些 tag 与对应 release 已删除，当天完成的内容统一作为 `2026.9.17` 重新发布。
 
+## [2026.12.19]
+
+<details>
+<summary>中文版</summary>
+
+### 修复
+
+1. 修复 Windows 安装器界面在首次渲染后点击复选框、展开自定义选项或关闭确认按钮时画面不再重绘响应的问题
+
+</details>
+
+### Fixes
+
+1. Fixed Windows installer UI failing to repaint after initial render when clicking checkboxes, toggling custom options, or opening the close confirmation dialog
+
+<!-- release-notes:end -->
+
+### 技术细节
+
+- 将 `gpui-kit 1.0.0` 的渲染后端从 `gpui-fast`（`gpui-fast-windows 0.1.23` 存在窗口未呈现前丢弃 VSync 唤醒导致永久停止重绘的问题，对应 `longbridge/gpui-fast#268`）切回官方默认后端 `gpui-pre`（Zed 官方 `gpui 0.3.0` / `gpui_platform_windows 0.3.0`），并移除仅为屏蔽 `gpui-fast-windows` 默认 `RT_MANIFEST` 而引入的 `gpui-fast-platform` 直接依赖。
+
 ## [2026.12.17]
 
 <details>

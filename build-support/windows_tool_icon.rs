@@ -32,8 +32,11 @@ pub fn embed_tool_icon(
     let icon_path = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join(icon_file_name);
     std::fs::write(&icon_path, make_tool_icon(brand_png)).expect("write nano-installer tool icon");
     let mut resource = winres::WindowsResource::new();
+    // Do not embed an RT_MANIFEST here: `gpui 0.3.0` already embeds a Win10 /
+    // PerMonitorV2 / ComCtl32 v6 manifest for `nano-installer-gui` (and for
+    // `nano-installer-native-cli` whenever `--workspace` unifies `gpui-ui`),
+    // so embedding a second manifest triggers MSVC CVTRES CVT1100.
     resource
-        .set_manifest(include_str!("windows_stub_manifest.xml"))
         .set_icon(icon_path.to_str().unwrap())
         .set("ProductName", "nano-installer")
         .set("FileDescription", description)
@@ -46,7 +49,6 @@ pub fn embed_tool_icon(
         );
     resource.compile().expect("embed nano-installer tool resources");
     println!("cargo:rerun-if-changed=../../build-support/windows_tool_icon.rs");
-    println!("cargo:rerun-if-changed=../../build-support/windows_stub_manifest.xml");
     println!("cargo:rerun-if-changed={brand_png_path}");
 }
 
