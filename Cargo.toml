@@ -37,7 +37,7 @@ rhai = { version = "1.24", default-features = false, features = ["std", "only_i6
 gpui-kit = { version = "1.0.0", default-features = false, features = ["gpui-pre", "component", "assets"] }
 raw-window-handle = "0.6"
 editpe = { version = "0.2.4", default-features = false, features = ["std"] }
-sha2 = "0.10"
+sha2 = "0.11"
 libc = "0.2"
 windows = "0.62"
 windows-core = "0.62"
