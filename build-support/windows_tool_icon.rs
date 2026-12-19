@@ -13,6 +13,7 @@ pub fn embed_tool_icon(
     _icon_file_name: &str,
     _description: &str,
     _original_file_name: &str,
+    _embed_manifest: bool,
 ) {
 }
 
@@ -23,6 +24,7 @@ pub fn embed_tool_icon(
     icon_file_name: &str,
     description: &str,
     original_file_name: &str,
+    embed_manifest: bool,
 ) {
     if !cfg!(target_os = "windows")
         || std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
@@ -32,8 +34,10 @@ pub fn embed_tool_icon(
     let icon_path = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join(icon_file_name);
     std::fs::write(&icon_path, make_tool_icon(brand_png)).expect("write nano-installer tool icon");
     let mut resource = winres::WindowsResource::new();
+    if embed_manifest {
+        resource.set_manifest(include_str!("windows_stub_manifest.xml"));
+    }
     resource
-        .set_manifest(include_str!("windows_stub_manifest.xml"))
         .set_icon(icon_path.to_str().unwrap())
         .set("ProductName", "nano-installer")
         .set("FileDescription", description)
@@ -46,7 +50,9 @@ pub fn embed_tool_icon(
         );
     resource.compile().expect("embed nano-installer tool resources");
     println!("cargo:rerun-if-changed=../../build-support/windows_tool_icon.rs");
-    println!("cargo:rerun-if-changed=../../build-support/windows_stub_manifest.xml");
+    if embed_manifest {
+        println!("cargo:rerun-if-changed=../../build-support/windows_stub_manifest.xml");
+    }
     println!("cargo:rerun-if-changed={brand_png_path}");
 }
 

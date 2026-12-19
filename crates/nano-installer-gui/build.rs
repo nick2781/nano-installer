@@ -10,6 +10,7 @@ fn main() {
         "nano-installer-gui.ico",
         "nano-installer visual builder",
         "nano-installer-gui.exe",
+        false,
     );
 
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
