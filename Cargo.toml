@@ -39,8 +39,8 @@ raw-window-handle = "0.6"
 editpe = { version = "0.2.4", default-features = false, features = ["std"] }
 sha2 = "0.10"
 libc = "0.2"
-windows = "0.62"
-windows-core = "0.62"
+windows = "0.101"
+windows-core = "0.101"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
